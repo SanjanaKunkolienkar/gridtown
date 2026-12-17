@@ -3,3 +3,13 @@ __pycache__/
 *.png
 .DS_Store
 GridKit/
+.idea/
+
+# Bulky artifacts from the browser tests and the data tools
+test-results/
+playwright-report/
+.venv/
+venv/
+*.webm
+*.zip
+*.tar.gz
