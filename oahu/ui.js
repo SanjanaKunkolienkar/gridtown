@@ -1,0 +1,734 @@
+// ===== Map of Oahu =====
+const $ = id => document.getElementById(id);
+const cv = $('map'), ctx = cv.getContext('2d');
+const DT = 0.02;
+// Camera projection: yaw turns the island around its vertical axis, pitch tilts from low angle to straight down.
+const SX = 32 * Math.SQRT2, P0 = Math.PI / 6;
+let YAW = Math.PI / 4, PITCH = P0, cY = Math.cos(YAW), sY = Math.sin(YAW), K = Math.sin(PITCH), ZP = 30;
+const iso = (x, y, z = 0) => { const u = x * cY - y * sY, v = x * sY + y * cY; return [u * SX, v * SX * K - z * ZP]; };
+const groundAt = (X, Y) => { const u = X / SX, v = Y / (SX * K); return [u * cY + v * sY, -u * sY + v * cY]; };
+const depth = (x, y) => x * sY + y * cY;
+const lightOf = (nx, ny) => .62 + .3 * Math.max(0, -.55 * nx + .83 * ny);
+const toT = (e, n) => [(e - n) / 2, (-e - n) / 2];
+const LL = ([lon, lat]) => toT((lon + 157.97) * 103.6, (lat - 21.47) * 110.9);
+
+const PAL = {
+  day: { sea1: '#9fd8e2', sea2: '#5fb2cc', land: '#cdd29c', land2: '#bfc78c', sand: '#efe2b4', side1: '#b98350', side2: '#93623a', hill: ['#a9c07f', '#8fae6b', '#76995a'], water: '#5aaac6', tree1: '#5f9550', tree2: '#3e7334', trunk: '#7a5a3c', wall: '#ece6d6', wall2: '#d6cdb6', conc: '#dedad0', glass: '#87bccb', roof: '#8a5a48', metal: '#c3cbcb', steel: '#56656a', white: '#f6f7f4', panel: '#25496f', coal: '#3a3a38', gravel: '#c8c4b2', win: '#f6dc86', winOff: '#5b6c72', label: '#10292e', labelBg: 'rgba(255,255,255,.92)', shadow: 'rgba(52,62,40,.2)', cond: '#33454a', smoke: '232,236,236' },
+  night: { sea1: '#0f3445', sea2: '#0a2230', land: '#2e4740', land2: '#283e38', sand: '#4b5848', side1: '#3b2d22', side2: '#2a2019', hill: ['#34553f', '#2d4c38', '#264331'], water: '#123a52', tree1: '#2f5d3d', tree2: '#224830', trunk: '#3b2d22', wall: '#4a595c', wall2: '#3e4b4f', conc: '#56625f', glass: '#2f505b', roof: '#43302a', metal: '#7d8b8c', steel: '#9aa9a9', white: '#b9c2c0', panel: '#1b324c', coal: '#1c1c1b', gravel: '#46524c', win: '#ffd36b', winOff: '#1f2a2d', label: '#e8f2ef', labelBg: 'rgba(9,28,34,.9)', shadow: 'rgba(0,0,0,.28)', cond: '#a8bcbc', smoke: '150,162,166' },
+};
+let P = PAL.day, dark = false;
+function theme() {
+  const t = document.documentElement.dataset.theme;
+  dark = t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  P = dark ? PAL.night : PAL.day;
+}
+theme();
+new MutationObserver(theme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
+
+const SC = {};
+function shade(h, k) {
+  const key = h + k; if (SC[key]) return SC[key];
+  const n = parseInt(h.slice(1), 16), f = v => Math.round(k > 1 ? v + (255 - v) * (k - 1) : v * k);
+  return SC[key] = `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`;
+}
+const hash = (a, b, c) => { let t = (a * 374761393 + b * 668265263 + c * 1442695041) | 0; t = Math.imul(t ^ t >>> 13, 1274126177); return ((t ^ t >>> 16) >>> 0) / 4294967296; };
+let seed = 5;
+const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+function path(pts) { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); }
+function fillP(pts, c) { path(pts); ctx.fillStyle = c; ctx.fill(); }
+const quad = (x, y, w, d, z = 0) => [iso(x, y, z), iso(x + w, y, z), iso(x + w, y + d, z), iso(x, y + d, z)];
+// Only the two side faces turned toward the camera are drawn; each is lit by a fixed sun.
+const faceY = (y, d) => cY > 0 ? [y + d, 1] : [y, -1], faceX = (x, w) => sY > 0 ? [x + w, 1] : [x, -1];
+function box(x, y, w, d, h, c, z = 0) {
+  const [fy, ny] = faceY(y, d), [fx, nx] = faceX(x, w);
+  fillP([iso(x, fy, z), iso(x + w, fy, z), iso(x + w, fy, z + h), iso(x, fy, z + h)], shade(c, lightOf(0, ny) + .02));
+  fillP([iso(fx, y, z), iso(fx, y + d, z), iso(fx, y + d, z + h), iso(fx, y, z + h)], shade(c, lightOf(nx, 0) + .02));
+  fillP(quad(x, y, w, d, z + h), shade(c, 1.05));
+}
+function windows(x, y, w, d, h, floors, lit, k) {
+  const cw = Math.max(2, Math.round(w * 5)), cd = Math.max(2, Math.round(d * 5));
+  for (let f = 0; f < floors; f++) {
+    const z1 = h * (f + .3) / floors, z2 = h * (f + .72) / floors;
+    const [fy] = faceY(y, d), [fx] = faceX(x, w);
+    for (let c = 0; c < cw; c++) { const a = x + w * (c + .2) / cw, b = x + w * (c + .8) / cw; fillP([iso(a, fy, z1), iso(b, fy, z1), iso(b, fy, z2), iso(a, fy, z2)], hash(k, f, c) < lit ? P.win : P.winOff); }
+    for (let c = 0; c < cd; c++) { const a = y + d * (c + .2) / cd, b = y + d * (c + .8) / cd; fillP([iso(fx, a, z1), iso(fx, b, z1), iso(fx, b, z2), iso(fx, a, z2)], hash(k, f, c + 50) < lit ? shade(P.win, .9) : shade(P.winOff, .85)); }
+  }
+}
+function cyl(cx, cy, r, h, c, z = 0) {
+  const [X, Y0] = iso(cx, cy, z), Y1 = iso(cx, cy, z + h)[1], rx = r * SX, ry = r * SX * K;
+  const g = ctx.createLinearGradient(X - rx, 0, X + rx, 0); g.addColorStop(0, shade(c, .98)); g.addColorStop(1, shade(c, .62));
+  ctx.beginPath(); ctx.ellipse(X, Y0, rx, ry, 0, 0, Math.PI); ctx.lineTo(X - rx, Y1); ctx.lineTo(X + rx, Y1); ctx.closePath(); ctx.fillStyle = g; ctx.fill();
+  ctx.beginPath(); ctx.ellipse(X, Y1, rx, ry, 0, 0, 7); ctx.fillStyle = shade(c, 1.08); ctx.fill();
+  return [X, Y1];
+}
+let T = 0;
+function puffs(X, Y, on, size, n = 5, rise = 40, drift = 16) {
+  if (on <= 0) return;
+  for (let k = 0; k < n; k++) {
+    const p = (T * .22 + k / n) % 1;
+    ctx.beginPath(); ctx.arc(X + p * drift, Y - p * rise * (.3 + ZP / 43), size * (.45 + p * 1.2), 0, 7);
+    ctx.fillStyle = `rgba(${P.smoke},${(1 - p) * .5 * on})`; ctx.fill();
+  }
+}
+
+// ---- geography (approximate coastline of Oahu, lon/lat)
+const COAST = [[-158.282, 21.575], [-158.24, 21.583], [-158.195, 21.581], [-158.14, 21.58], [-158.105, 21.6], [-158.065, 21.645], [-158.04, 21.675], [-158.0, 21.7], [-157.968, 21.712], [-157.935, 21.68], [-157.922, 21.645], [-157.905, 21.61], [-157.875, 21.57], [-157.845, 21.535], [-157.835, 21.495], [-157.82, 21.455], [-157.79, 21.43], [-157.755, 21.44], [-157.725, 21.462], [-157.712, 21.44], [-157.733, 21.415], [-157.715, 21.395], [-157.7, 21.36], [-157.69, 21.335], [-157.655, 21.312], [-157.665, 21.285], [-157.7, 21.265], [-157.74, 21.272], [-157.79, 21.262], [-157.815, 21.255], [-157.835, 21.272], [-157.87, 21.295], [-157.92, 21.315], [-157.96, 21.32], [-158.01, 21.3], [-158.06, 21.296], [-158.105, 21.296], [-158.12, 21.32], [-158.135, 21.355], [-158.165, 21.395], [-158.185, 21.43], [-158.215, 21.47], [-158.235, 21.52], [-158.262, 21.555]].map(LL);
+const HARBOR = [[-157.995, 21.348], [-157.975, 21.338], [-157.952, 21.342], [-157.946, 21.36], [-157.958, 21.372], [-157.98, 21.374], [-157.998, 21.363]].map(LL);
+const RANGES = [
+  [[-157.99, 21.645], [-157.94, 21.575], [-157.88, 21.49], [-157.82, 21.41], [-157.76, 21.345], [-157.7, 21.305]].map(LL),
+  [[-158.25, 21.555], [-158.19, 21.5], [-158.15, 21.44], [-158.115, 21.385]].map(LL),
+];
+const inPoly = (x, y, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+const segD = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1); return Math.hypot(a[0] + dx * t - x, a[1] + dy * t - y); };
+function ribbon(sp, w) { // polygon around a polyline spine, width tapering at the ends
+  const L = [], R = [];
+  sp.forEach((p, i) => {
+    const a = sp[Math.max(0, i - 1)], b = sp[Math.min(sp.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy) || 1;
+    const k = w * (i === 0 || i === sp.length - 1 ? .35 : 1);
+    L.push([p[0] - dy / n * k, p[1] + dx / n * k]); R.push([p[0] + dy / n * k, p[1] - dx / n * k]);
+  });
+  return L.concat(R.reverse());
+}
+const TERR = RANGES.map(sp => [1.9, 1.25, .6].map(w => ribbon(sp, w)));
+const onHill = (x, y) => TERR.some(t => inPoly(x, y, t[0]));
+const land = (x, y) => inPoly(x, y, COAST) && !inPoly(x, y, HARBOR);
+
+// ---- substations
+const BP = BUSES.map(b => toT(b.e, b.nn));
+const SITES = [];
+BUSES.forEach((b, i) => { let s = SITES.find(s => s.n === b.n); if (!s) SITES.push(s = { n: b.n, buses: [] }); s.buses.push(i); });
+SITES.forEach(s => {
+  s.x = s.buses.reduce((a, i) => a + BP[i][0], 0) / s.buses.length; s.y = s.buses.reduce((a, i) => a + BP[i][1], 0) / s.buses.length;
+  s.load = s.buses.reduce((a, i) => a + BUSES[i].load, 0); s.pmax = s.buses.reduce((a, i) => a + BUSES[i].pmax, 0);
+  s.renCap = s.buses.reduce((a, i) => a + BUSES[i].renCap, 0);
+  s.fuel = s.buses.map(i => BUSES[i].fuel).find(Boolean) || ''; s.rk = s.buses.map(i => BUSES[i].rk).find(Boolean) || '';
+  s.kv = [...new Set(s.buses.map(i => BUSES[i].kv))].sort((a, b) => b - a);
+});
+const siteOf = b => SITES.find(s => s.buses.includes(b));
+
+// ---- line geometry: parallel circuits side by side, transformers as short links
+let LP = [];
+function buildLP() { LP = LINES.map((l, i) => {
+  const A = BP[l.a], B = BP[l.b], zt = l.xf ? .45 : l.kv === 138 ? 1.25 : .95;
+  const dist = Math.hypot(B[0] - A[0], B[1] - A[1]), n = l.xf ? 1 : Math.max(1, Math.round(dist / 2.6));
+  const tw = []; for (let k = 0; k <= n; k++) { const t = k / n; tw.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, k === 0 || k === n ? .6 : zt]); }
+  let pts = [];
+  for (let k = 0; k < n; k++) {
+    const p = iso(...tw[k]), q = iso(...tw[k + 1]);
+    for (let s = 0; s < 8; s++) { const t = s / 8; pts.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t + (l.xf ? 0 : 7 * ZP / 30 * 4 * t * (1 - t))]); }
+  }
+  pts.push(iso(...tw[n]));
+  const p0 = pts[0], p1 = pts[pts.length - 1], dx = p1[0] - p0[0], dy = p1[1] - p0[1], m = Math.hypot(dx, dy) || 1;
+  const off = (l.ci - (l.nc - 1) / 2) * (l.xf ? 5 : 4.5);
+  pts = pts.map(([x, y]) => [x - dy / m * off, y + dx / m * off]);
+  return { pts, mid: pts[pts.length >> 1], tw, len: dist, wm: [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2] };
+}); }
+buildLP();
+const corridorPts = LINES.map((l, i) => l.ci === 0 && !l.xf ? i : -1).filter(i => i >= 0);
+const nearLine = (x, y, m) => LINES.some(l => !l.xf && segD(x, y, BP[l.a], BP[l.b]) < m);
+
+// ---- objects, sorted back to front
+const OBJ = [], SHADOWS = [], taken = [];
+const add = (x, y, w, d, h, f) => { OBJ.push({ cx: x + w / 2, cy: y + d / 2, f }); if (h > .25) SHADOWS.push([x, y, w, d, h]); taken.push([x + w / 2, y + d / 2, Math.max(w, d) * .7]); };
+const free = (x, y, r) => land(x, y) && !onHill(x, y) && !taken.some(([a, b, q]) => Math.hypot(a - x, b - y) < q + r) && !nearLine(x, y, .28);
+const lit = s => { const b = s.buses.map(i => S.bus[i]); if (b.every(x => x.dead)) return 0; const L = s.buses.reduce((a, i) => a + BUSES[i].load * (S.bus[i].dead ? 0 : S.bus[i].served), 0); return s.load ? L / s.load : 1; };
+const genOut = s => s.buses.reduce((a, i) => a + (S.bus[i].dead ? 0 : S.G[i]), 0);
+const URBAN = ['Honolulu', 'Surf', 'Mahalo', 'Flower'];
+
+function house(x, y, c, li) {
+  const w = .38, d = .38, h = .22, r = .16;
+  box(x, y, w, d, h, c);
+  const [fy] = faceY(y, d), [fx, nx] = faceX(x, w), yf = cY > 0 ? y + d + .03 : y - .03, yb = cY > 0 ? y - .03 : y + d + .03;
+  const a = iso(x + w * .3, fy, h * .35), b = iso(x + w * .6, fy, h * .8);
+  fillP([a, iso(x + w * .6, fy, h * .35), b, iso(x + w * .3, fy, h * .8)], li ? P.win : P.winOff);
+  fillP([iso(x - .03, yb, h), iso(x + w + .03, yb, h), iso(x + w + .03, y + d / 2, h + r), iso(x - .03, y + d / 2, h + r)], shade(P.roof, .78));
+  fillP([iso(fx, y, h), iso(fx, y + d, h), iso(fx, y + d / 2, h + r)], shade(c, lightOf(nx, 0)));
+  fillP([iso(x - .03, yf, h), iso(x + w + .03, yf, h), iso(x + w + .03, y + d / 2, h + r), iso(x - .03, y + d / 2, h + r)], P.roof);
+}
+function solarBlock(x0, y0, rows, len, s) {
+  for (let r = 0; r < rows; r++) {
+    const y = y0 + r * .42;
+    add(x0, y, len, .26, .1, () => {
+      fillP([iso(x0, y + .26, .08), iso(x0 + len, y + .26, .08), iso(x0 + len, y, .25), iso(x0, y, .25)], P.panel);
+      ctx.strokeStyle = shade(P.panel, genOut(s) > 1 ? 1.6 : 1.15); ctx.lineWidth = .8; ctx.beginPath();
+      for (let c = 0; c <= len / .3; c++) { const a = iso(x0 + c * .3, y + .26, .08), b = iso(x0 + c * .3, y, .25); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+      ctx.stroke();
+    });
+  }
+}
+const rot = { a: 0 };
+function turbine(x, y, k, s) {
+  add(x - .1, y - .1, .2, .2, 2, () => {
+    const [bx, by] = iso(x, y, 0), [hx, hy] = iso(x, y, 1.9);
+    fillP([[bx - 1.8, by], [bx + 1.8, by], [hx + .8, hy], [hx - .8, hy]], P.white);
+    const on = genOut(s) > 1;
+    for (let b = 0; b < 3; b++) {
+      const a = (on ? rot.a : 0) + k * .9 + b * 2.0944, c = Math.cos(a), si = Math.sin(a), L = 20;
+      fillP([[hx - si * 1.2, hy + c * 1.2], [hx + c * L * .55, hy + si * L], [hx + si * 1.2, hy - c * 1.2]], P.white);
+    }
+    ctx.beginPath(); ctx.arc(hx, hy, 1.8, 0, 7); ctx.fillStyle = shade(P.white, .7); ctx.fill();
+  });
+}
+function plant(s) {
+  const out = () => genOut(s) / (s.pmax || 1), x = s.x + .6, y = s.y - 1.4;
+  if (s.n === 'Kahe') {
+    add(x, y, 1.2, .8, 1.1, () => { box(x, y, 1.2, .8, 1.1, P.wall2); windows(x, y, 1.2, .8, 1.1, 2, out() > .02 ? .7 : 0, 41); });
+    [[x + .3, y + 1.05], [x + .7, y + 1.1], [x + 1.1, y + 1.05]].forEach(([a, b]) => add(a - .1, b - .1, .2, .2, 2.4, () => { const [X, Y] = cyl(a, b, .09, 2.4, '#b8b2a6'); puffs(X, Y - 3, out(), 4.5); }));
+    [[x - .6, y + .2], [x - .6, y + .8]].forEach(([a, b]) => add(a - .25, b - .25, .5, .5, .4, () => cyl(a, b, .24, .35, P.white)));
+  } else if (s.n === 'Kalaeloa') {
+    add(x, y, 1.0, .9, .9, () => { box(x, y, 1.0, .9, .9, P.wall2); windows(x, y, 1.0, .9, .9, 2, out() > .02 ? .7 : 0, 43); });
+    add(x - .9, y + .1, .7, .7, .3, () => { const [X, Y] = iso(x - .55, y + .45, 0); ctx.beginPath(); ctx.ellipse(X, Y, 20, 18 * K, 0, Math.PI, 0); ctx.fillStyle = P.coal; ctx.fill(); });
+    add(x + .5, y + 1.1, .2, .2, 2.6, () => { const [X, Y] = cyl(x + .6, y + 1.2, .11, 2.6, '#a9a39a'); puffs(X, Y - 3, out(), 5); });
+  } else if (s.n === 'Waipahu') {
+    add(x, y, 1.0, .7, .9, () => { box(x, y, 1.0, .7, .9, P.wall2); windows(x, y, 1.0, .7, .9, 2, out() > .02 ? .7 : 0, 47); });
+    [[x + .3, y + .9], [x + .7, y + .95]].forEach(([a, b]) => add(a - .1, b - .1, .2, .2, 1.9, () => { const [X, Y] = cyl(a, b, .08, 1.9, '#b8b2a6'); puffs(X, Y - 3, out(), 4); }));
+    solarBlock(s.x - 2.2, s.y + .6, 3, 1.2, s);
+  } else if (s.n === 'Schofield' || s.n === 'Cogen' || s.n === 'Aloha') {
+    const n = s.n === 'Schofield' ? 4 : 2;
+    for (let k = 0; k < n; k++) {
+      const a = x + k * .38;
+      add(a, y, .28, .5, .3, () => box(a, y, .28, .5, .3, P.metal));
+      add(a + .08, y + .6, .12, .12, .8, () => { const [X, Y] = cyl(a + .14, y + .66, .05, .8, P.steel); puffs(X, Y - 2, out(), 2.5, 4, 24, 10); });
+    }
+  }
+  if (s.rk === 'wind') for (let k = 0; k < (s.n === 'Kahuku' ? 5 : 3); k++) { const a = k * 1.3; turbine(s.x - 1.4 + Math.cos(a) * 1.5, s.y - 1.2 + Math.sin(a) * .9, k, s); }
+  if (s.rk === 'solar' && s.n !== 'Waipahu') solarBlock(s.x + .9, s.y + .5, 3, 1.4, s);
+  if (s.n === 'Haleiwa') solarBlock(s.x + .6, s.y + .9, 3, 1.4, s);
+}
+SITES.forEach(s => {
+  add(s.x - .55, s.y - .55, 1.1, 1.1, .4, () => {
+    box(s.x - .3, s.y - .1, .22, .28, .25, P.steel); box(s.x + .05, s.y - .1, .22, .28, .25, P.steel);
+    const [X, Y] = iso(s.x, s.y, .55); ctx.beginPath(); ctx.arc(X, Y, 2.6, 0, 7);
+    ctx.fillStyle = s.buses.every(i => S.bus[i].dead) ? '#7a8486' : '#3fd2a8'; ctx.fill();
+  });
+  plant(s);
+});
+// Downtown towers, then homes around each substation in proportion to its demand
+SITES.filter(s => URBAN.includes(s.n)).forEach((s, si) => {
+  for (let k = 0, n = 0; k < 60 && n < (s.n === 'Honolulu' ? 7 : 4); k++) {
+    const a = rnd() * 6.283, r = .9 + rnd() * 1.4, x = s.x + Math.cos(a) * r, y = s.y + Math.sin(a) * r;
+    if (!free(x, y, .25)) continue;
+    const w = .32 + rnd() * .18, h = 1.2 + rnd() * (s.n === 'Honolulu' ? 2.6 : 1.3), c = rnd() < .5 ? 'glass' : 'wall', id = 300 + si * 10 + n;
+    add(x, y, w, w, h, () => { box(x, y, w, w, h, P[c]); windows(x, y, w, w, h, Math.round(h * 3), lit(s), id); });
+    n++;
+  }
+});
+SITES.forEach((s, si) => {
+  const want = Math.round(clamp(s.load / 6, 0, 13));
+  for (let k = 0, n = 0; k < 140 && n < want; k++) {
+    const a = rnd() * 6.283, r = .75 + rnd() * 2.1, x = s.x + Math.cos(a) * r, y = s.y + Math.sin(a) * r;
+    if (!free(x, y, .2)) continue;
+    const walls = ['#ece6d6', '#e6c9a8', '#cfdcd6', '#f0d9b5'], c = walls[(si + n) % 4], id = si * 40 + n;
+    add(x, y, .38, .38, .3, () => house(x, y, dark ? shade(c, .4) : c, hash(id, 1, 1) < lit(s)));
+    n++;
+  }
+});
+// Towers along each corridor
+corridorPts.forEach(i => {
+  const t = LP[i].tw, l = LINES[i], big = l.kv === 138;
+  for (let k = 1; k < t.length - 1; k++) {
+    const [x, y, z] = t[k];
+    if (!land(x, y)) continue;
+    add(x - .05, y - .05, .1, .1, z, () => {
+      const [bx, by] = iso(x, y, 0), [tx, ty] = iso(x, y, z), w = big ? 4 : 2.5;
+      ctx.strokeStyle = P.steel; ctx.lineWidth = 1.1; ctx.beginPath();
+      ctx.moveTo(bx - w, by); ctx.lineTo(tx, ty - 3); ctx.lineTo(bx + w, by);
+      ctx.moveTo(tx - (l.nc > 1 ? 8 : 6), ty); ctx.lineTo(tx + (l.nc > 1 ? 8 : 6), ty); ctx.stroke();
+    });
+  }
+});
+// Trees on the lowlands
+for (let n = 0; n < 2400 && OBJ.length < 900; n++) {
+  const [cx, cy] = COAST[Math.floor(rnd() * COAST.length)], x = cx * (.15 + rnd() * .85), y = cy * (.15 + rnd() * .85);
+  if (!free(x, y, .15)) continue;
+  const s = .5 + rnd() * .4, tone = rnd() < .5;
+  OBJ.push({ cx: x, cy: y, f: () => {
+    const [X, Y] = iso(x, y, 0);
+    ctx.strokeStyle = P.trunk; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(X, Y); ctx.lineTo(X, Y - 7 * s); ctx.stroke();
+    ctx.beginPath(); ctx.arc(X, Y - 10 * s, 5.5 * s, 0, 7); ctx.fillStyle = tone ? P.tree1 : P.tree2; ctx.fill();
+  } });
+}
+const sortObj = () => OBJ.sort((a, b) => depth(a.cx, a.cy) - depth(b.cx, b.cy));
+sortObj();
+
+function ground() {
+  const top = COAST.map(p => iso(...p)), low = COAST.map(p => iso(p[0], p[1], -1.2));
+  fillP(low, P.side2);
+  COAST.forEach((p, i) => {
+    const q = COAST[(i + 1) % COAST.length], a = iso(...p), b = iso(...q);
+    if (b[0] - a[0] > 0) return; // only edges facing the viewer
+    fillP([a, b, iso(q[0], q[1], -1.2), iso(p[0], p[1], -1.2)], (b[1] - a[1]) > 0 ? P.side2 : P.side1);
+  });
+  path(top); ctx.strokeStyle = P.sand; ctx.lineWidth = 6; ctx.stroke();
+  const g = ctx.createLinearGradient(0, -400, 0, 400); g.addColorStop(0, P.land); g.addColorStop(1, P.land2);
+  ctx.fillStyle = g; ctx.fill();
+  TERR.forEach(t => t.forEach((poly, k) => {
+    path(poly.map(p => iso(p[0], p[1], k * .35 + .1))); ctx.fillStyle = P.hill[k]; ctx.fill();
+    ctx.strokeStyle = shade(P.hill[k], 1.15); ctx.lineWidth = 1; ctx.stroke();
+  }));
+  path(HARBOR.map(p => iso(...p))); ctx.fillStyle = P.water; ctx.fill(); ctx.strokeStyle = P.sand; ctx.lineWidth = 2; ctx.stroke();
+  SITES.forEach(s => { fillP(quad(s.x - .6, s.y - .6, 1.2, 1.2), P.gravel); });
+  ctx.fillStyle = P.shadow;
+  for (const [x, y, w, d, h] of SHADOWS) { path([iso(x + w, y), iso(x + w + h * .5, y + .08), iso(x + w + h * .5, y + d + .08), iso(x + w, y + d)]); ctx.fill(); }
+}
+
+// ===== Simulation driver =====
+const SPEEDS = [1, 2, 4];
+const st = { load: 1, op: 0, sched: [], sp: 0 };
+let S, running = true, stepping = 0, stepFrom = 0, acc = 0, sel = null, logN = -1, seen = 0, view = null, sweep = null, n1 = null;
+const lp = LINES.map(() => 0), bursts = [];
+const KAL = BUSES.findIndex(b => b.n === 'Kalaeloa'), WAI = BUSES.findIndex(b => b.n === 'Waipahu' && b.kv === 69);
+const PCW = LINES.map((l, i) => l.n.startsWith('Pearl City–Waipahu') ? i : -1).filter(i => i >= 0);
+
+function reset() {
+  S = newSim({ load: st.load, op: st.op, sched: st.sched }); S.shift = 0;
+  acc = 0; logN = -1; seen = 0; bursts.length = 0; view = null; sweep = null;
+  ui(true);
+}
+function onEvents() {
+  for (; seen < S.events.length; seen++) {
+    const e = S.events[seen], r = e.ref || {};
+    if (r.line != null && e.cat !== 'island') bursts.push({ at: LP[r.line].mid, t0: T, c: e.cat === 'op' ? '#4cc7bd' : '#ff5a1f' });
+  }
+}
+const busiest = () => { let k = -1, v = 0; LINES.forEach((l, i) => { const s = S.line[i]; if (s.on) { const L = Math.abs(s.flow) / l.rate; if (L > v) { v = L; k = i; } } }); return [k, v]; };
+
+// ===== Camera and drawing =====
+const cam = { wx: 0, wy: 0, z: .5, tw: null, tz: .5 };
+const C = () => iso(cam.wx, cam.wy);
+let W = 0, H = 0, dpr = 1, autoFit = true;
+function fit(instant) {
+  const xs = COAST.map(p => iso(...p)), x0 = Math.min(...xs.map(p => p[0])), x1 = Math.max(...xs.map(p => p[0])), y0 = Math.min(...xs.map(p => p[1])) - 60, y1 = Math.max(...xs.map(p => p[1])) + 40;
+  let z = Math.min(W / (x1 - x0), (H - 70) / (y1 - y0)) * .96, x = (x0 + x1) / 2, y = (y0 + y1) / 2 + 30 / z;
+  if (W < 640) { z = Math.min(z * 1.8, 1); [x, y] = iso(...LL([-157.97, 21.42])); }
+  if (instant) { [cam.wx, cam.wy] = groundAt(x, y); cam.z = z; cam.tw = null; } else flyTo([x, y], z);
+}
+function flyTo([x, y], z = cam.z) { cam.tw = groundAt(x, y); cam.tz = z; }
+function flyToW(w, z = cam.z) { cam.tw = w; cam.tz = z; }
+function resize() {
+  dpr = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  if (autoFit) fit(true);
+}
+const toScr = ([X, Y]) => { const c = C(); return [(X - c[0]) * cam.z + W / 2, (Y - c[1]) * cam.z + H / 2]; };
+const toIso = (sx, sy) => { const c = C(); return [(sx - W / 2) / cam.z + c[0], (sy - H / 2) / cam.z + c[1]]; };
+function loadColor(L) {
+  const stops = [[0, [47, 166, 160]], [.6, [64, 170, 150]], [.85, [233, 190, 50]], [1, [255, 120, 30]], [1.25, [222, 34, 40]]];
+  for (let i = 1; i < stops.length; i++) if (L <= stops[i][0]) {
+    const [a, ca] = stops[i - 1], [b, cb] = stops[i], t = (L - a) / (b - a);
+    return `rgb(${ca.map((v, k) => Math.round(v + (cb[k] - v) * t)).join(',')})`;
+  }
+  return 'rgb(222,34,40)';
+}
+function strokePts(pts) { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); }
+const flowOf = i => view ? (view.f ? view.f[i] : 0) : S.line[i].flow;
+const isOut = i => view ? (i === view.k || !S.line[i].on) : !S.line[i].on;
+
+function draw() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, P.sea1); g.addColorStop(1, P.sea2);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const cc = C(); ctx.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * (W / 2 - cc[0] * cam.z), dpr * (H / 2 - cc[1] * cam.z));
+  ground();
+  for (const o of OBJ) o.f();
+  // shade the areas that have lost power
+  SITES.forEach(s => { if (!s.buses.every(i => S.bus[i].dead)) return; const [X, Y] = iso(s.x, s.y); ctx.beginPath(); ctx.ellipse(X, Y - 10 * ZP / 30, 130, 130 * K, 0, 0, 7); ctx.fillStyle = dark ? 'rgba(0,0,0,.35)' : 'rgba(18,32,48,.32)'; ctx.fill(); });
+  const sz = 1 / cam.z;
+  ctx.lineCap = 'round';
+  LINES.forEach((l, i) => {
+    const pts = LP[i].pts, picked = sel && sel.line === i, L = Math.abs(flowOf(i)) / l.rate;
+    if (picked) { ctx.strokeStyle = 'rgba(255,90,31,.4)'; ctx.lineWidth = 12 * sz; ctx.setLineDash([]); strokePts(pts); }
+    if (isOut(i)) {
+      const pv = view && i === view.k;
+      ctx.strokeStyle = pv ? '#7b5cff' : dark ? 'rgba(160,175,175,.55)' : 'rgba(70,85,88,.5)'; ctx.lineWidth = (pv ? 3 : 1.6) * sz; ctx.setLineDash([5 * sz, 5 * sz]); strokePts(pts); ctx.setLineDash([]);
+      return;
+    }
+    if (S.bus[l.a].dead) { ctx.strokeStyle = P.cond; ctx.globalAlpha = .35; ctx.lineWidth = 1 * sz; strokePts(pts); ctx.globalAlpha = 1; return; }
+    if (L > 1 && !view) { ctx.strokeStyle = `rgba(255,70,30,${.25 + .2 * Math.sin(T * 6)})`; ctx.lineWidth = 14 * sz; strokePts(pts); }
+    ctx.strokeStyle = P.cond; ctx.globalAlpha = .45; ctx.lineWidth = 1 * sz; strokePts(pts); ctx.globalAlpha = 1;
+    ctx.strokeStyle = loadColor(L); ctx.lineWidth = (l.kv === 138 ? 2.4 : 1.7) * (1 + .8 * Math.min(L, 1.4)) * sz;
+    ctx.setLineDash(l.xf ? [] : [8 * sz, 7 * sz]); ctx.lineDashOffset = -lp[i] * sz; strokePts(pts);
+  });
+  ctx.setLineDash([]);
+  bursts.forEach(b => {
+    const a = (T - b.t0) / 1.4; if (a > 1) return;
+    ctx.beginPath(); ctx.arc(b.at[0], b.at[1], 8 + a * 40, 0, 7); ctx.strokeStyle = b.c; ctx.globalAlpha = 1 - a; ctx.lineWidth = (3 * (1 - a) + 1); ctx.stroke(); ctx.globalAlpha = 1;
+  });
+  if (sel && sel.site) { const s = SITES.find(s => s.n === sel.site); path(quad(s.x - 1.1, s.y - 1.1, 2.2, 2.2)); ctx.strokeStyle = '#ff5a1f'; ctx.lineWidth = 2.5 * sz; ctx.setLineDash([7 * sz, 5 * sz]); ctx.stroke(); ctx.setLineDash([]); }
+  // labels in screen space
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  placed.length = 0;
+  ctx.font = '600 13px "Barlow Semi Condensed", Barlow, sans-serif'; ctx.textBaseline = 'middle';
+  const hot = [];
+  LINES.forEach((l, i) => {
+    if (isOut(i)) return;
+    const L = Math.abs(flowOf(i)) / l.rate;
+    if (L >= .97 || (sel && sel.line === i)) hot.push([L, i]);
+  });
+  hot.sort((a, b) => b[0] - a[0]).slice(0, 10).forEach(([L, i]) => {
+    const [sx, sy] = toScr(LP[i].mid), s = S.line[i];
+    tag(sx, sy - 14, Math.round(L * 100) + '%', loadColor(L), 1, L > 1 && !view ? clamp(s.heat, 0, 1) : null);
+  });
+  SITE_ORDER.forEach(s => {
+    const [sx, sy] = toScr(iso(s.x, s.y, 1.6));
+    tag(sx, sy, s.n, siteColor(s), 0, null, sel && sel.site === s.n);
+  });
+}
+const SITE_ORDER = SITES.slice().sort((a, b) => (b.load + b.pmax * .6 + b.renCap) - (a.load + a.pmax * .6 + a.renCap));
+function siteColor(s) { const f = lit(s); return f > .995 ? '#3fd2a8' : f > 0 ? '#e9be32' : '#7a8486'; }
+const placed = [];
+function tag(x, y0, text, dot, bold, heat, force) {
+  const w = ctx.measureText(text).width + (bold ? 14 : 24), h = heat != null ? 28 : 21;
+  const bx = y => [x - w / 2 - 2, y - h / 2 - 2, x + w / 2 + 2, y + h / 2 + 2];
+  const ok = r => !placed.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
+  let y = y0; if (!force) { y = [y0, y0 - 22, y0 + 22].find(v => ok(bx(v))); if (y == null) return; }
+  placed.push(bx(y));
+  ctx.fillStyle = bold ? dot : P.labelBg; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - h / 2, w, h, 6) : ctx.rect(x - w / 2, y - h / 2, w, h); ctx.fill();
+  if (!bold) { ctx.beginPath(); ctx.arc(x - w / 2 + 9, y, 3.6, 0, 7); ctx.fillStyle = dot; ctx.fill(); }
+  ctx.fillStyle = bold ? '#fff' : P.label; ctx.fillText(text, x - w / 2 + (bold ? 7 : 17), y + (heat != null ? -4 : 1));
+  if (heat != null) { ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(x - w / 2 + 6, y + 6, w - 12, 4); ctx.fillStyle = '#fff'; ctx.fillRect(x - w / 2 + 6, y + 6, (w - 12) * heat, 4); }
+}
+
+// ===== Interaction =====
+const ptr = new Map(); let downAt = null, moved = 0, pinch = null, orbit = false;
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.offsetX, e.offsetY]); downAt = [e.offsetX, e.offsetY]; moved = 0; orbit = e.button === 2 || e.shiftKey; cv.classList.add('drag'); if (ptr.size === 2) pinch = two(); });
+cv.addEventListener('pointermove', e => {
+  if (!ptr.has(e.pointerId)) { cv.style.cursor = hit(e.offsetX, e.offsetY) ? 'pointer' : ''; return; }
+  const [px, py] = ptr.get(e.pointerId); ptr.set(e.pointerId, [e.offsetX, e.offsetY]);
+  if (ptr.size === 2) {
+    const t = two();
+    if (pinch) { zoomAt(t.x, t.y, t.d / pinch.d); let da = t.a - pinch.a; da = Math.atan2(Math.sin(da), Math.cos(da)); turn(da, -(t.y - pinch.y) * .006); }
+    pinch = t; moved = 99; return;
+  }
+  const dx = e.offsetX - px, dy = e.offsetY - py; moved += Math.abs(dx) + Math.abs(dy);
+  if (moved > 4 && orbit) { turn(dx * .008, -dy * .006); autoFit = false; }
+  else if (moved > 4) { const c = C(); [cam.wx, cam.wy] = groundAt(c[0] - dx / cam.z, c[1] - dy / cam.z); cam.tw = null; autoFit = false; }
+});
+const up = e => { ptr.delete(e.pointerId); if (ptr.size < 2) pinch = null; cv.classList.remove('drag'); if (moved <= 4 && downAt && !ptr.size) { sel = hit(...downAt); ui(true); } downAt = null; };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.offsetX, e.offsetY, Math.exp(-e.deltaY * .0015)); }, { passive: false });
+function two() { const [a, b] = [...ptr.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), a: Math.atan2(b[1] - a[1], b[0] - a[0]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; }
+function zoomAt(sx, sy, k) {
+  const g = groundAt(...toIso(sx, sy)), z = clamp(cam.z * k, .25, 4), p = iso(...g);
+  [cam.wx, cam.wy] = groundAt(p[0] - (sx - W / 2) / z, p[1] - (sy - H / 2) / z); cam.z = z; cam.tw = null; autoFit = false;
+}
+// ---- view angle
+const VW = { y: YAW, p: PITCH, ty: YAW, tp: PITCH };
+const PMIN = .3, PMAX = 1.553;
+function setView(y, p) {
+  YAW = y; PITCH = clamp(p, PMIN, PMAX); cY = Math.cos(YAW); sY = Math.sin(YAW); K = Math.sin(PITCH); ZP = 30 * Math.cos(PITCH) / Math.cos(P0);
+  VW.y = YAW; VW.p = PITCH; buildLP(); sortObj(); compass();
+}
+function turn(dy, dp) { setView(YAW + dy, PITCH + dp); VW.ty = YAW; VW.tp = PITCH; $('topBtn').textContent = PITCH > 1.4 ? '3D view' : 'Top view'; }
+function aimView(y, p) { VW.ty = y; VW.tp = clamp(p, PMIN, PMAX); $('topBtn').textContent = VW.tp > 1.4 ? '3D view' : 'Top view'; }
+function compass() { const a = iso(-.707, -.707), o = iso(0, 0), ang = Math.atan2(a[1] - o[1], a[0] - o[0]) * 180 / Math.PI + 90; $('needle').style.transform = `rotate(${ang}deg)`; }
+function hit(sx, sy) {
+  const [X, Y] = toIso(sx, sy);
+  let best = null, bd = 9 / cam.z;
+  LP.forEach((p, i) => { for (let k = 1; k < p.pts.length; k++) { const d = segD(X, Y, p.pts[k - 1], p.pts[k]); if (d < bd) { bd = d; best = { line: i }; } } });
+  if (best) return best;
+  let bs = null, sd = Math.max(26, 14 / cam.z);
+  SITES.forEach(s => { const c = iso(s.x, s.y, .4), d = Math.hypot(c[0] - X, c[1] - Y); if (d < sd) { sd = d; bs = { site: s.n }; } });
+  return bs;
+}
+function focusLine(i, z = 1.4) { flyToW(LP[i].wm, Math.max(cam.z, z)); autoFit = false; }
+
+// ===== Panel: details of the selection =====
+const CAT = { start: ['First outage', '#ff5a1f'], you: ['You', '#ff5a1f'], trip: ['Overheated', '#d4361f'], island: ['Split', '#6b4fbf'], shed: ['Customers cut', '#c98a00'], dark: ['Blackout', '#46555a'], op: ['Operator', '#0d7a76'] };
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const clock = t => { t = Math.floor(t + 1e-6); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const meter = (lab, v, max, col, right) => `<div class="mlab"><span>${lab}</span><span>${right}</span></div><div class="meter"><i style="width:${clamp(v / max * 100, 0, 100)}%;background:${col}"></i></div>`;
+function setHTML(el, h) { if (el._h !== h) { el._h = h; el.innerHTML = h; } }
+const pct = v => Math.round(v * 100) + '%';
+
+function details() {
+  const el = $('det');
+  if (!sel) { setHTML(el, `<h3 class="sec">Selected</h3><p class="note" style="margin:0">Click a line or a substation on the map to see what it is doing.</p>`); return; }
+  let h = '';
+  if (sel.line != null) {
+    const i = sel.line, l = LINES[i], s = S.line[i], f = s.flow, L = Math.abs(f) / l.rate;
+    const [fr, to] = f >= 0 ? [l.a, l.b] : [l.b, l.a];
+    h = `<h4>${esc(l.n)}${l.xf ? '' : ' line'}</h4><p class="sub">${l.xf ? `Steps ${BUSES[l.a].kv} kV down to ${BUSES[l.b].kv} kV` : `${l.kv} kV`} · limit ${fmt(l.rate)} MW</p>`;
+    if (s.on && !S.bus[l.a].dead) {
+      const dth = S.th[l.a] - S.th[l.b];
+      h += `<p class="sub">Carrying ${fmt(Math.abs(f))} MW from ${esc(BUSES[fr].n)} toward ${esc(BUSES[to].n)}</p>`;
+      h += meter('Loading', L, 1.4, loadColor(L), `${pct(L)} of its limit`);
+      h += meter('Heat', s.heat, 1, s.heat > .85 ? '#ff5a1f' : 'var(--teal)', L > 1 ? `heating: ${pct(clamp(s.heat, 0, 1))} of the way to tripping` : `${pct(clamp(s.heat, 0, 1))} of the trip point`);
+      h += `<div class="calc">Flow = angle difference ÷ X = ${(Math.abs(dth) * 180 / Math.PI).toFixed(2)}° (${Math.abs(dth).toFixed(4)} rad) ÷ ${l.x.toFixed(4)} = ${(Math.abs(dth) / l.x).toFixed(2)} × 100 MW = ${fmt(Math.abs(f))} MW</div>`;
+      const o = outage(S, i);
+      h += o.split ? `<p class="note">This is the only link to ${esc(siteBeyond(i))}: losing it would cut that area off.</p>`
+        : `<p class="note" style="margin-bottom:2px">If it trips, its flow moves mostly to:</p><ul>${o.top.map(t => { const r = LINES[t.i].rate; return `<li>${esc(LINES[t.i].n)}: ${pct(Math.abs(t.from) / r)} → <b style="color:${loadColor(Math.abs(t.to) / r)}">${pct(Math.abs(t.to) / r)}</b></li>`; }).join('')}</ul>`;
+      if (!view) h += `<button class="danger" data-trip="${i}" type="button">Trip this line</button>`;
+    } else if (!s.on) {
+      h += `<p class="sub">Out of service: it ${esc(s.why)}.</p>`;
+      if (s.before) {
+        const moves = LINES.map((m, j) => ({ j, a: s.before[j], b: S.line[j].flow })).filter(t => t.j !== i && S.line[t.j].on)
+          .sort((p, q) => Math.abs(Math.abs(q.b) - Math.abs(q.a)) - Math.abs(Math.abs(p.b) - Math.abs(p.a))).slice(0, 4);
+        h += `<p class="note" style="margin-bottom:2px">It was carrying ${fmt(Math.abs(s.lost))} MW. The biggest changes since it opened:</p><ul>${moves.map(t => `<li>${esc(LINES[t.j].n)}: ${fmt(Math.abs(t.a))} → <b style="color:${loadColor(Math.abs(t.b) / LINES[t.j].rate)}">${fmt(Math.abs(t.b))} MW</b> (${pct(Math.abs(t.b) / LINES[t.j].rate)})</li>`).join('')}</ul>`;
+      }
+    } else h += `<p class="sub">De-energized: this part of the grid is dark.</p>`;
+  } else if (sel.site) {
+    const s = SITES.find(s => s.n === sel.site), dem = s.buses.reduce((a, i) => a + demand(S, i), 0), f = lit(s), g = genOut(s);
+    const ls = LINES.map((l, k) => k).filter(k => !LINES[k].xf && (s.buses.includes(LINES[k].a) || s.buses.includes(LINES[k].b)));
+    const fuel = { oil: 'oil-fired units', coal: 'coal and oil units', bio: 'biofuel engines' }[s.fuel], ren = { wind: 'wind farm', solar: 'solar farm' }[s.rk];
+    h = `<h4>${esc(s.n)} substation</h4><p class="sub">${s.kv.join(' and ')} kV${s.buses.every(i => S.bus[i].dead) ? ' · de-energized' : ''}</p>`;
+    if (dem > .5) h += meter('Customers with power', f, 1, f > .995 ? 'var(--teal)' : f > 0 ? 'var(--warn)' : 'var(--bad)', `${fmt(dem * f)} of ${fmt(dem)} MW`);
+    if (s.pmax || s.renCap) h += meter('Generating', g, s.pmax + s.renCap, 'var(--teal)', `${fmt(g)} of ${fmt(s.pmax + s.renCap)} MW (${[fuel, ren].filter(Boolean).join(' + ')})`);
+    h += `<p class="note" style="margin-bottom:2px">Lines landing here:</p><ul>${ls.map(k => `<li>${esc(LINES[k].n)}: ${S.line[k].on ? `${fmt(Math.abs(S.line[k].flow))} MW (${pct(Math.abs(S.line[k].flow) / LINES[k].rate)})` : 'out'}</li>`).join('')}</ul>`;
+  }
+  setHTML(el, `<h3 class="sec">Selected</h3>` + h);
+}
+function siteBeyond(i) {
+  const l = LINES[i]; S.line[i].on = 0; const I = islandOf(S); S.line[i].on = 1;
+  const a = I.find(I => I.set.has(l.a)), b = I.find(I => I.set.has(l.b)), small = a.buses.length < b.buses.length ? a : b;
+  return [...new Set(small.buses.map(x => BUSES[x].n))].join(' and ');
+}
+$('det').addEventListener('click', e => {
+  const t = e.target.closest('[data-trip]'); if (!t) return;
+  tripLine(S, +t.dataset.trip, 'was opened by you', 'you'); running = true; stepping = 0; ui(true);
+});
+
+// ===== Lesson =====
+const QUIZ = [
+  { q: 'A line carrying 80 MW trips. Where do those 80 MW go?', o: ['Nowhere: they are lost until the line is repaired', 'Onto the remaining paths, mostly the ones running parallel to it', 'Back into the power plant', 'All of it onto the single shortest path left'], a: 1, why: 'KCL still holds at every substation, so the flow re-spreads at once over what is left, in proportion to how easy each path is.' },
+  { q: 'Two lines join the same two substations. Line A has half the reactance of line B. How do they share 150 MW?', o: ['75 MW each', 'A carries 100 MW, B carries 50 MW', 'A carries 50 MW, B carries 100 MW', 'A carries all 150 MW'], a: 1, why: 'It is a current divider: each share is inversely proportional to X, so A takes twice what B takes.' },
+  { q: 'What does it mean for a grid to be N-1 secure?', o: ['It has N lines and one spare', 'Every branch stays within its limit after the loss of any one element', 'It never has outages', 'It can serve 1% more demand than today'], a: 1, why: 'Operators check every single outage ahead of time. If none of them overloads anything, the grid is N-1 secure.' },
+  { q: 'In the cascade, why did the last Pearl City–Waipahu circuits fail within a second of each other?', o: ['The same storm hit them', 'Each failure pushed the same flow onto fewer circuits, so the survivors were more overloaded and heated faster', 'The operator switched them off', 'Their limits dropped after the first trip'], a: 1, why: 'Three circuits at 104% became two at about 156%, then one at over 300%. A cascade speeds up as it goes.' },
+];
+const quizAns = QUIZ.map(() => -1);
+const STEPS = [
+  { t: 'Meet the grid', set: { load: 1 },
+    body: () => `<p>This is Oahu, with a synthetic model of its high-voltage grid built at Texas A&amp;M. It is not the real grid, but it is built to behave like one: 31 substations, 89 branches (power lines plus transformers) and about 1,140 MW of customer demand.</p>
+      <p>The big power plants sit mostly in the west, at Kahe, Kalaeloa and Waipahu. Most customers live in the east, around Honolulu. So power has to cross the island. The moving dashes show it doing that, and each line's color shows how close it is to its limit.</p>`,
+    task: 'Click any power line on the map.', done: () => sel && sel.line != null,
+    ok: () => 'The panel below the lesson now shows that line: how much it carries, its limit, and where its flow would go if it tripped. Substations are clickable too.' },
+  { t: 'Power splits like current', set: { load: 1 },
+    body: () => `<p>If you know circuits, you already know power flow. Each substation is a node and KCL holds: power in equals power out. Each line behaves like a resistor, with the voltage angle θ at each end playing the part of voltage:</p>
+      <p class="eq">flow = (θ₁ − θ₂) ÷ X &nbsp; just like &nbsp; I = (V₁ − V₂) ÷ R</p>
+      <p>So power doesn't pick a route. It splits over every parallel path, and paths with less reactance X carry more, exactly like a current divider:</p>
+      <svg id="div" role="img" aria-label="Two parallel paths sharing 100 MW"></svg>
+      <div class="row"><label for="xr">Lower path reactance compared with the upper one</label><output id="xrV"></output><input id="xr" type="range" min="-2" max="2" cur=".25" value="1"></div>`,
+    task: 'On the map, click one of the four Pearl City–Waipahu circuits running side by side.', help: ['Show me where', () => { focusLine(PCW[0], 1.6); }],
+    done: () => sel && PCW.includes(sel.line),
+    ok: () => `The four circuits are identical, so each carries the same share: ${fmt(Math.abs(S.line[PCW[0]].flow))} MW. Click another of the four to check.` },
+  { t: 'Every line has a limit', set: { load: 1 },
+    body: () => `<p>Current heats a conductor. A hot line expands and sags, and if it sags into a tree it shorts out and its breakers open. So every branch has a limit in MW, and the colors show how much of it is in use.</p>
+      <p>Going past 100% doesn't trip a line at once. It heats up over time, faster when the overload is bigger. That delay is the operators' window to fix things.</p>`,
+    task: 'Find the busiest branch on the island right now: look for the warmest color.', help: ['Show me the busiest', () => { sel = { line: busiest()[0] }; focusLine(sel.line, 1.2); }],
+    done: () => sel && sel.line === busiest()[0],
+    ok: () => { const [k, v] = busiest(); return `${LINES[k].n} is at ${pct(v)}. It is the only line out of Kahuku, carrying the wind farm's output. Busy, but inside its limit.`; } },
+  { t: 'Trip a line: the flow has to go somewhere', set: { load: 1 },
+    body: () => `<p>When a line opens, its power doesn't disappear. KCL still has to hold at every substation, so the flow instantly spreads over the paths that are left. Paths running parallel to the lost line pick up the most.</p>`,
+    task: 'Select a Pearl City–Waipahu circuit, press Trip this line, and watch the other three.', help: ['Select one for me', () => { sel = { line: PCW[0] }; focusLine(PCW[0], 1.6); }],
+    done: () => S.events.some(e => e.cat === 'you'),
+    ok: () => { const k = PCW.find(i => !S.line[i].on); if (k == null) return 'Each of the others picked up part of the lost flow.'; const o = PCW.filter(i => i !== k)[0]; const b = S.line[k].before; return `Each of the other three went from ${fmt(Math.abs(b[o]))} MW to ${fmt(Math.abs(S.line[o].flow))} MW: ${pct(Math.abs(S.line[o].flow) / LINES[o].rate)} of its 100 MW limit. Close, but still inside it, so nothing else happens. Press Reset step to put the line back.`; } },
+  { t: 'N-1: check every outage before it happens', set: { load: 1 },
+    body: () => `<p>Operators don't wait for an outage to learn what it would do. Many times an hour they run a contingency analysis: take out each branch one at a time on paper, solve the flows, and check every other branch against its limit.</p>
+      <p>A grid that stays within limits after losing any one element is called <b>N-1 secure</b>.</p>
+      <div class="btns"><button class="go" id="n1Btn" type="button">Run the N-1 check</button></div><div id="n1Out"></div>`,
+    task: 'Run the N-1 check on today\'s grid.', done: () => n1 && n1.load === 1,
+    ok: () => n1Sum(n1, true) },
+  { t: 'A hot evening', set: { load: 1.1 },
+    body: () => `<p>Now a heat wave pushes demand 10% above this case's peak, to ${fmt(TOTAL * 1.1)} MW. The plants cover it and nothing is overloaded: the busiest branch is at ${pct(busiest()[1])}. Everything looks fine.</p><p>Run the N-1 check again.</p>
+      <div class="btns"><button class="go" id="n1Btn" type="button">Run the N-1 check</button></div><div id="n1Out"></div>`,
+    task: 'Run the N-1 check at 110% demand.', done: () => n1 && n1.load === 1.1,
+    ok: () => n1Sum(n1, true) + ' Click a row to preview that outage on the map.' },
+  { t: 'Watch the cascade', set: { load: 1.1, run: 0, view: [-157.93, 21.36] },
+    body: () => `<p>Here is what one of those violations looks like when it happens for real. Trip Pearl City–Waipahu #1: the other three jump to 104%, just over their limit, and start to heat.</p>
+      <p>Then use <b>Step to next event</b> to go one failure at a time, and follow along in the event log.</p>
+      <div class="btns"><button class="go" id="tripPC" type="button">Trip Pearl City–Waipahu #1</button></div>`,
+    task: 'Trip the line and follow the cascade to the end.', done: () => S.events.filter(e => e.cat === 'trip').length >= 6 && S.t - S.lastEv > 6,
+    ok: () => { const lost = TOTAL * st.load - served(S), n = S.line.filter(s => !s.on).length; return `One outage became ${n}. Each failure forced the same power onto fewer paths, so the next one came sooner. When the last links into Honolulu went, ${fmt(lost)} MW (${pct(lost / TOTAL / st.load)} of demand) lost power: the east side had no plant left that could follow its demand.`; } },
+  { t: 'Stop it in time', set: { load: 1.1, view: [-157.93, 21.36], sched: [{ t: 2, line: 55, why: 'faulted and tripped' }] },
+    body: () => `<p>After the first trip the other circuits take about 18 seconds to overheat here (several minutes in real life). That is the operator's window.</p>
+      <p>The fix is to send less power through that corridor. Waipahu's plants push power east right through it; Kalaeloa's power reaches Honolulu a different way, over the 138 kV lines. So raise Kalaeloa and lower Waipahu by the same amount.</p>
+      <div class="row"><label for="shift">Shift output from Waipahu to Kalaeloa</label><output id="shiftV">0 MW</output><input id="shift" type="range" min="0" max="160" cur="10" value="0"></div>
+      <div class="btns"><button id="replay" type="button">Replay the outage</button><button id="opRun" type="button">Let the operator do it</button></div>`,
+    task: 'Once the circuit trips, drag the slider until the other three drop below 100%, before they overheat.', done: () => S.shift > 0 && !S.cfg.op && S.t > 32 && S.line.filter(s => !s.on).length <= 2 && served(S) > TOTAL * st.load * .995 && !S.line.some((s, i) => s.on && Math.abs(s.flow) / LINES[i].rate > 1),
+    ok: () => `You held it: ${S.line.filter(s => !s.on).length === 1 ? 'one line out' : 'only a little damage'} and every customer keeps power. Anywhere from about 60 to 120 MW works. Push it much further and the extra flow overloads the Turtle transformer instead. Real control rooms make this kind of move ahead of time (security-constrained dispatch), so the grid is N-1 secure again before anything trips.` },
+  { t: 'Check yourself', set: { load: 1 },
+    body: () => `<div class="quiz">${QUIZ.map((q, k) => `<fieldset><legend>${k + 1}. ${esc(q.q)}</legend>${q.o.map((o, j) => `<button type="button" data-q="${k}" data-o="${j}" class="${quizAns[k] === j ? (j === q.a ? 'right' : 'wrong') : ''}">${esc(o)}</button>`).join('')}${quizAns[k] === q.a ? `<p class="why">${esc(q.why)}</p>` : quizAns[k] >= 0 ? '<p class="why">Not quite. Try another answer.</p>' : ''}</fieldset>`).join('')}</div>`,
+    task: 'Answer all four questions.', done: () => quizAns.every((v, k) => v === QUIZ[k].a), ok: () => 'All four right. You have the core idea of contingency analysis and cascading outages.' },
+  { t: 'Explore on your own', set: { load: 1 },
+    body: () => `<p>Everything is unlocked. Change demand, trip any line, and switch the operator on or off.</p>
+      <div class="row"><label for="dem">Demand</label><output id="demV"></output><input id="dem" type="range" min="80" max="125" cur="1"></div>
+      <label class="sw"><input id="opT" type="checkbox"> Operator steps in to relieve overloads</label>
+      <div class="btns"><button class="go" id="n1Btn" type="button">Run the N-1 check</button></div><div id="n1Out"></div>
+      <p class="note">Things to try: find a single outage that splits the grid in two. Find the demand at which the grid overloads with nothing out at all. Trip the Turtle transformer at 110% and see who it affects.</p>` },
+];
+let cur = 0; const done = STEPS.map(() => 0);
+function n1Sum(r, long) {
+  const v = r.res.filter(x => !x.split && x.worst > 1), sp = r.res.filter(x => x.split).length, ok = r.res.length - sp, w = r.res.filter(x => !x.split).sort((a, b) => b.worst - a.worst)[0];
+  if (!v.length) return `All ${ok} outages that keep the grid in one piece leave every branch under its limit${w ? `; the closest call is ${LINES[w.wi].n} at ${pct(w.worst)} if ${LINES[w.k].n} is lost` : ''}.${long && sp ? ` ${sp} radial line${sp > 1 ? 's' : ''} would cut off a small area, which planners accept.` : ''} This grid is N-1 secure.`;
+  return `${v.length} of ${ok} single outages would overload another branch. The grid is not N-1 secure${long ? ', and nothing has even failed yet' : ''}.`;
+}
+function goStep(i) {
+  cur = clamp(i, 0, STEPS.length - 1);
+  const c = STEPS[cur].set;
+  Object.assign(st, { load: c.load, op: 0, sched: c.sched || [] });
+  if (cur === STEPS.length - 1) st.load = free1.load, st.op = free1.op;
+  n1 = null; sel = null; running = c.run !== 0; stepping = 0; st.sp = 0;
+  reset(); renderLesson(); syncSpeed();
+  if (c.view) { autoFit = false; flyToW(LL(c.view), clamp(W / 1150, .5, 1.05)); } else if (!autoFit && cur < 2) { autoFit = true; fit(false); }
+  try { localStorage.setItem('gridtown-oahu-step', cur); } catch (e) {}
+  snap();
+}
+const free1 = { load: 1, op: 0 };
+function renderLesson() {
+  const L = STEPS[cur], d = done[cur] || (L.done && L.done());
+  if (d) done[cur] = 1;
+  $('lesson').innerHTML = `<div class="prog">${STEPS.map((_, k) => `<i class="${k === cur ? 'now' : done[k] ? 'on' : ''}"></i>`).join('')}</div>
+    <p class="stepno">Step ${cur + 1} of ${STEPS.length}</p><h2>${esc(L.t)}</h2>${L.body()}
+    ${L.task ? `<div class="task${d ? ' done' : ''}" id="task"><b>${d ? 'Done' : 'Try it'}</b><p>${d ? L.ok() : esc(L.task)}</p>${!d && L.help ? `<div class="btns"><button type="button" id="help">${esc(L.help[0])}</button></div>` : ''}</div>` : ''}
+    <div class="nav"><button type="button" id="prev" ${cur ? '' : 'disabled'}>Back</button>${cur < STEPS.length - 1 ? `<button type="button" class="next" id="next">Next: ${esc(STEPS[cur + 1].t)}</button>` : ''}</div>`;
+  wire();
+}
+function wire() {
+  const L = STEPS[cur];
+  $('prev').onclick = () => goStep(cur - 1);
+  if ($('next')) $('next').onclick = () => goStep(cur + 1);
+  if ($('help')) $('help').onclick = () => { L.help[1](); ui(true); };
+  if ($('xr')) { const f = () => divider(+$('xr').value); $('xr').oninput = f; f(); }
+  if ($('n1Btn')) { $('n1Btn').onclick = () => { view = null; sweep = { t: 0, res: nMinus1(S), load: st.load }; }; if (n1 && n1.load === st.load) n1View(); }
+  if ($('tripPC')) $('tripPC').onclick = () => { sel = { line: PCW[0] }; tripLine(S, PCW[0], 'was opened by you', 'start'); running = true; ui(true); };
+  if ($('shift')) $('shift').oninput = () => { const v = +$('shift').value, d = v - S.shift; S.gset[KAL] += d; S.gset[WAI] -= d; S.shift = v; $('shiftV').textContent = v + ' MW'; network(S); };
+  if ($('replay')) $('replay').onclick = () => { st.op = 0; reset(); running = true; $('shift').value = 0; $('shiftV').textContent = '0 MW'; };
+  if ($('opRun')) $('opRun').onclick = () => { st.op = 1; reset(); running = true; $('shift').value = 0; $('shiftV').textContent = '0 MW'; };
+  if ($('dem')) { $('dem').value = Math.round(st.load * 100); $('demV').textContent = $('dem').value + '%'; $('dem').oninput = () => { st.load = free1.load = +$('dem').value / 100; $('demV').textContent = $('dem').value + '%'; n1 = null; $('n1Out').innerHTML = ''; reset(); snap(); }; }
+  if ($('opT')) { $('opT').checked = !!st.op; $('opT').onchange = () => { st.op = free1.op = S.cfg.op = $('opT').checked ? 1 : 0; S.opT = 0; snap(); }; }
+  $('lesson').querySelectorAll('[data-q]').forEach(b => b.onclick = () => { quizAns[+b.dataset.q] = +b.dataset.o; renderLesson(); });
+}
+function n1View() {
+  const out = $('n1Out'); if (!out || !n1) return;
+  const rows = n1.res.filter(x => !x.split).sort((a, b) => b.worst - a.worst).slice(0, 8);
+  out.innerHTML = `<p class="sum">${esc(n1Sum(n1))}</p><p class="note" style="margin:0 0 4px">Worst result for each outage, highest first. Click one to preview it.</p>
+    <ul class="res">${rows.map(r => `<li data-k="${r.k}"><div>Lose ${esc(LINES[r.k].n)} → ${esc(LINES[r.wi].n)} reaches<div class="rb"><i style="width:${clamp(r.worst / 1.3 * 100, 0, 100)}%;background:${loadColor(r.worst)}"></i></div></div><em style="color:${r.worst > 1 ? 'var(--bad)' : 'inherit'}">${pct(r.worst)}</em></li>`).join('')}</ul>`;
+  out.querySelectorAll('li').forEach(li => li.onclick = () => { const k = +li.dataset.k; view = { k, f: contFlows(S, k), pin: 1 }; focusLine(k, 1); });
+}
+function divider(v) {
+  const r = 2 ** v, s1 = r / (1 + r), s2 = 1 / (1 + r), svg = $('div'), w = svg.clientWidth || 340, h = 150;
+  $('xrV').textContent = `${r >= 1 ? r.toFixed(r % 1 ? 2 : 0) : '1/' + (1 / r).toFixed(0)}×`;
+  const col = getComputedStyle(svg).color, mid = w / 2;
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.innerHTML = `<path d="M40 75 Q ${mid} 0 ${w - 40} 75" fill="none" stroke="#2fa6a0" stroke-width="${2 + 18 * s1}" stroke-linecap="round"/>
+    <path d="M40 75 Q ${mid} 150 ${w - 40} 75" fill="none" stroke="#2fa6a0" stroke-width="${2 + 18 * s2}" stroke-linecap="round"/>
+    <circle cx="40" cy="75" r="14" fill="${col}"/><circle cx="${w - 40}" cy="75" r="14" fill="${col}"/>
+    <text x="40" y="80" text-anchor="middle" fill="var(--bg)" font-size="13" font-weight="700">A</text><text x="${w - 40}" y="80" text-anchor="middle" fill="var(--bg)" font-size="13" font-weight="700">B</text>
+    <text x="${mid}" y="30" text-anchor="middle" fill="${col}" font-size="15" font-weight="600">X = 1 · ${Math.round(100 * s1)} MW</text>
+    <text x="${mid}" y="132" text-anchor="middle" fill="${col}" font-size="15" font-weight="600">X = ${$('xrV').textContent.replace('×', '')} · ${Math.round(100 * s2)} MW</text>
+    <text x="40" y="112" text-anchor="middle" fill="${col}" font-size="13">100 MW in</text>`;
+}
+
+// ===== HUD, log, controls =====
+function status() {
+  const tot = TOTAL * st.load, sv = served(S), [, mx] = busiest();
+  if (sv < 1) return ['Blackout', 'var(--bad)'];
+  const trips = S.events.filter(e => S.t - e.t < 15 && (e.cat === 'trip' || e.cat === 'dark')).length;
+  if (trips >= 2) return ['Cascading', 'var(--bad)'];
+  if (mx > 1) return ['Overloaded', 'var(--warn)'];
+  if (sv < tot * .995) return ['Customers cut off', 'var(--bad)'];
+  if (S.line.some(s => !s.on)) return ['Holding', 'var(--warn)'];
+  return ['Normal', 'var(--teal)'];
+}
+function logView() {
+  if (logN === S.events.length) return;
+  logN = S.events.length;
+  $('log').innerHTML = S.events.length ? S.events.map((e, k) => [e, k]).reverse().map(([e, k]) => `<li data-k="${k}"><time>${clock(e.t)}</time><div><span class="tag" style="--c:${CAT[e.cat][1]}">${CAT[e.cat][0]}</span>${esc(e.text)}</div></li>`).join('')
+    : `<li style="cursor:default;grid-template-columns:1fr"><span class="note" style="margin:0">Nothing has happened yet.</span></li>`;
+}
+$('log').addEventListener('click', e => {
+  const li = e.target.closest('li[data-k]'); if (!li) return;
+  const r = S.events[+li.dataset.k].ref || {};
+  if (r.line != null) { sel = { line: r.line }; focusLine(r.line, 1.2); }
+  else if (r.bus != null) { const s = siteOf(r.bus); sel = { site: s.n }; flyToW([s.x, s.y], Math.max(cam.z, 1)); autoFit = false; }
+  ui(true);
+});
+let lastUi = 0;
+function ui(force) {
+  const now = performance.now(); if (!force && now - lastUi < 200) return; lastUi = now;
+  const [s, c] = status(), tot = TOTAL * st.load, sv = served(S);
+  $('hStat').textContent = s; $('hStat').style.setProperty('--c', c);
+  $('hLoad').textContent = pct(sv / tot); $('hLoad').title = `${fmt(sv)} of ${fmt(tot)} MW`;
+  $('hDem').textContent = `${fmt(tot)} MW`;
+  $('hOut').textContent = `${S.line.filter(x => !x.on).length} of ${LINES.length}`;
+  $('hTime').textContent = clock(S.t);
+  $('runBtn').textContent = running ? 'Pause' : 'Run';
+  const bn = $('banner');
+  if (sweep) { const k = sweep.res[Math.min(sweep.res.length - 1, Math.floor(sweep.t / .035))]; bn.hidden = false; bn.textContent = `Checking outage ${sweep.res.indexOf(k) + 1} of ${sweep.res.length}: ${LINES[k.k].n}`; }
+  else if (view) { bn.hidden = false; bn.innerHTML = `<span>Preview: ${esc(LINES[view.k].n)} out. A planning study: nothing has tripped.</span><button type="button" id="live">Back to live</button>`; $('live').onclick = () => { view = null; ui(true); }; }
+  else bn.hidden = true;
+  details(); logView();
+  const L = STEPS[cur];
+  if (L.done && !done[cur] && L.done()) { done[cur] = 1; renderLesson(); }
+}
+function syncSpeed() { $('speedBtn').textContent = `Speed ${SPEEDS[st.sp]}×`; }
+$('runBtn').onclick = () => { running = !running; stepping = 0; ui(true); };
+$('stepBtn').onclick = () => { running = true; stepping = 1; stepFrom = S.t; ui(true); };
+$('speedBtn').onclick = () => { st.sp = (st.sp + 1) % SPEEDS.length; syncSpeed(); };
+$('resetBtn').onclick = () => goStep(cur);
+$('zIn').onclick = () => zoomAt(W / 2, H / 2, 1.3);
+$('zOut').onclick = () => zoomAt(W / 2, H / 2, 1 / 1.3);
+$('zFit').onclick = () => { autoFit = true; fit(false); };
+$('rotL').onclick = () => aimView(VW.ty - Math.PI / 4, VW.tp);
+$('rotR').onclick = () => aimView(VW.ty + Math.PI / 4, VW.tp);
+$('topBtn').onclick = () => aimView(VW.ty, VW.tp > 1.4 ? P0 : PMAX);
+$('north').onclick = () => { const n = Math.round((VW.ty - Math.PI / 4) / (2 * Math.PI)); aimView(Math.PI / 4 + n * 2 * Math.PI, P0); };
+$('aboutBtn').onclick = () => $('about').showModal();
+$('aboutClose').onclick = () => $('about').close();
+addEventListener('keydown', e => {
+  if (e.target.closest('input,button,dialog')) return;
+  if (e.key === ' ') { e.preventDefault(); $('runBtn').click(); }
+  else if (e.key === 'q' || e.key === 'Q') $('rotL').click();
+  else if (e.key === 'e' || e.key === 'E') $('rotR').click();
+  else if (e.key === 't' || e.key === 'T') $('topBtn').click();
+});
+const snap = () => { try { window.claude?.hot?.snapshot?.(() => ({ step: cur, free1, quizAns, done })); } catch (e) {} };
+
+// ===== Loop =====
+let lastT = performance.now();
+function frame(now) {
+  const dt = Math.min(.1, (now - lastT) / 1000); lastT = now; T += dt;
+  if (sweep) {
+    sweep.t += dt; const k = Math.floor(sweep.t / .035);
+    if (k >= sweep.res.length) { n1 = { load: sweep.load, res: sweep.res }; sweep = null; view = null; n1View(); ui(true); }
+    else view = { k: sweep.res[k].k, f: contFlows(S, sweep.res[k].k) };
+  } else if (running && !(view && view.pin)) {
+    acc += dt * SPEEDS[st.sp];
+    let n = 0;
+    while (acc >= DT && n < 400) {
+      const ne = S.nEv; step_(); acc -= DT; n++;
+      if (stepping && (S.nEv > ne || S.t - stepFrom > 60)) { running = false; stepping = 0; acc = 0; break; }
+    }
+    onEvents();
+  }
+  LINES.forEach((l, i) => { const f = flowOf(i); if (!isOut(i)) lp[i] += Math.sign(f) * (12 + 36 * Math.min(1.5, Math.abs(f) / l.rate)) * dt; });
+  rot.a += dt * 2.2;
+  if (cam.tw) {
+    const k = 1 - Math.exp(-dt * 5);
+    cam.wx += (cam.tw[0] - cam.wx) * k; cam.wy += (cam.tw[1] - cam.wy) * k; cam.z += (cam.tz - cam.z) * k;
+    if (Math.hypot(cam.tw[0] - cam.wx, cam.tw[1] - cam.wy) < .01 && Math.abs(cam.tz - cam.z) < .002) cam.tw = null;
+  }
+  if (Math.abs(VW.ty - YAW) > 1e-4 || Math.abs(VW.tp - PITCH) > 1e-4) {
+    const k = 1 - Math.exp(-dt * 6);
+    setView(Math.abs(VW.ty - YAW) < .002 ? VW.ty : YAW + (VW.ty - YAW) * k, Math.abs(VW.tp - PITCH) < .002 ? VW.tp : PITCH + (VW.tp - PITCH) * k);
+  }
+  draw(); ui();
+  requestAnimationFrame(frame);
+}
+function step_() { step(S, DT); }
+
+function start(saved) {
+  if (saved && typeof saved === 'object' && saved.step != null) {
+    Object.assign(free1, saved.free1 || {}); (saved.quizAns || []).forEach((v, k) => quizAns[k] = v); (saved.done || []).forEach((v, k) => done[k] = v);
+  }
+  let s0 = saved && saved.step != null ? saved.step : 0;
+  try { if (saved?.step == null) s0 = +(localStorage.getItem('gridtown-oahu-step') || 0); } catch (e) {}
+  new ResizeObserver(resize).observe(cv);
+  S = newSim({ load: 1 }); compass(); resize();
+  goStep(s0 || 0);
+  requestAnimationFrame(frame);
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});

@@ -1,0 +1,152 @@
+<style>
+header{background:var(--sky);padding:14px max(16px,2vw) 12px;display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center;border-bottom:1px solid var(--line)}
+header .brand{flex:1 1 300px}
+header h1{font-size:32px;line-height:1.05;margin:0;font-weight:700}
+header p{margin:4px 0 0;color:var(--mute);font-size:16px;max-width:60ch}
+.hud{display:grid;grid-template-columns:repeat(6,auto);gap:4px 22px;flex:1 1 560px}
+.hud div{display:grid}
+.hud span{font-size:13px;color:var(--mute)}
+.hud b{font-size:22px;line-height:1.15;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+#hPhase::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c,var(--teal));margin-right:7px;vertical-align:2px}
+@media (max-width:700px){.hud{grid-template-columns:repeat(3,minmax(0,1fr))}.hud div:first-child{grid-column:1/-1}.hud b{font-size:19px}}
+</style>
+<header>
+  <div class="brand">
+    <h1>GridTown</h1>
+    <p>A power grid laid out as a town. Trip a line, watch the flows shift and the cascade spread, one event at a time.</p>
+  </div>
+  <div class="hud" aria-live="polite">
+    <div><span>Phase</span><b id="hPhase">Steady state</b></div>
+    <div><span>Frequency</span><b id="hFreq">60.000 Hz</b></div>
+    <div><span>Load served</span><b id="hLoad">100%</b></div>
+    <div><span>Lines out</span><b id="hLines">0 of 24</b></div>
+    <div><span>Islands</span><b id="hIsl">1</b></div>
+    <div><span>Clock</span><b id="hTime">0:00</b></div>
+  </div>
+  <button id="aboutBtn" type="button">About and accuracy</button>
+</header>
+
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1fr) 370px;min-height:0}
+.stage{position:relative;min-height:0;background:var(--sky)}
+#town{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#town.drag{cursor:grabbing}
+.tip{position:absolute;left:14px;top:12px;margin:0;font-size:14px;color:var(--mute);background:color-mix(in srgb,var(--bg) 80%,transparent);padding:4px 10px;border-radius:8px;pointer-events:none}
+.bar{position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding:0 14px;pointer-events:none}
+.bar>*{pointer-events:auto}
+.bar button{box-shadow:0 2px 0 var(--line)}
+#runBtn{background:var(--acc);border-color:var(--acc);color:#fff;min-width:96px}
+.zoom{position:absolute;right:14px;bottom:14px;display:grid;gap:6px}
+.zoom button{width:44px;padding:0;font-size:20px}
+@media (max-width:900px){.app{display:block}.stage{height:66vh;min-height:400px}.zoom{bottom:70px}}
+</style>
+<main class="app">
+  <section class="stage" aria-label="Town map">
+    <canvas id="town" role="img" aria-label="Isometric map of the town's power grid. Use the panel and event log for a text view."></canvas>
+    <p class="tip" id="tip">Drag to pan, scroll to zoom, click a line or plant</p>
+    <div class="bar">
+      <button id="runBtn" type="button">Pause</button>
+      <button id="stepBtn" type="button" title="Run until the next event, then pause">Step to next event</button>
+      <button id="resetBtn" type="button">Reset</button>
+    </div>
+    <div class="zoom">
+      <button id="zIn" type="button" aria-label="Zoom in">+</button>
+      <button id="zOut" type="button" aria-label="Zoom out">&minus;</button>
+      <button id="zFit" type="button" aria-label="Fit town to view" style="font-size:14px">Fit</button>
+    </div>
+  </section>
+
+<style>
+aside{overflow:auto;border-left:1px solid var(--line);background:var(--bg)}
+aside section{padding:16px 18px;border-bottom:1px solid var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:40px;padding:0 12px;font-size:15px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.note{color:var(--mute);font-size:15px;margin:10px 0 0}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:8px 0;font-size:15px}
+.kv dt{color:var(--mute)}
+.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.meter{height:10px;border-radius:5px;background:var(--soft);overflow:hidden;margin:2px 0 10px}
+.meter i{display:block;height:100%;border-radius:5px;background:var(--teal)}
+.mlab{display:flex;justify-content:space-between;font-size:14px;color:var(--mute)}
+.danger{background:var(--acc);border-color:var(--acc);color:#fff;width:100%;margin-top:6px}
+#det h3{font:700 20px/1.15 "Barlow Semi Condensed",sans-serif;margin:0}
+#det .sub{color:var(--mute);font-size:14px;margin:2px 0 6px}
+#det ul{margin:4px 0 8px;padding-left:18px;font-size:15px}
+#fchart{width:100%;height:150px;display:block}
+.strip{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:2px;margin-top:8px}
+.strip i{height:22px;border-radius:3px}
+.slab{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--mute);margin-top:4px}.slab span:last-child{white-space:nowrap}
+#log{list-style:none;margin:0;padding:0;max-height:300px;overflow:auto;font-size:15px}
+#log li{padding:7px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;cursor:pointer}
+#log li:first-child{border-top:0}
+#log time{font:600 14px "Barlow Semi Condensed",sans-serif;color:var(--mute);font-variant-numeric:tabular-nums}
+#log .tag{display:inline-block;font:600 13px/1 "Barlow Semi Condensed",sans-serif;padding:3px 6px;border-radius:5px;margin-right:6px;color:#fff;background:var(--c)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px;margin:10px 0 2px}
+.row label{font-size:15px}
+.row output{font:600 15px "Barlow Semi Condensed",sans-serif;font-variant-numeric:tabular-nums}
+input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--teal);height:28px;font-size:16px}
+.sw{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;cursor:pointer}
+.sw input{width:20px;height:20px;accent-color:var(--teal)}
+</style>
+  <aside>
+    <section>
+      <h2>Scenario</h2>
+      <div class="chips" id="chips"></div>
+      <p class="note" id="scNote"></p>
+    </section>
+    <section id="det" aria-live="polite"></section>
+    <section>
+      <h2>Frequency of the main grid</h2>
+      <canvas id="fchart" aria-label="Frequency over the last 90 seconds"></canvas>
+      <div class="strip" id="strip" title="Voltage angles at the 16 substations"></div>
+      <div class="slab"><span>Substation voltage angles, lagging blue to leading warm</span><span id="angRange"></span></div>
+    </section>
+    <section>
+      <h2>What happened</h2>
+      <ol id="log"></ol>
+    </section>
+    <section>
+      <h2>Settings</h2>
+      <div class="row"><label for="load">Demand</label><output id="loadV" for="load"></output><input id="load" type="range" min="70" max="120" step="1"></div>
+      <div class="row"><label for="ren">Wind and solar share</label><output id="renV" for="ren"></output><input id="ren" type="range" min="0" max="60" step="1"></div>
+      <div class="row"><label for="speed">Speed</label><output id="speedV" for="speed"></output><input id="speed" type="range" min="0" max="5" step="1"></div>
+      <label class="sw"><input id="op" type="checkbox"> Operator steps in to relieve overloads</label>
+      <label class="sw"><input id="follow" type="checkbox"> Follow each event with the camera</label>
+      <label class="sw"><input id="labels" type="checkbox"> Show labels</label>
+      <p class="note">Demand and wind and solar changes restart the town as a custom scenario.</p>
+    </section>
+  </aside>
+</main>
+
+<style>
+dialog{max-width:min(720px,calc(100% - 32px));border:1px solid var(--line);border-radius:14px;padding:24px 26px;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(5,20,25,.55)}
+dialog h2{font-size:26px;margin:0 0 6px}
+dialog h3{font:700 18px "Barlow Semi Condensed",sans-serif;margin:18px 0 6px}
+dialog ul{padding-left:20px;margin:0}
+dialog li{margin:5px 0}
+dialog .close{float:right}
+</style>
+<dialog id="about">
+  <button class="close" id="aboutClose" type="button">Close</button>
+  <h2>About and accuracy</h2>
+  <p>GridTown runs a small power system model live in your browser. The town is made up: 16 substations, 24 lines, eight generating units and about 2,000 MW of demand. The physics is the same kind used in real operations studies, cut down to fit on one screen.</p>
+  <h3>What the model does</h3>
+  <ul>
+    <li>Power flow: each line's flow comes from a DC power flow (Kirchhoff's laws with line reactances), solved again on every island whenever anything changes. Power is never routed; it splits over every parallel path in inverse proportion to impedance.</li>
+    <li>Frequency: each island follows the swing equation. The spinning mass of synchronous machines absorbs a sudden imbalance, governors with 5% droop answer within seconds, and automatic generation control pulls frequency back to 60 Hz.</li>
+    <li>Wind, solar and the battery connect through inverters and add no inertia. The battery gives fast frequency response below 59.8 Hz. An island left with no spinning machine has nothing to hold its frequency and goes dark.</li>
+    <li>Protection: an overloaded line heats with a time lag and trips when its conductor gets too hot (sag into trees). Flow above 180% of rating trips a line at once, the way distance relays misread heavy load as a fault. Under-frequency relays shed 5%, 10% and 10% of load at 59.3, 58.9 and 58.5 Hz. Generators trip below 57.5 Hz or on over-speed above 61.5 Hz.</li>
+    <li>Operator: when switched on, an operator checks every 4 seconds, uses power transfer distribution factors to shift generation away from the worst overloaded line, and sheds load where the shift is not enough.</li>
+    <li>Line ratings were set so the calm scenario survives the loss of any single line (N-1 secure). Stress the town and that margin goes away.</li>
+  </ul>
+  <h3>What it leaves out</h3>
+  <ul>
+    <li>No voltage or reactive power (the DC approximation), so no voltage collapse, and lines are lossless.</li>
+    <li>One frequency per island. In a real grid a disturbance travels outward as an electromechanical wave and machines swing against each other; here every machine in an island moves together.</li>
+    <li>Time is compressed. Real lines take minutes to overheat; here it takes tens of seconds.</li>
+    <li>No reclosing, restoration, black start or cold load pickup. Once a piece goes dark, it stays dark until you reset.</li>
+  </ul>
+  <p class="note">Inspired by <a href="https://laurentiugabriel.github.io/token-town/">TokenTown</a>, which lays out a language model as a city.</p>
+</dialog>

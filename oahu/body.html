@@ -1,0 +1,169 @@
+<style>
+header{background:var(--sea);padding:12px max(16px,2vw);display:flex;flex-wrap:wrap;gap:10px 26px;align-items:center;border-bottom:1px solid var(--line)}
+header .brand{flex:1 1 320px}
+header h1{font-size:32px;line-height:1.05;margin:0;font-weight:700}
+header p{margin:4px 0 0;color:var(--mute);max-width:62ch}
+.hud{display:grid;grid-template-columns:repeat(5,auto);gap:4px 22px;flex:1 1 520px}
+.hud div{display:grid}
+.hud span{font-size:13px;color:var(--mute)}
+.hud b{font-size:21px;line-height:1.15;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+#hStat::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c,var(--teal));margin-right:7px;vertical-align:2px}
+@media (max-width:700px){.hud{grid-template-columns:repeat(2,minmax(0,1fr))}.hud div:first-child{grid-column:1/-1}.hud b{font-size:19px}}
+</style>
+<header>
+  <div class="brand">
+    <h1>GridTown: Oahu</h1>
+    <p>How one tripped power line can black out a city, run live on a synthetic model of Oahu's grid.</p>
+  </div>
+  <div class="hud" aria-live="polite">
+    <div><span>Status</span><b id="hStat">Normal</b></div>
+    <div><span>Customers with power</span><b id="hLoad">100%</b></div>
+    <div><span>Demand</span><b id="hDem">1,136 MW</b></div>
+    <div><span>Branches out</span><b id="hOut">0 of 89</b></div>
+    <div><span>Clock</span><b id="hTime">0:00</b></div>
+  </div>
+  <button id="aboutBtn" type="button">About the model</button>
+</header>
+
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1fr) 400px;min-height:0}
+.stage{position:relative;min-height:0;background:var(--sea)}
+#map{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#map.drag{cursor:grabbing}
+.banner{position:absolute;left:50%;top:12px;transform:translateX(-50%);margin:0;max-width:calc(100% - 28px);font:600 15px/1.3 "Barlow Semi Condensed",sans-serif;background:#5b3fb5;color:#fff;padding:8px 14px;border-radius:10px;display:flex;gap:12px;align-items:center}
+.banner[hidden]{display:none}.banner button{white-space:nowrap;min-height:32px;padding:0 10px;background:#fff;color:#5b3fb5;border:0}
+.legend{position:absolute;left:14px;top:12px;display:grid;gap:4px;margin:0;font-size:13px;background:color-mix(in srgb,var(--bg) 86%,transparent);padding:8px 10px;border-radius:10px}
+.ramp{width:170px;height:10px;border-radius:5px;background:linear-gradient(90deg,#2fa6a0 0%,#40aa96 43%,#e9be32 61%,#ff781e 72%,#de2228 100%)}
+.ramp+div{display:flex;justify-content:space-between;color:var(--mute)}
+.legend .hint{color:var(--mute);max-width:190px;margin-top:2px}
+.bar{position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding:0 70px 0 14px;pointer-events:none}
+.bar>*{pointer-events:auto}
+#runBtn{background:var(--acc);border-color:var(--acc);color:#fff;min-width:96px}
+.zoom{position:absolute;right:14px;bottom:14px;display:grid;gap:6px}
+.view{position:absolute;right:14px;top:12px;display:flex;gap:6px}
+.view button{min-width:44px;padding:0 10px;display:grid;place-items:center}
+.zoom button{width:44px;padding:0;font-size:20px}
+@media (max-width:900px){.app{display:block}.stage{height:68vh;min-height:420px}.legend{display:none}.banner{top:64px}}
+</style>
+<main class="app">
+  <section class="stage" aria-label="Map of the grid">
+    <canvas id="map" role="img" aria-label="Isometric map of Oahu's synthetic transmission grid. The lesson panel and event log describe what happens in text."></canvas>
+    <div class="legend" id="legend"><span>Line loading (share of its limit)</span><div class="ramp"></div><div><span>0%</span><span>60%</span><span>100%</span><span>125%</span></div><span class="hint">Drag to pan. Right-drag or Shift-drag to rotate and tilt.</span></div>
+    <p class="banner" id="banner" hidden></p>
+    <div class="bar">
+      <button id="runBtn" type="button">Pause</button>
+      <button id="stepBtn" type="button" title="Run until the next event, then pause">Step to next event</button>
+      <button id="speedBtn" type="button" title="Simulation speed">Speed 1×</button>
+      <button id="resetBtn" type="button">Reset step</button>
+    </div>
+    <div class="view">
+      <button id="rotL" type="button" aria-label="Rotate left" title="Rotate left (Q)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v5h5"/></svg></button>
+      <button id="north" type="button" aria-label="Face north and reset the tilt" title="Face north"><svg viewBox="0 0 24 24" width="26" height="26"><g id="needle" style="transform-origin:12px 12px"><path d="M12 2l4 10h-8z" fill="#ff5a1f"/><path d="M12 22l-4-10h8z" fill="currentColor" opacity=".45"/></g></svg></button>
+      <button id="rotR" type="button" aria-label="Rotate right" title="Rotate right (E)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 4v5h-5"/></svg></button>
+      <button id="topBtn" type="button" title="Switch between a 3D view and a straight-down map (T)">Top view</button>
+    </div>
+    <div class="zoom">
+      <button id="zIn" type="button" aria-label="Zoom in">+</button>
+      <button id="zOut" type="button" aria-label="Zoom out">&minus;</button>
+      <button id="zFit" type="button" aria-label="Fit the island to the view" style="font-size:14px">Fit</button>
+    </div>
+  </section>
+
+<style>
+aside{overflow:auto;border-left:1px solid var(--line);background:var(--bg)}
+aside>section{padding:16px 20px;border-bottom:1px solid var(--line)}
+.prog{display:flex;gap:4px;margin-bottom:10px}
+.prog i{flex:1;height:5px;border-radius:3px;background:var(--soft)}
+.prog i.on{background:var(--teal)}
+.prog i.now{background:var(--acc)}
+.stepno{font-size:14px;color:var(--mute);margin:0}
+#lesson h2{font:700 28px/1.1 "Barlow Semi Condensed",sans-serif;margin:2px 0 10px}
+#lesson p{margin:0 0 10px;max-width:62ch}
+#lesson .eq{font:600 17px "Barlow Semi Condensed",sans-serif;background:var(--soft);padding:8px 12px;border-radius:8px;display:inline-block;margin:0 0 10px}
+.task{border:2px dashed var(--acc);border-radius:12px;padding:10px 12px;margin:12px 0}
+.task.done{border-style:solid;border-color:var(--good)}
+.task b{display:block;font-size:15px;color:var(--acc)}
+.task.done b{color:var(--good)}
+.task p{margin:4px 0 0!important}
+.nav{display:flex;gap:8px;justify-content:space-between;margin-top:12px}
+.nav .next{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.go{background:var(--acc);border-color:var(--acc);color:#fff}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.res{list-style:none;padding:0;margin:8px 0;display:grid;gap:4px}
+.res li{display:grid;grid-template-columns:minmax(0,1fr) 52px;gap:8px;align-items:center;font-size:14px;cursor:pointer;padding:3px 4px;border-radius:6px}
+.res li:hover{background:var(--soft)}
+.res .rb{height:8px;border-radius:4px;background:var(--soft);margin-top:3px;overflow:hidden}
+.res .rb i{display:block;height:100%}
+.res em{font-style:normal;font-weight:600;font-family:"Barlow Semi Condensed",sans-serif;text-align:right}
+.sum{font:600 18px/1.3 "Barlow Semi Condensed",sans-serif;margin:8px 0}
+#div{width:100%;height:150px;display:block}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px;margin:8px 0 2px}
+.row label{font-size:15px}
+.row output{font:600 15px "Barlow Semi Condensed",sans-serif;font-variant-numeric:tabular-nums}
+input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--acc);height:28px;font-size:16px}
+.sw{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;cursor:pointer}
+.sw input{width:20px;height:20px;accent-color:var(--teal)}
+.quiz fieldset{border:0;padding:0;margin:0 0 14px}
+.quiz legend{font-weight:600;margin-bottom:6px}
+.quiz button{display:block;width:100%;text-align:left;min-height:40px;margin:4px 0;padding:8px 12px;font:500 15px/1.3 Barlow,sans-serif}
+.quiz button.right{border-color:var(--good);background:color-mix(in srgb,var(--good) 14%,var(--bg))}
+.quiz button.wrong{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,var(--bg))}
+.quiz .why{font-size:15px;color:var(--mute);margin:4px 0 0}
+h3.sec{font:700 17px "Barlow Semi Condensed",sans-serif;margin:0 0 8px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:8px 0;font-size:15px}
+.kv dt{color:var(--mute)}
+.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.meter{height:10px;border-radius:5px;background:var(--soft);overflow:hidden;margin:2px 0 10px}
+.meter i{display:block;height:100%;border-radius:5px;background:var(--teal)}
+.mlab{display:flex;justify-content:space-between;gap:8px;font-size:14px;color:var(--mute)}
+.danger{background:var(--acc);border-color:var(--acc);color:#fff;width:100%;margin-top:6px}
+#det h4{font:700 20px/1.15 "Barlow Semi Condensed",sans-serif;margin:0}
+#det .sub{color:var(--mute);font-size:14px;margin:2px 0 6px}
+#det ul{margin:4px 0 8px;padding-left:18px;font-size:15px}
+.calc{font-size:14px;background:var(--soft);border-radius:8px;padding:8px 10px;margin:4px 0 10px}
+#log{list-style:none;margin:0;padding:0;max-height:300px;overflow:auto;font-size:15px}
+#log li{padding:7px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;cursor:pointer}
+#log li:first-child{border-top:0}
+#log time{font:600 14px "Barlow Semi Condensed",sans-serif;color:var(--mute);font-variant-numeric:tabular-nums}
+#log .tag{display:inline-block;font:600 13px/1 "Barlow Semi Condensed",sans-serif;padding:3px 6px;border-radius:5px;margin-right:6px;color:#fff;background:var(--c)}
+.note{color:var(--mute);font-size:15px;margin:6px 0 0}
+</style>
+  <aside>
+    <section id="lesson" aria-live="polite"></section>
+    <section id="det"></section>
+    <section>
+      <h3 class="sec">What happened</h3>
+      <ol id="log"></ol>
+    </section>
+  </aside>
+</main>
+
+<style>
+dialog{max-width:min(720px,calc(100% - 32px));border:1px solid var(--line);border-radius:14px;padding:24px 26px;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(5,20,25,.55)}
+dialog h2{font-size:26px;margin:0 0 6px}
+dialog h3{font:700 18px "Barlow Semi Condensed",sans-serif;margin:18px 0 6px}
+dialog ul{padding-left:20px;margin:0}
+dialog li{margin:5px 0}
+dialog .close{float:right}
+</style>
+<dialog id="about">
+  <button class="close" id="aboutClose" type="button">Close</button>
+  <h2>About the model</h2>
+  <p>The grid is the <a href="https://electricgrids.engr.tamu.edu/hawaii40/">Hawaii Synthetic Grid, 37 buses</a> from the Texas A&amp;M University Electric Grid Test Case Repository. It is synthetic: it covers Oahu's footprint and has realistic size and structure, but it is not the real grid. Its line data, limits, loads and generator dispatch come straight from the case.</p>
+  <h3>What runs in your browser</h3>
+  <ul>
+    <li>A DC power flow: every branch's flow is its angle difference divided by its reactance, solved for the whole network each time anything changes. On this case it matches the full AC solution to within 2 MW on every branch.</li>
+    <li>Line heating: a branch heats toward the square of its loading with a time lag and trips when it gets too hot. Bigger overloads trip sooner. Some spans heat a little faster than others, as trees and sag differ along a route.</li>
+    <li>Islands: if the grid splits, each piece has to balance its own supply and demand. Plants inside it pick up the slack; if they can't, customers are cut off. A piece with no plant that can follow demand goes dark (wind and solar alone can't hold it up).</li>
+    <li>The operator, when on, tries every way of shifting output between two plants or cutting some customers, re-solves the flows for each, and makes the move that leaves the busiest branch lowest.</li>
+  </ul>
+  <h3>What it leaves out</h3>
+  <ul>
+    <li>Voltage and reactive power (the DC approximation), losses, and frequency. Real islands rebalance through frequency control in seconds; here they rebalance at once.</li>
+    <li>Real protection is more varied: distance relays, breaker failure and reclosing all play a part in real cascades.</li>
+    <li>Time is compressed. Real lines take minutes to overheat; here it takes seconds.</li>
+    <li>Substation locations are approximate. Buses named after Oahu towns sit near those towns; the fictional names (Aloha, Turtle, Coconut and others) were placed in the Honolulu area to match how they connect.</li>
+  </ul>
+  <p class="note">The look follows <a href="https://laurentiugabriel.github.io/token-town/">TokenTown</a>, which lays out a language model as a city.</p>
+</dialog>

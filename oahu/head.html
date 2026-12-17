@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GridTown</title>
+<meta name="claude:search" content="GridTown is a guided lesson for undergraduates on how one tripped power line can cascade into a blackout, run live on a synthetic model of Oahu's transmission grid. Students click lines to see their flow and limit, explore how power splits like current in a divider, run an N-1 contingency check, watch a cascade unfold step by step, and try to stop it by shifting generation. It looks like an isometric diorama of the island, which can be rotated, tilted or switched to a top-down map, with glowing animated power flows, a step-by-step lesson panel and a short quiz.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--sea:light-dark(#d3ecef,#0b2a36);--bg:light-dark(#ffffff,#0a1f27);--ink:light-dark(#0e2a31,#e3efec);--mute:light-dark(#4a656b,#9db6b4);--line:light-dark(#d2e2e2,#22424c);--soft:light-dark(#edf5f4,#11303b);--acc:#ff5a1f;--teal:light-dark(#0c7a78,#4cc7bd);--warn:light-dark(#b47a00,#f1c24a);--bad:light-dark(#d4361f,#ff7a5c);--good:light-dark(#1f8a4c,#5fd38d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;display:grid;grid-template-rows:auto minmax(0,1fr)}
+h1,h2,h3,b,button,.k{font-family:"Barlow Semi Condensed",Barlow,system-ui,sans-serif}
+button{font:600 15px/1 "Barlow Semi Condensed",Barlow,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--teal)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+a{color:var(--teal)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (max-width:900px){html,body{height:auto}body{display:block}}
+</style>
+</head>
+<body>
