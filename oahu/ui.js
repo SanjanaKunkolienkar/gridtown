@@ -392,9 +392,9 @@ function tag(x, y0, text, dot, bold, heat, force) {
 }
 
 // ===== Interaction =====
-const ptr = new Map(); let downAt = null, moved = 0, pinch = null, orbit = false;
+const ptr = new Map(); let downAt = null, moved = 0, pinch = null, orbit = false, orbitMode = false;
 cv.addEventListener('contextmenu', e => e.preventDefault());
-cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.offsetX, e.offsetY]); downAt = [e.offsetX, e.offsetY]; moved = 0; orbit = e.button === 2 || e.shiftKey; cv.classList.add('drag'); if (ptr.size === 2) pinch = two(); });
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.offsetX, e.offsetY]); downAt = [e.offsetX, e.offsetY]; moved = 0; orbit = e.button === 2 || e.shiftKey || orbitMode; cv.classList.add('drag'); if (ptr.size === 2) pinch = two(); });
 cv.addEventListener('pointermove', e => {
   if (!ptr.has(e.pointerId)) { cv.style.cursor = hit(e.offsetX, e.offsetY) ? 'pointer' : ''; return; }
   const [px, py] = ptr.get(e.pointerId); ptr.set(e.pointerId, [e.offsetX, e.offsetY]);
@@ -404,7 +404,7 @@ cv.addEventListener('pointermove', e => {
     pinch = t; moved = 99; return;
   }
   const dx = e.offsetX - px, dy = e.offsetY - py; moved += Math.abs(dx) + Math.abs(dy);
-  if (moved > 4 && orbit) { turn(dx * .008, -dy * .006); autoFit = false; }
+  if (moved > 4 && (orbit || e.shiftKey)) { turn(dx * .008, -dy * .006); autoFit = false; }
   else if (moved > 4) { const c = C(); [cam.wx, cam.wy] = groundAt(c[0] - dx / cam.z, c[1] - dy / cam.z); cam.tw = null; autoFit = false; }
 });
 const up = e => { ptr.delete(e.pointerId); if (ptr.size < 2) pinch = null; cv.classList.remove('drag'); if (moved <= 4 && downAt && !ptr.size) { sel = hit(...downAt); ui(true); } downAt = null; };
@@ -696,6 +696,11 @@ $('zFit').onclick = () => { autoFit = true; fit(false); };
 $('rotL').onclick = () => aimView(VW.ty - Math.PI / 4, VW.tp);
 $('rotR').onclick = () => aimView(VW.ty + Math.PI / 4, VW.tp);
 $('topBtn').onclick = () => aimView(VW.ty, VW.tp > 1.4 ? P0 : PMAX);
+$('dragBtn').onclick = () => {
+  orbitMode = !orbitMode;
+  $('dragBtn').setAttribute('aria-pressed', orbitMode);
+  cv.classList.toggle('rot', orbitMode);
+};
 $('north').onclick = () => { const n = Math.round((VW.ty - Math.PI / 4) / (2 * Math.PI)); aimView(Math.PI / 4 + n * 2 * Math.PI, P0); };
 $('aboutBtn').onclick = () => $('about').showModal();
 $('aboutClose').onclick = () => $('about').close();
@@ -705,6 +710,7 @@ addEventListener('keydown', e => {
   else if (e.key === 'q' || e.key === 'Q') $('rotL').click();
   else if (e.key === 'e' || e.key === 'E') $('rotR').click();
   else if (e.key === 't' || e.key === 'T') $('topBtn').click();
+  else if (e.key === 'r' || e.key === 'R') $('dragBtn').click();
 });
 const snap = () => { try { window.claude?.hot?.snapshot?.(() => ({ step: cur, free1, quizAns, done })); } catch (e) {} };
 

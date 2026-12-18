@@ -29,6 +29,7 @@ header p{margin:4px 0 0;color:var(--mute);max-width:62ch}
 .app{display:grid;grid-template-columns:minmax(0,1fr) 400px;min-height:0}
 .stage{position:relative;min-height:0;background:var(--sea)}
 #map{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#map.rot{cursor:move}
 #map.drag{cursor:grabbing}
 .banner{position:absolute;left:50%;top:12px;transform:translateX(-50%);margin:0;max-width:calc(100% - 28px);font:600 15px/1.3 "Barlow Semi Condensed",sans-serif;background:#5b3fb5;color:#fff;padding:8px 14px;border-radius:10px;display:flex;gap:12px;align-items:center}
 .banner[hidden]{display:none}.banner button{white-space:nowrap;min-height:32px;padding:0 10px;background:#fff;color:#5b3fb5;border:0}
@@ -42,6 +43,7 @@ header p{margin:4px 0 0;color:var(--mute);max-width:62ch}
 .zoom{position:absolute;right:14px;bottom:14px;display:grid;gap:6px}
 .view{position:absolute;right:14px;top:12px;display:flex;gap:6px}
 .view button{min-width:44px;padding:0 10px;display:grid;place-items:center}
+.view button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
 .zoom button{width:44px;padding:0;font-size:20px}
 .g-coarse{display:none}
 @media (pointer:coarse){.g-fine{display:none}.g-coarse{display:inline}}
@@ -53,8 +55,8 @@ header p{margin:4px 0 0;color:var(--mute);max-width:62ch}
 <main class="app">
   <section class="stage" aria-label="Map of the grid">
     <canvas id="map" role="img" aria-label="Isometric map of Oahu's synthetic transmission grid. The lesson panel and event log describe what happens in text."></canvas>
-    <div class="legend" id="legend"><span>Line loading (share of its limit)</span><div class="ramp"></div><div><span>0%</span><span>60%</span><span>100%</span><span>125%</span></div><span class="hint"><span class="g-fine">Drag to pan. Right-drag or Shift-drag to rotate and tilt.</span><span class="g-coarse">One finger pans. Two fingers zoom, rotate and tilt.</span></span></div>
-    <p class="gesture"><span class="g-fine">Drag to pan. Right-drag or Shift-drag to rotate and tilt.</span><span class="g-coarse">One finger pans. Two fingers zoom, rotate and tilt.</span></p>
+    <div class="legend" id="legend"><span>Line loading (share of its limit)</span><div class="ramp"></div><div><span>0%</span><span>60%</span><span>100%</span><span>125%</span></div><span class="hint"><span class="g-fine">Drag to pan. Shift-drag or right-drag to rotate and tilt, or switch on Rotate.</span><span class="g-coarse">One finger pans. Two fingers zoom, rotate and tilt, or switch on Rotate.</span></span></div>
+    <p class="gesture"><span class="g-fine">Drag to pan. Shift-drag or right-drag to rotate, or switch on Rotate.</span><span class="g-coarse">One finger pans, two fingers zoom and rotate. Or switch on Rotate and drag.</span></p>
     <p class="banner" id="banner" hidden></p>
     <div class="bar">
       <button id="runBtn" type="button">Pause</button>
@@ -66,6 +68,7 @@ header p{margin:4px 0 0;color:var(--mute);max-width:62ch}
       <button id="rotL" type="button" aria-label="Rotate left" title="Rotate left (Q)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v5h5"/></svg></button>
       <button id="north" type="button" aria-label="Face north and reset the tilt" title="Face north"><svg viewBox="0 0 24 24" width="26" height="26"><g id="needle" style="transform-origin:12px 12px"><path d="M12 2l4 10h-8z" fill="#ff5a1f"/><path d="M12 22l-4-10h8z" fill="currentColor" opacity=".45"/></g></svg></button>
       <button id="rotR" type="button" aria-label="Rotate right" title="Rotate right (E)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 4v5h-5"/></svg></button>
+      <button id="dragBtn" type="button" aria-pressed="false" title="Make dragging turn and tilt the island instead of moving it (R)">Rotate</button>
       <button id="topBtn" type="button" title="Switch between a 3D view and a straight-down map (T)">Top view</button>
     </div>
     <div class="zoom">
