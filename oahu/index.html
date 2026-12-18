@@ -177,17 +177,20 @@ dialog .close{float:right}
 <dialog id="about">
   <button class="close" id="aboutClose" type="button">Close</button>
   <h2>About the model</h2>
-  <p>The grid is the <a href="https://electricgrids.engr.tamu.edu/hawaii40/">Hawaii Synthetic Grid, 37 buses</a> from the Texas A&amp;M University Electric Grid Test Case Repository. It is synthetic: it covers Oahu's footprint and has realistic size and structure, but it is not the real grid. Its line data, limits, loads and generator dispatch come straight from the case.</p>
+  <p>The grid is the <a href="https://electricgrids.engr.tamu.edu/hawaii40/">Hawaii Synthetic Grid, 37 buses</a> from the Texas A&amp;M University Electric Grid Test Case Repository. It is synthetic: it covers Oahu's footprint and has realistic size and structure, but it is not the real grid. Its line data, limits, loads, generator dispatch and solved voltages come straight from the case.</p>
   <h3>What runs in your browser</h3>
   <ul>
-    <li>A DC power flow: every branch's flow is its angle difference divided by its reactance, solved for the whole network each time anything changes. On this case it matches the full AC solution to within 2 MW on every branch.</li>
-    <li>Line heating: a branch heats toward the square of its loading with a time lag and trips when it gets too hot. Bigger overloads trip sooner. Some spans heat a little faster than others, as trees and sag differ along a route.</li>
+    <li>A full AC power flow, solved by Newton-Raphson over the whole network each time anything changes. Every substation gets a voltage and every branch a real and a reactive flow, so you can see the 18 MW the island loses as heat in its own wires, and the way voltage sags at the far end of a loaded corridor. Each generator holds its voltage steady until it runs out of reactive capability, and then it stops holding it.</li>
+    <li>The same solver run against the case's own published solution lands on it to within 0.00005 per unit on voltage and 0.06 MW on every branch, so what you see here is the case, not an approximation of it.</li>
+    <li>Line heating: a branch heats toward the square of its loading with a time lag and trips when it gets too hot. Loading is apparent power against the branch's MVA rating, so reactive flow heats a line just as real flow does. Bigger overloads trip sooner, and some spans heat a little faster than others, as trees and sag differ along a route.</li>
     <li>Islands: if the grid splits, each piece has to balance its own supply and demand. Plants inside it pick up the slack; if they can't, customers are cut off. A piece with no plant that can follow demand goes dark (wind and solar alone can't hold it up).</li>
-    <li>The operator, when on, tries every way of shifting output between two plants or cutting some customers, re-solves the flows for each, and makes the move that leaves the busiest branch lowest.</li>
+    <li>The operator, when on, works out how the busiest branch responds to each plant, ranks every way of shifting output between two plants or cutting some customers, re-solves the flows for the most promising ones, and makes the move that leaves the busiest branch lowest.</li>
+    <li>Voltage collapse. Past a certain point the flow equations stop having a solution at all, which is not a failure of the arithmetic but the physical limit of what the network can deliver. The model then sheds load in steps and tries again, the way an under-voltage relay does, and if nothing works the island goes dark.</li>
   </ul>
   <h3>What it leaves out</h3>
   <ul>
-    <li>Voltage and reactive power (the DC approximation), losses, and frequency. Real islands rebalance through frequency control in seconds; here they rebalance at once.</li>
+    <li>Frequency. Real islands rebalance through frequency control over seconds, with inertia and governors; here they rebalance at once.</li>
+    <li>Reactive load. The published case has none: every load in it draws real power at unity power factor, and the only reactive sources are the generators, the lines' own charging and one capacitor at Palm. Real customers draw reactive power too, which would make voltages sag further than they do here. Rather than invent that number, this model shows the case as it is.</li>
     <li>Real protection is more varied: distance relays, breaker failure and reclosing all play a part in real cascades.</li>
     <li>Time is compressed. Real lines take minutes to overheat; here it takes seconds.</li>
     <li>Substation locations are approximate. Buses named after Oahu towns sit near those towns; the fictional names (Aloha, Turtle, Coconut and others) were placed in the Honolulu area to match how they connect.</li>
@@ -196,51 +199,59 @@ dialog .close{float:right}
 </dialog>
 <script>
 {
-const BUSES = [{"n":"Aloha","kv":138,"e":3.42,"nn":-15.08,"load":0.0,"gen":0.0,"pmax":0.0,"ren":-0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Aloha","kv":69,"e":4.25,"nn":-14.53,"load":60.7,"gen":9.8,"pmax":10.0,"ren":0.0,"renCap":0.0,"fuel":"oil","rk":""},
-  {"n":"Flower","kv":69,"e":7.77,"nn":-12.98,"load":59.4,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Wave","kv":69,"e":8.81,"nn":-15.97,"load":22.5,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Honolulu","kv":138,"e":10.98,"nn":-16.75,"load":0.0,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Honolulu","kv":69,"e":11.71,"nn":-17.52,"load":27.5,"gen":0.0,"pmax":0.0,"ren":-0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Surf","kv":69,"e":13.99,"nn":-20.52,"load":37.0,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Kaneohe","kv":69,"e":17.61,"nn":-6.65,"load":65.1,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Turtle","kv":138,"e":16.78,"nn":-20.63,"load":0.0,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Turtle","kv":69,"e":17.51,"nn":-21.29,"load":37.8,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Mahalo","kv":69,"e":14.92,"nn":-17.08,"load":65.6,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Lychee","kv":69,"e":16.06,"nn":-13.75,"load":54.0,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Coconut","kv":69,"e":19.17,"nn":-19.74,"load":59.2,"gen":0.0,"pmax":0.0,"ren":-0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Kailua","kv":138,"e":23.21,"nn":-8.54,"load":0.0,"gen":0.0,"pmax":0.0,"ren":-0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Kailua","kv":69,"e":24.04,"nn":-9.2,"load":60.9,"gen":0.0,"pmax":0.0,"ren":-0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Palm","kv":69,"e":22.58,"nn":-20.29,"load":23.8,"gen":0.0,"pmax":0.0,"ren":-0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Waimanalo","kv":69,"e":27.35,"nn":-13.86,"load":12.0,"gen":0.0,"pmax":0.0,"ren":-0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Volcano","kv":69,"e":27.35,"nn":-19.74,"load":36.3,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Pearl City","kv":69,"e":0.41,"nn":-7.65,"load":48.6,"gen":0.0,"pmax":0.0,"ren":-0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Mililani","kv":69,"e":-4.14,"nn":-2.0,"load":65.0,"gen":0.0,"pmax":0.0,"ren":-0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Aiea","kv":69,"e":4.14,"nn":-9.32,"load":48.3,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Waipahu","kv":138,"e":-4.97,"nn":-10.09,"load":0.0,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Waipahu","kv":69,"e":-4.04,"nn":-9.32,"load":86.8,"gen":392.9,"pmax":456.6,"ren":60.6,"renCap":60.6,"fuel":"oil","rk":"solar"},
-  {"n":"Kapolei","kv":69,"e":-10.88,"nn":-14.42,"load":46.6,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Ewa Beach","kv":138,"e":-4.45,"nn":-16.52,"load":0.0,"gen":0.0,"pmax":0.0,"ren":-0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Ewa Beach","kv":69,"e":-3.52,"nn":-15.86,"load":75.3,"gen":0.0,"pmax":0.0,"ren":29.7,"renCap":30.2,"fuel":"","rk":"solar"},
-  {"n":"Kahuku","kv":69,"e":1.55,"nn":23.29,"load":4.0,"gen":0.0,"pmax":0.0,"ren":56.7,"renCap":57.6,"fuel":"","rk":"wind"},
-  {"n":"Haleiwa","kv":69,"e":-13.47,"nn":13.31,"load":8.8,"gen":0.0,"pmax":0.0,"ren":113.5,"renCap":118.0,"fuel":"","rk":"wind"},
-  {"n":"Laie","kv":69,"e":4.66,"nn":18.85,"load":7.7,"gen":0.0,"pmax":0.0,"ren":-0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Wahiawa","kv":69,"e":-5.18,"nn":3.33,"load":49.0,"gen":0.0,"pmax":0.0,"ren":-0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Waialua","kv":69,"e":-16.58,"nn":11.2,"load":9.6,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Hauula","kv":69,"e":6.63,"nn":15.08,"load":6.7,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"fuel":"","rk":""},
-  {"n":"Waianae","kv":69,"e":-22.27,"nn":-3.33,"load":58.2,"gen":0.0,"pmax":0.0,"ren":27.2,"renCap":27.6,"fuel":"","rk":"solar"},
-  {"n":"Schofield","kv":69,"e":-9.84,"nn":2.77,"load":0.0,"gen":38.0,"pmax":50.4,"ren":0.0,"renCap":0.0,"fuel":"bio","rk":""},
-  {"n":"Kalaeloa","kv":138,"e":-12.43,"nn":-17.63,"load":0.0,"gen":274.8,"pmax":619.0,"ren":0.0,"renCap":0.0,"fuel":"coal","rk":""},
-  {"n":"Cogen","kv":69,"e":-14.5,"nn":-15.97,"load":0.0,"gen":8.4,"pmax":12.8,"ren":0.0,"renCap":0.0,"fuel":"bio","rk":""},
-  {"n":"Kahe","kv":138,"e":-16.06,"nn":-12.42,"load":0.0,"gen":124.8,"pmax":582.1,"ren":0.0,"renCap":0.0,"fuel":"oil","rk":""}];
-const BR = [[0,1,0.12377,123],[0,1,0.12377,123],[0,1,0.12377,123],[0,4,0.02091,233],[0,4,0.02091,233],[0,21,0.02417,178],[0,24,0.0158,217],[0,24,0.0158,217],[0,34,0.04192,282],[0,34,0.04192,282],[1,3,0.07936,67],[1,5,0.0586,82],[1,5,0.0586,82],[1,6,0.07569,78],[1,20,0.07734,95],[1,22,0.08103,101],[1,22,0.08103,101],[1,22,0.08103,101],[1,25,0.06612,62],[1,25,0.06612,62],[2,5,0.03669,85],[2,5,0.03669,85],[2,15,0.06359,83],[2,18,0.03123,92],[2,18,0.03123,92],[2,18,0.03123,92],[2,20,0.04751,49],[3,12,0.03849,53],[4,5,0.13956,198],[4,8,0.01206,171],[4,13,0.03882,162],[6,5,0.01,40],[6,5,0.01,40],[6,5,0.01,40],[5,10,0.0424,89],[5,11,0.03319,59],[5,11,0.03319,59],[6,9,0.01,50],[6,12,0.02771,40],[6,12,0.02771,40],[6,12,0.02771,40],[7,14,0.07585,85],[7,18,0.10246,90],[7,18,0.10246,90],[8,9,0.12565,56],[8,13,0.03785,169],[10,12,0.04777,45],[10,14,0.06922,49],[11,14,0.04146,77],[11,16,0.06534,50],[12,15,0.03255,52],[13,14,0.13152,86],[13,14,0.13152,86],[15,17,0.03923,52],[16,17,0.02975,48],[18,22,0.03045,100],[18,22,0.03045,100],[18,22,0.03045,100],[18,22,0.03045,100],[19,22,0.07484,86],[19,29,0.06849,64],[19,31,0.03992,52],[21,22,0.11658,150],[21,22,0.11658,150],[21,22,0.11658,150],[21,24,0.01768,277],[21,36,0.04084,293],[22,33,0.09172,74],[22,33,0.09172,74],[23,25,0.05348,66],[23,25,0.05348,66],[23,32,0.03319,70],[23,35,0.03755,49],[24,25,0.14727,132],[24,25,0.14727,132],[24,34,0.02442,201],[24,34,0.02442,201],[24,36,0.02615,224],[24,36,0.02615,224],[26,28,0.04283,68],[27,29,0.0314,70],[27,29,0.0314,70],[27,30,0.10468,58],[28,29,0.03666,49],[28,31,0.06135,60],[30,32,0.05761,38],[32,33,0.08393,84],[32,33,0.08393,84],[34,36,0.00837,298]];
-// ===== Grid model: DC power flow, island balance, thermal protection =====
-// Data: Texas A&M synthetic Hawaii 37-bus case (Oahu). BUSES and BR come from data.js.
+const BUSES = [{"n":"Aloha","kv":138,"e":3.42,"nn":-15.08,"load":0.0,"gen":-0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":-0.0,"sh":0.0,"vs":0.9935,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Aloha","kv":69,"e":4.25,"nn":-14.53,"load":60.7,"gen":10.0,"pmax":10.0,"ren":0.0,"renCap":0.0,"qg":3.2,"sh":0.0,"vs":0.9912,"qmin":-2.0,"qmax":3.2,"bt":0,"fuel":"oil","rk":""},
+  {"n":"Flower","kv":69,"e":7.77,"nn":-12.98,"load":59.4,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":0.0,"sh":0.0,"vs":0.9845,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Wave","kv":69,"e":8.81,"nn":-15.97,"load":22.5,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":0.0,"sh":0.0,"vs":0.9788,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Honolulu","kv":138,"e":10.98,"nn":-16.75,"load":0.0,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":0.0,"sh":0.0,"vs":0.989,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Honolulu","kv":69,"e":11.71,"nn":-17.52,"load":27.5,"gen":-0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":-0.0,"sh":0.0,"vs":0.9812,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Surf","kv":69,"e":13.99,"nn":-20.52,"load":37.0,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":0.0,"sh":0.0,"vs":0.9806,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Kaneohe","kv":69,"e":17.61,"nn":-6.65,"load":65.1,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":0.0,"sh":0.0,"vs":0.9786,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Turtle","kv":138,"e":16.78,"nn":-20.63,"load":0.0,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":0.0,"sh":0.0,"vs":0.9868,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Turtle","kv":69,"e":17.51,"nn":-21.29,"load":37.8,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":0.0,"sh":0.0,"vs":0.9809,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Mahalo","kv":69,"e":14.92,"nn":-17.08,"load":65.5,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":0.0,"sh":0.0,"vs":0.9749,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Lychee","kv":69,"e":16.06,"nn":-13.75,"load":54.0,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":0.0,"sh":0.0,"vs":0.9773,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Coconut","kv":69,"e":19.17,"nn":-19.74,"load":59.2,"gen":-0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":-0.0,"sh":0.0,"vs":0.979,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Kailua","kv":138,"e":23.21,"nn":-8.54,"load":0.0,"gen":-0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":-0.0,"sh":0.0,"vs":0.9838,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Kailua","kv":69,"e":24.04,"nn":-9.2,"load":60.9,"gen":-0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":-0.0,"sh":0.0,"vs":0.9786,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Palm","kv":69,"e":22.58,"nn":-20.29,"load":23.8,"gen":-0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":0.0,"sh":32.0,"vs":0.9822,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Waimanalo","kv":69,"e":27.35,"nn":-13.86,"load":12.0,"gen":-0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":-0.0,"sh":0.0,"vs":0.9755,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Volcano","kv":69,"e":27.35,"nn":-19.74,"load":36.3,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":0.0,"sh":0.0,"vs":0.976,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Pearl City","kv":69,"e":0.41,"nn":-7.65,"load":48.6,"gen":-0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":-0.0,"sh":0.0,"vs":0.9913,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Mililani","kv":69,"e":-4.14,"nn":-2.0,"load":65.0,"gen":-0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":0.0,"sh":0.0,"vs":0.9897,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Aiea","kv":69,"e":4.14,"nn":-9.32,"load":48.3,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":0.0,"sh":0.0,"vs":0.9799,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Waipahu","kv":138,"e":-4.97,"nn":-10.09,"load":0.0,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":0.0,"sh":0.0,"vs":0.9964,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Waipahu","kv":69,"e":-4.04,"nn":-9.32,"load":86.8,"gen":400.2,"pmax":456.6,"ren":60.6,"renCap":60.6,"qg":0.4,"sh":0.0,"vs":1.0,"qmin":-93.1,"qmax":155.2,"bt":2,"fuel":"oil","rk":"solar"},
+  {"n":"Kapolei","kv":69,"e":-10.88,"nn":-14.42,"load":46.6,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":0.0,"sh":0.0,"vs":0.9934,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Ewa Beach","kv":138,"e":-4.45,"nn":-16.52,"load":0.0,"gen":-0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":-0.0,"sh":0.0,"vs":0.9966,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Ewa Beach","kv":69,"e":-3.52,"nn":-15.86,"load":75.3,"gen":0.0,"pmax":0.0,"ren":30.2,"renCap":30.2,"qg":9.1,"sh":0.0,"vs":0.9951,"qmin":-5.5,"qmax":9.1,"bt":0,"fuel":"","rk":"solar"},
+  {"n":"Kahuku","kv":69,"e":1.55,"nn":23.29,"load":4.0,"gen":0.0,"pmax":0.0,"ren":57.6,"renCap":57.6,"qg":-10.4,"sh":0.0,"vs":1.0034,"qmin":-10.4,"qmax":17.3,"bt":0,"fuel":"","rk":"wind"},
+  {"n":"Haleiwa","kv":69,"e":-13.47,"nn":13.31,"load":8.8,"gen":0.0,"pmax":0.0,"ren":115.3,"renCap":118.0,"qg":-11.0,"sh":0.0,"vs":1.0,"qmin":-21.2,"qmax":35.4,"bt":1,"fuel":"","rk":"wind"},
+  {"n":"Laie","kv":69,"e":4.66,"nn":18.85,"load":7.7,"gen":-0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":-0.0,"sh":0.0,"vs":0.9954,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Wahiawa","kv":69,"e":-5.18,"nn":3.33,"load":49.0,"gen":-0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":-0.0,"sh":0.0,"vs":0.9958,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Waialua","kv":69,"e":-16.58,"nn":11.2,"load":9.6,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":0.0,"sh":0.0,"vs":0.9952,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Hauula","kv":69,"e":6.63,"nn":15.08,"load":6.7,"gen":0.0,"pmax":0.0,"ren":0.0,"renCap":0.0,"qg":0.0,"sh":0.0,"vs":0.9912,"qmin":0.0,"qmax":0.0,"bt":0,"fuel":"","rk":""},
+  {"n":"Waianae","kv":69,"e":-22.27,"nn":-3.33,"load":58.2,"gen":0.0,"pmax":0.0,"ren":27.6,"renCap":27.6,"qg":8.3,"sh":0.0,"vs":0.9957,"qmin":-5.0,"qmax":8.3,"bt":0,"fuel":"","rk":"solar"},
+  {"n":"Schofield","kv":69,"e":-9.84,"nn":2.77,"load":0.0,"gen":38.6,"pmax":50.4,"ren":0.0,"renCap":0.0,"qg":-5.9,"sh":0.0,"vs":1.0,"qmin":-9.0,"qmax":15.0,"bt":1,"fuel":"bio","rk":""},
+  {"n":"Kalaeloa","kv":138,"e":-12.43,"nn":-17.63,"load":0.0,"gen":279.2,"pmax":619.0,"ren":0.0,"renCap":0.0,"qg":0.3,"sh":0.0,"vs":1.0,"qmin":-111.3,"qmax":185.7,"bt":1,"fuel":"coal","rk":""},
+  {"n":"Cogen","kv":69,"e":-14.5,"nn":-15.97,"load":0.0,"gen":8.6,"pmax":12.8,"ren":0.0,"renCap":0.0,"qg":4.0,"sh":0.0,"vs":0.9966,"qmin":-2.4,"qmax":4.0,"bt":0,"fuel":"bio","rk":""},
+  {"n":"Kahe","kv":138,"e":-16.06,"nn":-12.42,"load":0.0,"gen":126.8,"pmax":582.1,"ren":0.0,"renCap":0.0,"qg":11.3,"sh":0.0,"vs":1.0,"qmin":-104.7,"qmax":174.6,"bt":1,"fuel":"oil","rk":""}];
+const BR = [[0,1,0.00484,0.123766,0.0,123],[0,1,0.00484,0.123766,0.0,123],[0,1,0.00484,0.123766,0.0,123],[0,4,0.0034,0.020913,0.00846,233],[0,4,0.0034,0.020913,0.00846,233],[0,21,0.00374,0.024173,0.00605,178],[0,24,0.00289,0.015798,0.00771,217],[0,24,0.00289,0.015798,0.00771,217],[0,34,0.0108,0.041922,0.01284,282],[0,34,0.0108,0.041922,0.01284,282],[1,3,0.04296,0.079357,0.00257,67],[1,5,0.02689,0.0586,0.00312,82],[1,5,0.02689,0.0586,0.00312,82],[1,6,0.02754,0.075691,0.00377,78],[1,20,0.03646,0.077337,0.00173,95],[1,22,0.03262,0.08103,0.0018,101],[1,22,0.03262,0.08103,0.0018,101],[1,22,0.03262,0.08103,0.0018,101],[1,25,0.03049,0.066116,0.00186,62],[1,25,0.03049,0.066116,0.00186,62],[2,5,0.01478,0.03669,0.00104,85],[2,5,0.01478,0.03669,0.00104,85],[2,15,0.02383,0.063585,0.00504,83],[2,18,0.01382,0.031229,0.00541,92],[2,18,0.01382,0.031229,0.00541,92],[2,18,0.01382,0.031229,0.00541,92],[2,20,0.02423,0.047508,0.00152,49],[3,12,0.01214,0.038486,0.0017,53],[4,5,0.00479,0.139559,0.0,198],[4,8,0.00229,0.012058,0.00409,171],[4,13,0.00574,0.038815,0.00687,162],[6,5,0.004,0.01,0.00096,40],[6,5,0.004,0.01,0.00096,40],[6,5,0.004,0.01,0.00096,40],[5,10,0.0198,0.042395,0.00097,89],[5,11,0.01364,0.033191,0.00066,59],[5,11,0.01364,0.033191,0.00066,59],[6,9,0.004,0.01,0.00096,50],[6,12,0.00941,0.027706,0.00096,40],[6,12,0.00941,0.027706,0.00096,40],[6,12,0.00941,0.027706,0.00096,40],[7,14,0.03139,0.075848,0.00197,85],[7,18,0.03699,0.102463,0.00246,90],[7,18,0.03699,0.102463,0.00246,90],[8,9,0.00468,0.125654,0.0,56],[8,13,0.00933,0.037848,0.01017,169],[10,12,0.01844,0.047771,0.00224,45],[10,14,0.02328,0.069221,0.00152,49],[11,14,0.01511,0.041464,0.00414,77],[11,16,0.02278,0.065341,0.00282,50],[12,15,0.01309,0.032547,0.0011,52],[13,14,0.00325,0.131522,0.0,86],[13,14,0.00325,0.131522,0.0,86],[15,17,0.01553,0.039228,0.00191,52],[16,17,0.00984,0.029754,0.00145,48],[18,22,0.01258,0.030449,0.00133,100],[18,22,0.01258,0.030449,0.00133,100],[18,22,0.01258,0.030449,0.00133,100],[18,22,0.01258,0.030449,0.00133,100],[19,22,0.04266,0.074844,0.00179,86],[19,29,0.0278,0.068487,0.003,64],[19,31,0.01494,0.039916,0.00335,52],[21,22,0.00445,0.11658,0.0,150],[21,22,0.00445,0.11658,0.0,150],[21,22,0.00445,0.11658,0.0,150],[21,24,0.00298,0.017679,0.00775,277],[21,36,0.00682,0.040841,0.01104,293],[22,33,0.03014,0.09172,0.00193,74],[22,33,0.03014,0.09172,0.00193,74],[23,25,0.01645,0.05348,0.00135,66],[23,25,0.01645,0.05348,0.00135,66],[23,32,0.0169,0.033191,0.01102,70],[23,35,0.01893,0.037551,0.00194,49],[24,25,0.00532,0.147265,0.0,132],[24,25,0.00532,0.147265,0.0,132],[24,34,0.00413,0.02442,0.00685,201],[24,34,0.00413,0.02442,0.00685,201],[24,36,0.00489,0.026145,0.0078,224],[24,36,0.00489,0.026145,0.0078,224],[26,28,0.02388,0.042832,0.00128,68],[27,29,0.0112,0.031396,0.00433,70],[27,29,0.0112,0.031396,0.00433,70],[27,30,0.05107,0.104683,0.01435,58],[28,29,0.01479,0.036656,0.00188,49],[28,31,0.02315,0.061347,0.00173,60],[30,32,0.02696,0.057612,0.00333,38],[32,33,0.03528,0.083927,0.00256,84],[32,33,0.03528,0.083927,0.00256,84],[34,36,0.00152,0.008374,0.00809,298]];
+const REF = {"vm":[0.993545,0.991225,0.984548,0.9788,0.988985,0.981206,0.980583,0.978619,0.986768,0.980941,0.974912,0.977327,0.978953,0.983764,0.978631,0.982187,0.975496,0.97596,0.991304,0.98966,0.979942,0.996397,1.0,0.993402,0.996614,0.995105,1.003416,1.0,0.995383,0.995798,0.995215,0.991217,0.995652,1.0,1.0,0.996572,1.0],"ang":[-1.12,-3.927,-4.731,-5.746,-2.07,-5.528,-5.671,-5.702,-2.548,-5.652,-6.523,-6.198,-6.095,-3.136,-6.03,-6.456,-6.982,-7.121,-3.514,-1.964,-5.268,-0.845,-2.106,-3.707,-0.529,-3.597,1.363,0.234,-0.097,-0.422,-2.102,-1.321,-3.05,-2.084,0.376,-3.565,0.251],"p":[39.02,39.02,39.02,79.42,79.42,-20.99,-65.93,-65.93,-61.53,-61.53,36.76,44.97,44.97,39.18,29.76,-36.96,-36.96,-36.96,-9.3,-9.3,34.71,34.71,41.57,-63.13,-63.13,-63.13,19.0,13.69,42.13,68.63,47.64,-22.83,-22.83,-22.83,37.88,33.01,33.01,-4.02,24.74,24.74,24.74,6.16,-35.63,-35.63,41.86,26.66,-15.74,-12.23,-6.98,18.68,12.68,37.05,37.05,29.91,6.56,-77.99,-77.99,-77.99,-77.99,-3.41,-36.15,-25.4,18.68,18.68,18.68,-30.29,-46.75,-0.37,-0.37,-4.13,-4.13,-29.76,-8.56,36.07,36.07,-64.87,-64.87,-52.42,-52.42,53.65,36.53,36.53,33.41,12.82,32.42,23.16,-18.78,-18.78,25.22],"q":[1.29,1.29,1.29,8.98,8.98,-8.73,-7.29,-7.29,0.73,0.73,-3.89,-3.19,-3.19,0.09,0.69,4.68,4.68,4.68,-1.59,-1.59,-4.81,-4.81,-11.48,7.08,7.08,7.08,-0.13,-4.74,5.33,5.23,6.35,3.0,3.0,3.0,-2.83,-1.93,-1.93,-1.95,-2.59,-2.59,-2.59,-2.64,1.32,1.32,4.15,0.9,-2.22,-1.15,-0.72,-3.77,-14.82,3.86,3.86,3.82,-3.75,4.83,4.83,4.83,4.83,-11.81,6.18,5.64,-3.58,-3.58,-3.58,3.58,-1.08,0.03,0.03,-1.96,-1.96,8.07,-4.16,0.68,0.68,-2.68,-2.68,-3.14,-3.14,-10.4,0.34,0.34,-11.66,-6.35,-5.19,-11.52,2.78,2.78,-4.95]};
+// ===== Grid model: AC power flow, island balance, thermal protection =====
+// Data: Texas A&M synthetic Hawaii 37-bus case (Oahu), via ORNL/GridKit.
+// BUSES, BR and REF come from data.js.
+//
+// Newton-Raphson in polar form. Buses are PQ, PV (voltage held at BUSES[i].vs
+// within the unit's Q limits) or slack. Every island picks its own slack, which
+// absorbs that island's losses. The case has unity power factor loads, so the
+// only reactive sources are the generators, the line charging and one shunt
+// capacitor at Palm.
 const BASE = 100, TAU = 11;
 const NB = BUSES.length;
-const LINES = BR.map(([a, b, x, rate], i) => {
+const LINES = BR.map(([a, b, r, x, bc, rate], i) => {
   const xf = BUSES[a].n === BUSES[b].n;
-  return { a, b, x, rate, xf, n: xf ? `${BUSES[a].n} transformer` : `${BUSES[a].n}–${BUSES[b].n}` };
+  return { a, b, r, x, bc, rate, xf, n: xf ? `${BUSES[a].n} transformer` : `${BUSES[a].n}–${BUSES[b].n}` };
 });
 // number circuits that share the same two ends
 LINES.forEach((l, i) => {
@@ -249,18 +260,185 @@ LINES.forEach((l, i) => {
   if (l.nc > 1) l.n += ` #${l.ci + 1}`;
   l.kv = Math.min(BUSES[l.a].kv, BUSES[l.b].kv);
   l.tau = TAU * (.8 + ((i * 7919) % 13) / 30); // some spans heat faster than others
+  const den = l.r * l.r + l.x * l.x;
+  l.gs = l.r / den; l.bs = -l.x / den;         // series admittance
 });
 const TOTAL = BUSES.reduce((s, b) => s + b.load, 0);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const VMIN = 0.9, VMAX = 1.1;                   // the case's own voltage band
+
+// ---- dense linear solve, partial pivoting. A is m rows of length m+1. ----
+function solveLin(A, m) {
+  for (let c = 0; c < m; c++) {
+    let p = c;
+    for (let r = c + 1; r < m; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]];
+    const v = A[c][c];
+    if (Math.abs(v) < 1e-12) return null;
+    for (let r = c + 1; r < m; r++) {
+      const k = A[r][c] / v;
+      if (k) for (let j = c; j <= m; j++) A[r][j] -= k * A[c][j];
+    }
+  }
+  const x = new Float64Array(m);
+  for (let r = m - 1; r >= 0; r--) {
+    let s = A[r][m];
+    for (let j = r + 1; j < m; j++) s -= A[r][j] * x[j];
+    if (Math.abs(A[r][r]) < 1e-12) return null;
+    x[r] = s / A[r][r];
+  }
+  return x;
+}
+
+// ---- AC power flow on one island ----
+// Psch, Qsch: scheduled injection in MW / MVAr by global bus index.
+// warm: optional {vm, th} to start from. skip: a branch index to pretend is out.
+// Returns {ok, vm, th, qg, slack, it}. vm and th are indexed by global bus.
+function acSolve(S, buses, Psch, Qsch, warm, skip) {
+  const n = buses.length;
+  const vm = new Float64Array(NB), th = new Float64Array(NB), qg = new Float64Array(NB);
+  for (const b of buses) {
+    vm[b] = warm && warm.vm[b] > .2 ? warm.vm[b] : (BUSES[b].bt >= 1 ? BUSES[b].vs : 1);
+    th[b] = warm ? warm.th[b] : 0;
+  }
+  // slack: the case's own if it is here and alive, else the biggest machine
+  let sl = buses.find(b => BUSES[b].bt === 2);
+  if (sl === undefined) {
+    const cand = buses.filter(b => BUSES[b].pmax > 0);
+    if (!cand.length) return { ok: 0, vm, th, qg, slack: -1, it: 0, dark: 1 };
+    sl = cand.reduce((p, b) => BUSES[b].pmax > BUSES[p].pmax ? b : p);
+  }
+  if (n < 2) { vm[sl] = BUSES[sl].bt >= 1 ? BUSES[sl].vs : 1; return { ok: 1, vm, th, qg, slack: sl, it: 0 }; }
+
+  const loc = new Map(buses.map((b, i) => [b, i]));
+  const G = new Float64Array(n * n), B = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) B[i * n + i] += BUSES[buses[i]].sh / BASE;  // shunt capacitor
+  for (let k = 0; k < LINES.length; k++) {
+    const l = LINES[k];
+    if (k === skip || !S.line[k].on || !loc.has(l.a) || !loc.has(l.b)) continue;
+    const i = loc.get(l.a), j = loc.get(l.b);
+    G[i * n + i] += l.gs; B[i * n + i] += l.bs + l.bc / 2;
+    G[j * n + j] += l.gs; B[j * n + j] += l.bs + l.bc / 2;
+    G[i * n + j] -= l.gs; B[i * n + j] -= l.bs;
+    G[j * n + i] -= l.gs; B[j * n + i] -= l.bs;
+  }
+  // local working arrays
+  const v = new Float64Array(n), a = new Float64Array(n);
+  const ps = new Float64Array(n), qs = new Float64Array(n);
+  const isPV = new Uint8Array(n), lim = new Float64Array(n);
+  const sli = loc.get(sl);
+  for (let i = 0; i < n; i++) {
+    const b = buses[i];
+    v[i] = vm[b]; a[i] = th[b];
+    ps[i] = Psch[b] / BASE; qs[i] = Qsch[b] / BASE;
+    isPV[i] = (b !== sl && BUSES[b].bt >= 1 && BUSES[b].pmax > 0) ? 1 : 0;
+    if (isPV[i]) v[i] = BUSES[b].vs;
+  }
+  const P = new Float64Array(n), Q = new Float64Array(n);
+  const calc = () => {
+    for (let i = 0; i < n; i++) {
+      let p = 0, q = 0;
+      for (let k = 0; k < n; k++) {
+        const g = G[i * n + k], b = B[i * n + k];
+        if (!g && !b) continue;
+        const d = a[i] - a[k], c = Math.cos(d), s = Math.sin(d);
+        p += v[k] * (g * c + b * s);
+        q += v[k] * (g * s - b * c);
+      }
+      P[i] = v[i] * p; Q[i] = v[i] * q;
+    }
+  };
+  let ok = 0, it = 0;
+  for (let outer = 0; outer < 8 && !ok; outer++) {
+    for (let iter = 0; iter < 25; iter++) {
+      it++;
+      calc();
+      // unknown ordering: angles of every non-slack bus, then |V| of every PQ bus
+      const ia = new Int32Array(n).fill(-1), iv = new Int32Array(n).fill(-1);
+      let m = 0;
+      for (let i = 0; i < n; i++) if (i !== sli) ia[i] = m++;
+      for (let i = 0; i < n; i++) if (i !== sli && !isPV[i]) iv[i] = m++;
+      let worst = 0;
+      const rhs = new Float64Array(m);
+      for (let i = 0; i < n; i++) {
+        if (ia[i] >= 0) { const d = ps[i] - P[i]; rhs[ia[i]] = d; worst = Math.max(worst, Math.abs(d)); }
+        if (iv[i] >= 0) { const d = qs[i] - Q[i]; rhs[iv[i]] = d; worst = Math.max(worst, Math.abs(d)); }
+      }
+      if (worst < 1e-10) { ok = 1; break; }
+      const A = Array.from({ length: m }, () => new Float64Array(m + 1));
+      for (let i = 0; i < n; i++) {
+        const rp = ia[i], rq = iv[i];
+        if (rp < 0 && rq < 0) continue;
+        for (let j = 0; j < n; j++) {
+          const g = G[i * n + j], b = B[i * n + j];
+          if (i !== j && !g && !b) continue;
+          let H, Nn, M, L;
+          if (i === j) {
+            H = -Q[i] - B[i * n + i] * v[i] * v[i];
+            Nn = P[i] + G[i * n + i] * v[i] * v[i];
+            M = P[i] - G[i * n + i] * v[i] * v[i];
+            L = Q[i] - B[i * n + i] * v[i] * v[i];
+          } else {
+            const d = a[i] - a[j], c = Math.cos(d), s = Math.sin(d), vv = v[i] * v[j];
+            H = vv * (g * s - b * c);
+            Nn = vv * (g * c + b * s);
+            M = -Nn;
+            L = H;
+          }
+          if (rp >= 0 && ia[j] >= 0) A[rp][ia[j]] += H;
+          if (rp >= 0 && iv[j] >= 0) A[rp][iv[j]] += Nn;
+          if (rq >= 0 && ia[j] >= 0) A[rq][ia[j]] += M;
+          if (rq >= 0 && iv[j] >= 0) A[rq][iv[j]] += L;
+        }
+      }
+      for (let r = 0; r < m; r++) A[r][m] = rhs[r];
+      const dx = solveLin(A, m);
+      if (!dx) break;
+      let bad = 0;
+      for (let i = 0; i < n; i++) {
+        if (ia[i] >= 0) a[i] += dx[ia[i]];
+        if (iv[i] >= 0) { v[i] *= 1 + dx[iv[i]]; if (!(v[i] > .25 && v[i] < 2.5)) bad = 1; }
+      }
+      if (bad) break;
+    }
+    if (!ok) break;
+    // Q limits: a PV bus that asks its machine for more vars than it has
+    // becomes a PQ bus held at the limit. Re-solve if anything switched.
+    calc();
+    let switched = 0;
+    for (let i = 0; i < n; i++) {
+      const b = buses[i];
+      if (!isPV[i]) continue;
+      const q = Q[i] * BASE - qs[i] * BASE;            // vars from the machine
+      if (q > BUSES[b].qmax + 1e-6) { isPV[i] = 0; lim[i] = BUSES[b].qmax; qs[i] = (BUSES[b].qmax) / BASE; switched = 1; }
+      else if (q < BUSES[b].qmin - 1e-6) { isPV[i] = 0; lim[i] = BUSES[b].qmin; qs[i] = (BUSES[b].qmin) / BASE; switched = 1; }
+    }
+    if (switched) ok = 0; else break;
+  }
+  for (let i = 0; i < n; i++) { vm[buses[i]] = v[i]; th[buses[i]] = a[i]; }
+  if (ok) { calc(); for (let i = 0; i < n; i++) qg[buses[i]] = (Q[i] - qs[i]) * BASE + (isPV[i] ? 0 : lim[i]); }
+  return { ok, vm, th, qg, slack: sl, it, pslack: ok ? P[sli] * BASE : 0 };
+}
+
+// Sending-end complex flow on branch k, series current plus half the charging.
+function branchFlow(vm, th, k) {
+  const l = LINES[k], va = vm[l.a], vb = vm[l.b];
+  if (!(va > .2) || !(vb > .2)) return { p: 0, q: 0, s: 0 };
+  const d = th[l.a] - th[l.b], c = Math.cos(d), s = Math.sin(d);
+  const p = l.gs * va * va - va * vb * (l.gs * c + l.bs * s);
+  const q = -(l.bs + l.bc / 2) * va * va - va * vb * (l.gs * s - l.bs * c);
+  return { p: p * BASE, q: q * BASE, s: Math.hypot(p, q) * BASE };
+}
 
 function newSim(cfg) {
   const S = {
-    t: 0, cfg, events: [], nEv: 0, lastEv: -99, opT: 0, nIsl: 1, sched: (cfg.sched || []).map(e => ({ ...e })),
+    t: 0, cfg, events: [], nEv: 0, lastEv: -99, opT: 0, nIsl: 1, lossFrac: .016,
+    sched: (cfg.sched || []).map(e => ({ ...e })),
     bus: BUSES.map(() => ({ dead: 0, served: 1, short: 0 })),
-    line: LINES.map(() => ({ on: 1, heat: 0, flow: 0, why: '', tt: -1 })),
+    line: LINES.map(() => ({ on: 1, heat: 0, flow: 0, q: 0, mva: 0, why: '', tt: -1 })),
   };
   dispatch(S); network(S);
-  S.line.forEach((s, i) => { const L = Math.abs(s.flow) / LINES[i].rate; s.heat = L * L; });
+  S.line.forEach((s, i) => { const L = s.mva / LINES[i].rate; s.heat = L * L; });
   S.base = S.line.map(s => s.flow);
   return S;
 }
@@ -282,35 +460,21 @@ function islandOf(S) {
   return [...m.values()].map(buses => ({ buses, set: new Set(buses) }));
 }
 
-// Solve B·theta = P on one island. P in MW by bus. Returns theta (rad) by bus.
-function angles(S, buses, P, skip = -1) {
-  const n = buses.length, th = new Array(NB).fill(0);
-  if (n < 2) return th;
-  const loc = new Map(buses.map((b, i) => [b, i])), m = n - 1;
-  const A = Array.from({ length: m }, () => new Float64Array(m + 1));
-  LINES.forEach((l, i) => {
-    if (i === skip || !S.line[i].on || !loc.has(l.a) || !loc.has(l.b)) return;
-    const u = loc.get(l.a) - 1, v = loc.get(l.b) - 1, y = 1 / l.x;
-    if (u >= 0) A[u][u] += y; if (v >= 0) A[v][v] += y;
-    if (u >= 0 && v >= 0) { A[u][v] -= y; A[v][u] -= y; }
-  });
-  for (let i = 1; i < n; i++) A[i - 1][m] = P[buses[i]] / BASE;
-  for (let c = 0; c < m; c++) {
-    let p = c; for (let r = c + 1; r < m; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
-    [A[c], A[p]] = [A[p], A[c]];
-    const v = A[c][c]; if (Math.abs(v) < 1e-12) continue;
-    for (let r = c + 1; r < m; r++) { const k = A[r][c] / v; if (k) for (let j = c; j <= m; j++) A[r][j] -= k * A[c][j]; }
+// Scheduled injections for one island, given how much of each load is served.
+function schedule(S, live, P, Q) {
+  for (const b of live) {
+    P[b] = S.G[b] - demand(S, b) * S.bus[b].served;
+    Q[b] = BUSES[b].bt >= 1 && BUSES[b].pmax > 0 ? 0 : BUSES[b].qg;
   }
-  const x = new Float64Array(m);
-  for (let r = m - 1; r >= 0; r--) { let s = A[r][m]; for (let j = r + 1; j < m; j++) s -= A[r][j] * x[j]; x[r] = Math.abs(A[r][r]) < 1e-12 ? 0 : s / A[r][r]; }
-  for (let i = 1; i < n; i++) th[buses[i]] = x[i - 1];
-  return th;
 }
 
 // Balance each island, then solve its power flow.
 function network(S, quiet) {
-  const P = new Array(NB).fill(0), th = new Array(NB).fill(0), G = new Array(NB).fill(0);
+  const P = new Array(NB).fill(0), Q = new Array(NB).fill(0), G = new Array(NB).fill(0);
+  const vm = new Float64Array(NB), th = new Float64Array(NB), qg = new Float64Array(NB);
   S.isl = islandOf(S);
+  S.G = G;
+  let totLoss = 0, totLoad = 0;
   for (const I of S.isl) {
     const live = I.buses.filter(b => !S.bus[b].dead);
     let load = 0, ren = 0, gen = 0, cap = 0;
@@ -318,13 +482,15 @@ function network(S, quiet) {
     I.load = load;
     if (!live.length) continue;
     if (cap < 1) {
-      // No power plant left in this piece of the grid
       for (const b of live) S.bus[b].dead = 1;
       if (!quiet && load > .5) logEv(S, 'dark', `${names(live, S)} ${live.length > 1 ? 'are' : 'is'} cut off from every power plant that can follow demand. ${fmtMW(load)} goes dark.`, { bus: live[0] });
       continue;
     }
+    // Generation has to cover losses as well as load, so aim a little high and
+    // let the island's slack machine take up the remainder.
+    const target = load * (1 + S.lossFrac);
     const g = live.map(b => S.gset[b]), r = live.map(b => S.ren[b]);
-    let need = load - ren - gen;
+    let need = target - ren - gen;
     if (need > 0) {
       const head = live.map(b => Math.max(0, BUSES[b].pmax - S.gset[b])), Hh = head.reduce((s, v) => s + v, 0);
       if (Hh >= need) live.forEach((b, k) => g[k] += head[k] / Hh * need);
@@ -338,14 +504,48 @@ function network(S, quiet) {
       const tot = g.reduce((s, v) => s + v, 0), cut = Math.min(-need, tot);
       if (tot > 0) live.forEach((b, k) => g[k] -= g[k] / tot * cut);
       const left = -need - cut;
-      if (left > 0) { const rt = r.reduce((s, v) => s + v, 0); live.forEach((b, k) => r[k] -= r[k] / rt * left); }
+      if (left > 0) { const rt = r.reduce((s, v) => s + v, 0); if (rt > 0) live.forEach((b, k) => r[k] -= r[k] / rt * left); }
     }
-    live.forEach((b, k) => { G[b] = g[k] + r[k]; P[b] = G[b] - demand(S, b) * S.bus[b].served; });
-    const t = angles(S, live, P);
-    for (const b of live) th[b] = t[b];
+    live.forEach((b, k) => { G[b] = g[k] + r[k]; });
+    schedule(S, live, P, Q);
+
+    // Solve. If there is no solution the island is past the point where voltage
+    // can hold: shed in steps and try again, the way under-voltage relays do.
+    let res = acSolve(S, live, P, Q, S.vm ? { vm: S.vm, th: S.th } : null);
+    let dropped = 0;
+    for (let tryI = 0; tryI < 6 && !res.ok && !res.dark; tryI++) {
+      const f = .08;
+      for (const b of live) S.bus[b].served *= 1 - f;
+      dropped += load * f * Math.pow(1 - f, tryI);
+      schedule(S, live, P, Q);
+      res = acSolve(S, live, P, Q, null);
+    }
+    if (!quiet && dropped > .5 && res.ok) {
+      logEv(S, 'uvls', `Voltage in the ${names(live, S)} island was falling past the point where the flow equations still have a solution. ${fmtMW(dropped)} of customers were shed to pull it back.`, { bus: live[0] });
+    }
+    if (!res.ok) {
+      for (const b of live) S.bus[b].dead = 1;
+      if (!quiet && load > .5) logEv(S, 'collapse', `Voltage collapsed in the ${names(live, S)} island. ${fmtMW(load)} goes dark.`, { bus: live[0] });
+      continue;
+    }
+    for (const b of live) { vm[b] = res.vm[b]; th[b] = res.th[b]; qg[b] = res.qg[b]; }
+    // the slack machine ends up carrying the island's losses
+    G[res.slack] += res.pslack - P[res.slack];
+    I.slack = res.slack; I.it = res.it;
+    let loss = 0;
+    for (const b of live) loss += P[b];
+    I.loss = loss + (res.pslack - P[res.slack]);
+    totLoss += I.loss; totLoad += load;
   }
-  S.P = P; S.G = G; S.th = th;
-  LINES.forEach((l, i) => { S.line[i].flow = S.line[i].on && !S.bus[l.a].dead ? (th[l.a] - th[l.b]) / l.x * BASE : 0; });
+  S.P = P; S.Q = Q; S.vm = vm; S.th = th; S.qg = qg;
+  if (totLoad > 1) S.lossFrac = clamp(totLoss / totLoad, 0, .25);
+  S.loss = totLoss;
+  LINES.forEach((l, i) => {
+    const s = S.line[i];
+    if (!s.on || S.bus[l.a].dead || S.bus[l.b].dead) { s.flow = 0; s.q = 0; s.mva = 0; return; }
+    const f = branchFlow(vm, th, i);
+    s.flow = f.p; s.q = f.q; s.mva = f.s;
+  });
 }
 const names = (bs, S) => { const u = [...new Set(bs.map(b => BUSES[b].n))]; return u.length > 3 ? `${u.slice(0, 3).join(', ')} and ${u.length - 3} more` : u.join(', '); };
 const fmtMW = v => `${Math.round(v).toLocaleString('en-US')} MW`;
@@ -354,7 +554,7 @@ function logEv(S, cat, text, ref) { S.events.push({ t: S.t, cat, text, ref }); S
 function tripLine(S, i, why, cat = 'trip') {
   const s = S.line[i]; if (!s.on) return;
   s.before = S.line.map(x => x.flow); s.lost = s.flow;
-  s.on = 0; s.why = why; s.tt = S.t; s.heat = 0; s.flow = 0;
+  s.on = 0; s.why = why; s.tt = S.t; s.heat = 0; s.flow = 0; s.q = 0; s.mva = 0;
   logEv(S, cat, `${LINES[i].n} ${LINES[i].xf ? '' : 'line '}${why}.`, { line: i });
   const k = islandOf(S).filter(I => I.buses.some(b => !S.bus[b].dead)).length;
   if (k > S.nIsl) logEv(S, 'island', `The grid has split into ${k} islands. Each one must now balance its own supply and demand.`, { line: i });
@@ -369,7 +569,7 @@ function step(S, dt) {
   let h = -1, hv = 1;
   LINES.forEach((l, i) => {
     const s = S.line[i]; if (!s.on) return;
-    const L = Math.abs(s.flow) / l.rate;
+    const L = s.mva / l.rate;
     s.heat += (L * L - s.heat) * dt / l.tau;
     if (s.heat >= hv) { hv = s.heat; h = i; }
   });
@@ -377,58 +577,80 @@ function step(S, dt) {
   if (S.cfg.op) operator(S, dt);
 }
 
-// Flow change on line k per MW injected at bus u and withdrawn at bus d.
+// Flow change on line k per MW injected at bus u and withdrawn at bus d, from
+// the AC solution itself rather than a linear model of it.
 function ptdf(S, I, k, u, d) {
-  const P = new Array(NB).fill(0); P[u] += 1; P[d] -= 1;
-  const th = angles(S, I.buses.filter(b => !S.bus[b].dead), P), l = LINES[k];
-  return (th[l.a] - th[l.b]) / l.x * BASE;
+  const live = I.buses.filter(b => !S.bus[b].dead);
+  const P = S.P.slice(), Q = S.Q.slice();
+  const h = 5;
+  P[u] += h; P[d] -= h;
+  const res = acSolve(S, live, P, Q, { vm: S.vm, th: S.th });
+  if (!res.ok) return 0;
+  return (branchFlow(res.vm, res.th, k).p - S.line[k].flow) / h;
 }
-// Operator: every few seconds, try every move (shift output between two plants, or cut some
-// customers on purpose), re-solve the flows for each, and make the one that leaves the worst line lowest.
+
+// Worst loading anywhere, for a trial dispatch held in S.G and S.bus[].served.
 function trial(S) {
-  const P = new Array(NB).fill(0);
-  for (const I of islandOf(S)) {
-    const live = I.buses.filter(b => !S.bus[b].dead); if (!live.length) continue;
-    for (const b of live) P[b] = S.G[b] - demand(S, b) * S.bus[b].served;
-    const th = angles(S, live, P);
-    I.th = th;
-  }
+  const P = new Array(NB).fill(0), Q = new Array(NB).fill(0);
   let worst = 0;
   for (const I of islandOf(S)) {
-    const live = I.buses.filter(b => !S.bus[b].dead); if (!live.length) continue;
-    const th = angles(S, live, live.reduce((p, b) => (p[b] = S.G[b] - demand(S, b) * S.bus[b].served, p), new Array(NB).fill(0)));
-    LINES.forEach((l, i) => { if (S.line[i].on && I.set.has(l.a)) worst = Math.max(worst, Math.abs((th[l.a] - th[l.b]) / l.x * BASE) / l.rate); });
+    const live = I.buses.filter(b => !S.bus[b].dead);
+    if (!live.length) continue;
+    schedule(S, live, P, Q);
+    const res = acSolve(S, live, P, Q, { vm: S.vm, th: S.th });
+    if (!res.ok) return 9;
+    LINES.forEach((l, i) => {
+      if (S.line[i].on && I.set.has(l.a)) worst = Math.max(worst, branchFlow(res.vm, res.th, i).s / l.rate);
+    });
   }
   return worst;
 }
+
+// Operator: find the worst line, work out how each plant moves it, then test
+// the most promising moves properly and take the best one.
 function operator(S, dt) {
   S.opT += dt;
   if (S.opT < 3) return;
   let w = -1, wl = 1;
-  LINES.forEach((l, i) => { const s = S.line[i]; if (s.on) { const L = Math.abs(s.flow) / l.rate; if (L > wl) { wl = L; w = i; } } });
+  LINES.forEach((l, i) => { const s = S.line[i]; if (s.on) { const L = s.mva / l.rate; if (L > wl) { wl = L; w = i; } } });
   if (w < 0) return;
   S.opT = 0;
   const I = islandOf(S).find(I => I.set.has(LINES[w].a)), live = I.buses.filter(b => !S.bus[b].dead);
   const plants = live.filter(b => BUSES[b].pmax > 0);
+  if (plants.length < 2) return;
   const G0 = S.G.slice(), sv0 = S.bus.map(b => b.served);
   const restore = () => { S.G = G0.slice(); S.bus.forEach((b, i) => b.served = sv0[i]); };
-  let best = null;
+
+  // sensitivity of the worst line to each plant, against the island slack
+  const ref = I.slack !== undefined ? I.slack : plants[0];
+  const sens = new Map();
+  for (const u of plants) sens.set(u, u === ref ? 0 : ptdf(S, I, w, u, ref));
+  const sgn = Math.sign(S.line[w].flow) || 1;
   const steps = [20, 40, 80, 120, 160];
+  const cand = [];
   for (const u of plants) for (const d of plants) {
     if (u === d) continue;
+    const gain = (sens.get(d) - sens.get(u)) * sgn;   // MW off the line per MW shifted
+    if (gain <= 0) continue;
     for (const mw of steps) {
       if (G0[u] + mw > BUSES[u].pmax || S.gset[d] < mw) continue;
-      S.G[u] += mw; S.G[d] -= mw;
-      const v = trial(S); restore();
-      if (!best || v < best.v - 1e-6) best = { v, u, d, mw, kind: 'shift' };
+      cand.push({ u, d, mw, score: gain * mw });
     }
+  }
+  cand.sort((p, q) => q.score - p.score);
+  let best = null;
+  for (const c of cand.slice(0, 10)) {
+    S.G[c.u] += c.mw; S.G[c.d] -= c.mw;
+    const v = trial(S); restore();
+    if (!best || v < best.v - 1e-6) best = { v, u: c.u, d: c.d, mw: c.mw, kind: 'shift' };
   }
   if (!best || best.v > .98) {
     for (const b of live) for (const d of plants) for (const f of [.1, .2, .35]) {
-      const mw = demand(S, b) * S.bus[b].served * f; if (mw < 2 || S.gset[d] < mw) continue;
+      const mw = demand(S, b) * S.bus[b].served * f;
+      if (mw < 2 || S.gset[d] < mw) continue;
       S.bus[b].served *= 1 - f; S.G[d] -= mw;
       const v = trial(S) + f * .05; restore();
-      if (!best || v < best.v - 1e-6) best = { v, b, d, mw, f, kind: 'shed' };
+      if (!best || v < best.v - 1e-6) best = { v, b, d: d, mw, f, kind: 'shed' };
     }
   }
   if (!best || best.v >= wl) return;
@@ -450,17 +672,22 @@ function nMinus1(S) {
     S.line[k].on = 0;
     const I = islandOf(S).find(I => I.set.has(l.a));
     const split = !I.set.has(l.b);
-    let worst = 0, wi = -1;
+    let worst = 0, wi = -1, lowV = 1, lowB = -1, ok = 1;
     if (!split) {
-      const th = angles(S, I.buses.filter(b => !S.bus[b].dead), S.P);
-      LINES.forEach((m, j) => {
-        if (j === k || !S.line[j].on || !I.set.has(m.a)) return;
-        const L = Math.abs((th[m.a] - th[m.b]) / m.x * BASE) / m.rate;
-        if (L > worst) { worst = L; wi = j; }
-      });
+      const live = I.buses.filter(b => !S.bus[b].dead);
+      const res = acSolve(S, live, S.P, S.Q, { vm: S.vm, th: S.th });
+      ok = res.ok;
+      if (ok) {
+        LINES.forEach((m, j) => {
+          if (j === k || !S.line[j].on || !I.set.has(m.a)) return;
+          const L = branchFlow(res.vm, res.th, j).s / m.rate;
+          if (L > worst) { worst = L; wi = j; }
+        });
+        for (const b of live) if (res.vm[b] < lowV) { lowV = res.vm[b]; lowB = b; }
+      }
     }
     S.line[k].on = 1;
-    out.push({ k, split, worst, wi });
+    out.push({ k, split, worst, wi, ok, lowV, lowB });
   });
   return out;
 }
@@ -470,8 +697,9 @@ function contFlows(S, k) {
   const I = islandOf(S).find(I => I.set.has(l.a)), split = !I.set.has(l.b);
   let f = null;
   if (!split) {
-    const th = angles(S, I.buses.filter(b => !S.bus[b].dead), S.P);
-    f = LINES.map((m, i) => i === k || !S.line[i].on ? 0 : I.set.has(m.a) ? (th[m.a] - th[m.b]) / m.x * BASE : S.line[i].flow);
+    const res = acSolve(S, I.buses.filter(b => !S.bus[b].dead), S.P, S.Q, { vm: S.vm, th: S.th });
+    if (res.ok) f = LINES.map((m, i) => i === k || !S.line[i].on ? { p: 0, s: 0 }
+      : I.set.has(m.a) ? branchFlow(res.vm, res.th, i) : { p: S.line[i].flow, s: S.line[i].mva });
   }
   S.line[k].on = 1;
   return f;
@@ -482,10 +710,15 @@ function outage(S, k, n = 4) {
   const I = islandOf(S).find(I => I.set.has(l.a)), split = !I.set.has(l.b);
   let top = [];
   if (!split) {
-    const th = angles(S, I.buses.filter(b => !S.bus[b].dead), S.P);
-    top = LINES.map((m, i) => ({ i, from: S.line[i].flow, to: (th[m.a] - th[m.b]) / m.x * BASE }))
-      .filter(t => t.i !== k && S.line[t.i].on && I.set.has(LINES[t.i].a))
-      .sort((p, q) => (Math.abs(q.to) - Math.abs(q.from)) - (Math.abs(p.to) - Math.abs(p.from))).slice(0, n);
+    const res = acSolve(S, I.buses.filter(b => !S.bus[b].dead), S.P, S.Q, { vm: S.vm, th: S.th });
+    if (res.ok) {
+      top = LINES.map((m, i) => {
+        const f = branchFlow(res.vm, res.th, i);
+        return { i, from: S.line[i].flow, to: f.p, fromS: S.line[i].mva, toS: f.s };
+      })
+        .filter(t => t.i !== k && S.line[t.i].on && I.set.has(LINES[t.i].a))
+        .sort((p, q) => (q.toS - q.fromS) - (p.toS - p.fromS)).slice(0, n);
+    }
   }
   S.line[k].on = 1;
   return { split, top };
@@ -785,7 +1018,7 @@ function onEvents() {
     if (r.line != null && e.cat !== 'island') bursts.push({ at: LP[r.line].mid, t0: T, c: e.cat === 'op' ? '#4cc7bd' : '#ff5a1f' });
   }
 }
-const busiest = () => { let k = -1, v = 0; LINES.forEach((l, i) => { const s = S.line[i]; if (s.on) { const L = Math.abs(s.flow) / l.rate; if (L > v) { v = L; k = i; } } }); return [k, v]; };
+const busiest = () => { let k = -1, v = 0; LINES.forEach((l, i) => { const s = S.line[i]; if (s.on) { const L = s.mva / l.rate; if (L > v) { v = L; k = i; } } }); return [k, v]; };
 
 // ===== Camera and drawing =====
 const cam = { wx: 0, wy: 0, z: .5, tw: null, tz: .5 };
@@ -815,7 +1048,8 @@ function loadColor(L) {
   return 'rgb(222,34,40)';
 }
 function strokePts(pts) { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); }
-const flowOf = i => view ? (view.f ? view.f[i] : 0) : S.line[i].flow;
+const flowOf = i => view ? (view.f ? view.f[i].p : 0) : S.line[i].flow;
+const loadOf = i => (view ? (view.f ? view.f[i].s : 0) : S.line[i].mva) / LINES[i].rate;
 const isOut = i => view ? (i === view.k || !S.line[i].on) : !S.line[i].on;
 
 function draw() {
@@ -830,7 +1064,7 @@ function draw() {
   const sz = 1 / cam.z;
   ctx.lineCap = 'round';
   LINES.forEach((l, i) => {
-    const pts = LP[i].pts, picked = sel && sel.line === i, L = Math.abs(flowOf(i)) / l.rate;
+    const pts = LP[i].pts, picked = sel && sel.line === i, L = loadOf(i);
     if (picked) { ctx.strokeStyle = 'rgba(255,90,31,.4)'; ctx.lineWidth = 12 * sz; ctx.setLineDash([]); strokePts(pts); }
     if (isOut(i)) {
       const pv = view && i === view.k;
@@ -856,7 +1090,7 @@ function draw() {
   const hot = [];
   LINES.forEach((l, i) => {
     if (isOut(i)) return;
-    const L = Math.abs(flowOf(i)) / l.rate;
+    const L = loadOf(i);
     if (L >= .97 || (sel && sel.line === i)) hot.push([L, i]);
   });
   hot.sort((a, b) => b[0] - a[0]).slice(0, 10).forEach(([L, i]) => {
@@ -929,7 +1163,8 @@ function hit(sx, sy) {
 function focusLine(i, z = 1.4) { flyToW(LP[i].wm, Math.max(cam.z, z)); autoFit = false; }
 
 // ===== Panel: details of the selection =====
-const CAT = { start: ['First outage', '#ff5a1f'], you: ['You', '#ff5a1f'], trip: ['Overheated', '#d4361f'], island: ['Split', '#6b4fbf'], shed: ['Customers cut', '#c98a00'], dark: ['Blackout', '#46555a'], op: ['Operator', '#0d7a76'] };
+const CAT = { start: ['First outage', '#ff5a1f'], you: ['You', '#ff5a1f'], trip: ['Overheated', '#d4361f'], island: ['Split', '#6b4fbf'], shed: ['Customers cut', '#c98a00'], dark: ['Blackout', '#46555a'], op: ['Operator', '#0d7a76'], uvls: ['Low voltage', '#b47a00'], collapse: ['Voltage collapse', '#8e1b1b'] };
+const catOf = e => CAT[e.cat] || ['Event', '#46555a'];
 const fmt = n => Math.round(n).toLocaleString('en-US');
 const clock = t => { t = Math.floor(t + 1e-6); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -942,25 +1177,28 @@ function details() {
   if (!sel) { setHTML(el, `<h3 class="sec">Selected</h3><p class="note" style="margin:0">Click a line or a substation on the map to see what it is doing.</p>`); return; }
   let h = '';
   if (sel.line != null) {
-    const i = sel.line, l = LINES[i], s = S.line[i], f = s.flow, L = Math.abs(f) / l.rate;
+    const i = sel.line, l = LINES[i], s = S.line[i], f = s.flow, L = s.mva / l.rate;
     const [fr, to] = f >= 0 ? [l.a, l.b] : [l.b, l.a];
-    h = `<h4>${esc(l.n)}${l.xf ? '' : ' line'}</h4><p class="sub">${l.xf ? `Steps ${BUSES[l.a].kv} kV down to ${BUSES[l.b].kv} kV` : `${l.kv} kV`} · limit ${fmt(l.rate)} MW</p>`;
+    h = `<h4>${esc(l.n)}${l.xf ? '' : ' line'}</h4><p class="sub">${l.xf ? `Steps ${BUSES[l.a].kv} kV down to ${BUSES[l.b].kv} kV` : `${l.kv} kV`} · limit ${fmt(l.rate)} MVA</p>`;
     if (s.on && !S.bus[l.a].dead) {
       const dth = S.th[l.a] - S.th[l.b];
-      h += `<p class="sub">Carrying ${fmt(Math.abs(f))} MW from ${esc(BUSES[fr].n)} toward ${esc(BUSES[to].n)}</p>`;
+      const end = b => l.xf ? `${BUSES[b].kv} kV` : esc(BUSES[b].n);
+      h += `<p class="sub">Carrying ${fmt(Math.abs(f))} MW and ${fmt(Math.abs(s.q))} MVAr from ${end(fr)} toward ${end(to)}${l.xf ? ` at ${esc(BUSES[l.a].n)}` : ''}, so ${fmt(s.mva)} MVA in all</p>`;
       h += meter('Loading', L, 1.4, loadColor(L), `${pct(L)} of its limit`);
       h += meter('Heat', s.heat, 1, s.heat > .85 ? '#ff5a1f' : 'var(--teal)', L > 1 ? `heating: ${pct(clamp(s.heat, 0, 1))} of the way to tripping` : `${pct(clamp(s.heat, 0, 1))} of the trip point`);
-      h += `<div class="calc">Flow = angle difference ÷ X = ${(Math.abs(dth) * 180 / Math.PI).toFixed(2)}° (${Math.abs(dth).toFixed(4)} rad) ÷ ${l.x.toFixed(4)} = ${(Math.abs(dth) / l.x).toFixed(2)} × 100 MW = ${fmt(Math.abs(f))} MW</div>`;
+      h += `<div class="calc">|V| ${S.vm[fr].toFixed(4)} at ${end(fr)}, ${S.vm[to].toFixed(4)} at ${end(to)}, ${(Math.abs(dth) * 180 / Math.PI).toFixed(2)}° apart.<br>`
+        + `Real power still follows the angle: V₁V₂·sin θ ÷ X = ${(S.vm[l.a] * S.vm[l.b] * Math.abs(Math.sin(dth)) / l.x * 100).toFixed(1)} MW, against ${fmt(Math.abs(f))} MW actual.<br>`
+        + `The gap is resistance: this span is R ${l.r.toFixed(4)}, X ${l.x.toFixed(4)}, R/X ${(l.r / l.x).toFixed(2)}.</div>`;
       const o = outage(S, i);
       h += o.split ? `<p class="note">This is the only link to ${esc(siteBeyond(i))}: losing it would cut that area off.</p>`
-        : `<p class="note" style="margin-bottom:2px">If it trips, its flow moves mostly to:</p><ul>${o.top.map(t => { const r = LINES[t.i].rate; return `<li>${esc(LINES[t.i].n)}: ${pct(Math.abs(t.from) / r)} → <b style="color:${loadColor(Math.abs(t.to) / r)}">${pct(Math.abs(t.to) / r)}</b></li>`; }).join('')}</ul>`;
+        : `<p class="note" style="margin-bottom:2px">If it trips, its flow moves mostly to:</p><ul>${o.top.map(t => { const r = LINES[t.i].rate; return `<li>${esc(LINES[t.i].n)}: ${pct(t.fromS / r)} → <b style="color:${loadColor(t.toS / r)}">${pct(t.toS / r)}</b></li>`; }).join('')}</ul>`;
       if (!view) h += `<button class="danger" data-trip="${i}" type="button">Trip this line</button>`;
     } else if (!s.on) {
       h += `<p class="sub">Out of service: it ${esc(s.why)}.</p>`;
       if (s.before) {
-        const moves = LINES.map((m, j) => ({ j, a: s.before[j], b: S.line[j].flow })).filter(t => t.j !== i && S.line[t.j].on)
+        const moves = LINES.map((m, j) => ({ j, a: s.before[j], b: S.line[j].flow, bs: S.line[j].mva })).filter(t => t.j !== i && S.line[t.j].on)
           .sort((p, q) => Math.abs(Math.abs(q.b) - Math.abs(q.a)) - Math.abs(Math.abs(p.b) - Math.abs(p.a))).slice(0, 4);
-        h += `<p class="note" style="margin-bottom:2px">It was carrying ${fmt(Math.abs(s.lost))} MW. The biggest changes since it opened:</p><ul>${moves.map(t => `<li>${esc(LINES[t.j].n)}: ${fmt(Math.abs(t.a))} → <b style="color:${loadColor(Math.abs(t.b) / LINES[t.j].rate)}">${fmt(Math.abs(t.b))} MW</b> (${pct(Math.abs(t.b) / LINES[t.j].rate)})</li>`).join('')}</ul>`;
+        h += `<p class="note" style="margin-bottom:2px">It was carrying ${fmt(Math.abs(s.lost))} MW. The biggest changes since it opened:</p><ul>${moves.map(t => `<li>${esc(LINES[t.j].n)}: ${fmt(Math.abs(t.a))} → <b style="color:${loadColor(t.bs / LINES[t.j].rate)}">${fmt(Math.abs(t.b))} MW</b> (${pct(t.bs / LINES[t.j].rate)})</li>`).join('')}</ul>`;
       }
     } else h += `<p class="sub">De-energized: this part of the grid is dark.</p>`;
   } else if (sel.site) {
@@ -968,9 +1206,16 @@ function details() {
     const ls = LINES.map((l, k) => k).filter(k => !LINES[k].xf && (s.buses.includes(LINES[k].a) || s.buses.includes(LINES[k].b)));
     const fuel = { oil: 'oil-fired units', coal: 'coal and oil units', bio: 'biofuel engines' }[s.fuel], ren = { wind: 'wind farm', solar: 'solar farm' }[s.rk];
     h = `<h4>${esc(s.n)} substation</h4><p class="sub">${s.kv.join(' and ')} kV${s.buses.every(i => S.bus[i].dead) ? ' · de-energized' : ''}</p>`;
+    // voltage: the quantity the AC solve adds over a DC one
+    const vb = s.buses.filter(i => !S.bus[i].dead && S.vm[i] > .2);
+    if (vb.length) {
+      const v = vb.reduce((a, i) => a + S.vm[i], 0) / vb.length;
+      const vc = v < .95 || v > 1.05 ? 'var(--bad)' : v < .97 || v > 1.03 ? 'var(--warn)' : 'var(--teal)';
+      h += meter('Voltage', (v - .9) / .2, 1, vc, `${v.toFixed(3)} per unit, ${fmt(v * s.kv[0])} kV of ${fmt(s.kv[0])} kV`);
+    }
     if (dem > .5) h += meter('Customers with power', f, 1, f > .995 ? 'var(--teal)' : f > 0 ? 'var(--warn)' : 'var(--bad)', `${fmt(dem * f)} of ${fmt(dem)} MW`);
     if (s.pmax || s.renCap) h += meter('Generating', g, s.pmax + s.renCap, 'var(--teal)', `${fmt(g)} of ${fmt(s.pmax + s.renCap)} MW (${[fuel, ren].filter(Boolean).join(' + ')})`);
-    h += `<p class="note" style="margin-bottom:2px">Lines landing here:</p><ul>${ls.map(k => `<li>${esc(LINES[k].n)}: ${S.line[k].on ? `${fmt(Math.abs(S.line[k].flow))} MW (${pct(Math.abs(S.line[k].flow) / LINES[k].rate)})` : 'out'}</li>`).join('')}</ul>`;
+    h += `<p class="note" style="margin-bottom:2px">Lines landing here:</p><ul>${ls.map(k => `<li>${esc(LINES[k].n)}: ${S.line[k].on ? `${fmt(Math.abs(S.line[k].flow))} MW (${pct(S.line[k].mva / LINES[k].rate)})` : 'out'}</li>`).join('')}</ul>`;
   }
   setHTML(el, `<h3 class="sec">Selected</h3>` + h);
 }
@@ -989,7 +1234,7 @@ const QUIZ = [
   { q: 'A line carrying 80 MW trips. Where do those 80 MW go?', o: ['Nowhere: they are lost until the line is repaired', 'Onto the remaining paths, mostly the ones running parallel to it', 'Back into the power plant', 'All of it onto the single shortest path left'], a: 1, why: 'KCL still holds at every substation, so the flow re-spreads at once over what is left, in proportion to how easy each path is.' },
   { q: 'Two lines join the same two substations. Line A has half the reactance of line B. How do they share 150 MW?', o: ['75 MW each', 'A carries 100 MW, B carries 50 MW', 'A carries 50 MW, B carries 100 MW', 'A carries all 150 MW'], a: 1, why: 'It is a current divider: each share is inversely proportional to X, so A takes twice what B takes.' },
   { q: 'What does it mean for a grid to be N-1 secure?', o: ['It has N lines and one spare', 'Every branch stays within its limit after the loss of any one element', 'It never has outages', 'It can serve 1% more demand than today'], a: 1, why: 'Operators check every single outage ahead of time. If none of them overloads anything, the grid is N-1 secure.' },
-  { q: 'In the cascade, why did the last Pearl City–Waipahu circuits fail within a second of each other?', o: ['The same storm hit them', 'Each failure pushed the same flow onto fewer circuits, so the survivors were more overloaded and heated faster', 'The operator switched them off', 'Their limits dropped after the first trip'], a: 1, why: 'Three circuits at 104% became two at about 156%, then one at over 300%. A cascade speeds up as it goes.' },
+  { q: 'In the cascade, why did the last Pearl City–Waipahu circuits fail within a second of each other?', o: ['The same storm hit them', 'Each failure pushed the same flow onto fewer circuits, so the survivors were more overloaded and heated faster', 'The operator switched them off', 'Their limits dropped after the first trip'], a: 1, why: 'Three circuits at 105% became two at 144%, then one at 230%. A cascade speeds up as it goes.' },
 ];
 const quizAns = QUIZ.map(() => -1);
 const STEPS = [
@@ -999,16 +1244,18 @@ const STEPS = [
     task: 'Click any power line on the map.', done: () => sel && sel.line != null,
     ok: () => 'The panel below the lesson now shows that line: how much it carries, its limit, and where its flow would go if it tripped. Substations are clickable too.' },
   { t: 'Power splits like current', set: { load: 1 },
-    body: () => `<p>If you know circuits, you already know power flow. Each substation is a node and KCL holds: power in equals power out. Each line behaves like a resistor, with the voltage angle θ at each end playing the part of voltage:</p>
-      <p class="eq">flow = (θ₁ − θ₂) ÷ X &nbsp; just like &nbsp; I = (V₁ − V₂) ÷ R</p>
-      <p>So power doesn't pick a route. It splits over every parallel path, and paths with less reactance X carry more, exactly like a current divider:</p>
+    body: () => `<p>If you know circuits, you already know most of this. Each substation is a node and KCL holds: power in equals power out. The real power a line carries is set by the voltage angle θ at its two ends:</p>
+      <p class="eq">P = V₁V₂ sin(θ₁ − θ₂) ÷ X</p>
+      <p>Every voltage here sits within about 3% of 1.0 and the angles are small, so sin θ ≈ θ and that is close to a current divider, with angle in place of voltage and reactance in place of resistance:</p>
+      <p class="eq">flow ≈ (θ₁ − θ₂) ÷ X &nbsp; much like &nbsp; I = (V₁ − V₂) ÷ R</p>
+      <p>So power doesn't pick a route. It splits over every parallel path, and paths with less reactance X carry more, like a current divider:</p>
       <svg id="div" role="img" aria-label="Two parallel paths sharing 100 MW"></svg>
       <div class="row"><label for="xr">Lower path reactance compared with the upper one</label><output id="xrV"></output><input id="xr" type="range" min="-2" max="2" cur=".25" value="1"></div>`,
     task: 'On the map, click one of the four Pearl City–Waipahu circuits running side by side.', help: ['Show me where', () => { focusLine(PCW[0], 1.6); }],
     done: () => sel && PCW.includes(sel.line),
     ok: () => `The four circuits are identical, so each carries the same share: ${fmt(Math.abs(S.line[PCW[0]].flow))} MW. Click another of the four to check.` },
   { t: 'Every line has a limit', set: { load: 1 },
-    body: () => `<p>Current heats a conductor. A hot line expands and sags, and if it sags into a tree it shorts out and its breakers open. So every branch has a limit in MW, and the colors show how much of it is in use.</p>
+    body: () => `<p>Current heats a conductor. A hot line expands and sags, and if it sags into a tree it shorts out and its breakers open. What heats it is current, and current carries both the real power the customers use and the reactive power the grid needs to hold its voltage up. So a branch limit is in MVA, covering both, and the colors show how much of it is in use.</p>
       <p>Going past 100% doesn't trip a line at once. It heats up over time, faster when the overload is bigger. That delay is the operators' window to fix things.</p>`,
     task: 'Find the busiest branch on the island right now: look for the warmest color.', help: ['Show me the busiest', () => { sel = { line: busiest()[0] }; focusLine(sel.line, 1.2); }],
     done: () => sel && sel.line === busiest()[0],
@@ -1017,7 +1264,7 @@ const STEPS = [
     body: () => `<p>When a line opens, its power doesn't disappear. KCL still has to hold at every substation, so the flow instantly spreads over the paths that are left. Paths running parallel to the lost line pick up the most.</p>`,
     task: 'Select a Pearl City–Waipahu circuit, press Trip this line, and watch the other three.', help: ['Select one for me', () => { sel = { line: PCW[0] }; focusLine(PCW[0], 1.6); }],
     done: () => S.events.some(e => e.cat === 'you'),
-    ok: () => { const k = PCW.find(i => !S.line[i].on); if (k == null) return 'Each of the others picked up part of the lost flow.'; const o = PCW.filter(i => i !== k)[0]; const b = S.line[k].before; return `Each of the other three went from ${fmt(Math.abs(b[o]))} MW to ${fmt(Math.abs(S.line[o].flow))} MW: ${pct(Math.abs(S.line[o].flow) / LINES[o].rate)} of its 100 MW limit. Close, but still inside it, so nothing else happens. Press Reset step to put the line back.`; } },
+    ok: () => { const k = PCW.find(i => !S.line[i].on); if (k == null) return 'Each of the others picked up part of the lost flow.'; const o = PCW.filter(i => i !== k)[0]; const b = S.line[k].before; return `Each of the other three went from ${fmt(Math.abs(b[o]))} MW to ${fmt(Math.abs(S.line[o].flow))} MW: ${pct(S.line[o].mva / LINES[o].rate)} of its 100 MVA limit. Close, but still inside it, so nothing else happens. Press Reset step to put the line back.`; } },
   { t: 'N-1: check every outage before it happens', set: { load: 1 },
     body: () => `<p>Operators don't wait for an outage to learn what it would do. Many times an hour they run a contingency analysis: take out each branch one at a time on paper, solve the flows, and check every other branch against its limit.</p>
       <p>A grid that stays within limits after losing any one element is called <b>N-1 secure</b>.</p>
@@ -1030,18 +1277,20 @@ const STEPS = [
     task: 'Run the N-1 check at 110% demand.', done: () => n1 && n1.load === 1.1,
     ok: () => n1Sum(n1, true) + ' Click a row to preview that outage on the map.' },
   { t: 'Watch the cascade', set: { load: 1.1, run: 0, view: [-157.93, 21.36] },
-    body: () => `<p>Here is what one of those violations looks like when it happens for real. Trip Pearl City–Waipahu #1: the other three jump to 104%, just over their limit, and start to heat.</p>
+    body: () => `<p>Here is what one of those violations looks like when it happens for real. Trip Pearl City–Waipahu #1: the other three jump to 105%, just over their limit, and start to heat.</p>
       <p>Then use <b>Step to next event</b> to go one failure at a time, and follow along in the event log.</p>
       <div class="btns"><button class="go" id="tripPC" type="button">Trip Pearl City–Waipahu #1</button></div>`,
-    task: 'Trip the line and follow the cascade to the end.', done: () => S.events.filter(e => e.cat === 'trip').length >= 6 && S.t - S.lastEv > 6,
+    // The cascade is over when it has gone quiet AND nothing is still over its
+    // limit. Under AC it pauses for 25 s mid-way, so a lull alone is not the end.
+    task: 'Trip the line and follow the cascade to the end.', done: () => S.events.filter(e => e.cat === 'trip').length >= 6 && S.t - S.lastEv > 6 && !S.line.some((s, i) => s.on && s.mva / LINES[i].rate > 1),
     ok: () => { const lost = TOTAL * st.load - served(S), n = S.line.filter(s => !s.on).length; return `One outage became ${n}. Each failure forced the same power onto fewer paths, so the next one came sooner. When the last links into Honolulu went, ${fmt(lost)} MW (${pct(lost / TOTAL / st.load)} of demand) lost power: the east side had no plant left that could follow its demand.`; } },
   { t: 'Stop it in time', set: { load: 1.1, view: [-157.93, 21.36], sched: [{ t: 2, line: 55, why: 'faulted and tripped' }] },
     body: () => `<p>After the first trip the other circuits take about 18 seconds to overheat here (several minutes in real life). That is the operator's window.</p>
       <p>The fix is to send less power through that corridor. Waipahu's plants push power east right through it; Kalaeloa's power reaches Honolulu a different way, over the 138 kV lines. So raise Kalaeloa and lower Waipahu by the same amount.</p>
       <div class="row"><label for="shift">Shift output from Waipahu to Kalaeloa</label><output id="shiftV">0 MW</output><input id="shift" type="range" min="0" max="160" cur="10" value="0"></div>
       <div class="btns"><button id="replay" type="button">Replay the outage</button><button id="opRun" type="button">Let the operator do it</button></div>`,
-    task: 'Once the circuit trips, drag the slider until the other three drop below 100%, before they overheat.', done: () => S.shift > 0 && !S.cfg.op && S.t > 32 && S.line.filter(s => !s.on).length <= 2 && served(S) > TOTAL * st.load * .995 && !S.line.some((s, i) => s.on && Math.abs(s.flow) / LINES[i].rate > 1),
-    ok: () => `You held it: ${S.line.filter(s => !s.on).length === 1 ? 'one line out' : 'only a little damage'} and every customer keeps power. Anywhere from about 60 to 120 MW works. Push it much further and the extra flow overloads the Turtle transformer instead. Real control rooms make this kind of move ahead of time (security-constrained dispatch), so the grid is N-1 secure again before anything trips.` },
+    task: 'Once the circuit trips, drag the slider until the other three drop below 100%, before they overheat.', done: () => S.shift > 0 && !S.cfg.op && S.t > 32 && S.line.filter(s => !s.on).length <= 2 && served(S) > TOTAL * st.load * .995 && !S.line.some((s, i) => s.on && s.mva / LINES[i].rate > 1),
+    ok: () => `You held it: ${S.line.filter(s => !s.on).length === 1 ? 'one line out' : 'only a little damage'} and every customer keeps power. Anywhere from about 70 to 105 MW works. Push it much further and the extra flow overloads the Turtle transformer instead. Real control rooms make this kind of move ahead of time (security-constrained dispatch), so the grid is N-1 secure again before anything trips.` },
   { t: 'Check yourself', set: { load: 1 },
     body: () => `<div class="quiz">${QUIZ.map((q, k) => `<fieldset><legend>${k + 1}. ${esc(q.q)}</legend>${q.o.map((o, j) => `<button type="button" data-q="${k}" data-o="${j}" class="${quizAns[k] === j ? (j === q.a ? 'right' : 'wrong') : ''}">${esc(o)}</button>`).join('')}${quizAns[k] === q.a ? `<p class="why">${esc(q.why)}</p>` : quizAns[k] >= 0 ? '<p class="why">Not quite. Try another answer.</p>' : ''}</fieldset>`).join('')}</div>`,
     task: 'Answer all four questions.', done: () => quizAns.every((v, k) => v === QUIZ[k].a), ok: () => 'All four right. You have the core idea of contingency analysis and cascading outages.' },
@@ -1054,8 +1303,13 @@ const STEPS = [
 ];
 let cur = 0; const done = STEPS.map(() => 0);
 function n1Sum(r, long) {
-  const v = r.res.filter(x => !x.split && x.worst > 1), sp = r.res.filter(x => x.split).length, ok = r.res.length - sp, w = r.res.filter(x => !x.split).sort((a, b) => b.worst - a.worst)[0];
-  if (!v.length) return `All ${ok} outages that keep the grid in one piece leave every branch under its limit${w ? `; the closest call is ${LINES[w.wi].n} at ${pct(w.worst)} if ${LINES[w.k].n} is lost` : ''}.${long && sp ? ` ${sp} radial line${sp > 1 ? 's' : ''} would cut off a small area, which planners accept.` : ''} This grid is N-1 secure.`;
+  const sp = r.res.filter(x => x.split).length, ok = r.res.length - sp;
+  const w = r.res.filter(x => !x.split).sort((a, b) => b.worst - a.worst)[0];
+  const v = r.res.filter(x => !x.split && x.worst > 1.01);
+  const edge = r.res.filter(x => !x.split && x.worst > 1 && x.worst <= 1.01);
+  const radial = long && sp ? ` ${sp} radial line${sp > 1 ? 's' : ''} would cut off a small area, which planners accept.` : '';
+  if (!v.length && !edge.length) return `All ${ok} outages that keep the grid in one piece leave every branch under its limit${w ? `; the closest call is ${LINES[w.wi].n} at ${pct(w.worst)} if ${LINES[w.k].n} is lost` : ''}.${radial} This grid is N-1 secure.`;
+  if (!v.length) return `No outage overloads anything by a margin worth the name, but ${edge.length} of the ${ok} put ${LINES[edge[0].wi].n} exactly on its limit, at ${(edge[0].worst * 100).toFixed(1)}%.${radial} Call this grid N-1 secure with nothing to spare: at this demand there is no room left.`;
   return `${v.length} of ${ok} single outages would overload another branch. The grid is not N-1 secure${long ? ', and nothing has even failed yet' : ''}.`;
 }
 function goStep(i) {
@@ -1129,7 +1383,7 @@ function status() {
 function logView() {
   if (logN === S.events.length) return;
   logN = S.events.length;
-  $('log').innerHTML = S.events.length ? S.events.map((e, k) => [e, k]).reverse().map(([e, k]) => `<li data-k="${k}"><time>${clock(e.t)}</time><div><span class="tag" style="--c:${CAT[e.cat][1]}">${CAT[e.cat][0]}</span>${esc(e.text)}</div></li>`).join('')
+  $('log').innerHTML = S.events.length ? S.events.map((e, k) => [e, k]).reverse().map(([e, k]) => `<li data-k="${k}"><time>${clock(e.t)}</time><div><span class="tag" style="--c:${catOf(e)[1]}">${catOf(e)[0]}</span>${esc(e.text)}</div></li>`).join('')
     : `<li style="cursor:default;grid-template-columns:1fr"><span class="note" style="margin:0">Nothing has happened yet.</span></li>`;
 }
 $('log').addEventListener('click', e => {

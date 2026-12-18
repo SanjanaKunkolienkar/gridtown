@@ -292,7 +292,7 @@ function onEvents() {
     if (r.line != null && e.cat !== 'island') bursts.push({ at: LP[r.line].mid, t0: T, c: e.cat === 'op' ? '#4cc7bd' : '#ff5a1f' });
   }
 }
-const busiest = () => { let k = -1, v = 0; LINES.forEach((l, i) => { const s = S.line[i]; if (s.on) { const L = Math.abs(s.flow) / l.rate; if (L > v) { v = L; k = i; } } }); return [k, v]; };
+const busiest = () => { let k = -1, v = 0; LINES.forEach((l, i) => { const s = S.line[i]; if (s.on) { const L = s.mva / l.rate; if (L > v) { v = L; k = i; } } }); return [k, v]; };
 
 // ===== Camera and drawing =====
 const cam = { wx: 0, wy: 0, z: .5, tw: null, tz: .5 };
@@ -322,7 +322,8 @@ function loadColor(L) {
   return 'rgb(222,34,40)';
 }
 function strokePts(pts) { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); }
-const flowOf = i => view ? (view.f ? view.f[i] : 0) : S.line[i].flow;
+const flowOf = i => view ? (view.f ? view.f[i].p : 0) : S.line[i].flow;
+const loadOf = i => (view ? (view.f ? view.f[i].s : 0) : S.line[i].mva) / LINES[i].rate;
 const isOut = i => view ? (i === view.k || !S.line[i].on) : !S.line[i].on;
 
 function draw() {
@@ -337,7 +338,7 @@ function draw() {
   const sz = 1 / cam.z;
   ctx.lineCap = 'round';
   LINES.forEach((l, i) => {
-    const pts = LP[i].pts, picked = sel && sel.line === i, L = Math.abs(flowOf(i)) / l.rate;
+    const pts = LP[i].pts, picked = sel && sel.line === i, L = loadOf(i);
     if (picked) { ctx.strokeStyle = 'rgba(255,90,31,.4)'; ctx.lineWidth = 12 * sz; ctx.setLineDash([]); strokePts(pts); }
     if (isOut(i)) {
       const pv = view && i === view.k;
@@ -363,7 +364,7 @@ function draw() {
   const hot = [];
   LINES.forEach((l, i) => {
     if (isOut(i)) return;
-    const L = Math.abs(flowOf(i)) / l.rate;
+    const L = loadOf(i);
     if (L >= .97 || (sel && sel.line === i)) hot.push([L, i]);
   });
   hot.sort((a, b) => b[0] - a[0]).slice(0, 10).forEach(([L, i]) => {
@@ -436,7 +437,8 @@ function hit(sx, sy) {
 function focusLine(i, z = 1.4) { flyToW(LP[i].wm, Math.max(cam.z, z)); autoFit = false; }
 
 // ===== Panel: details of the selection =====
-const CAT = { start: ['First outage', '#ff5a1f'], you: ['You', '#ff5a1f'], trip: ['Overheated', '#d4361f'], island: ['Split', '#6b4fbf'], shed: ['Customers cut', '#c98a00'], dark: ['Blackout', '#46555a'], op: ['Operator', '#0d7a76'] };
+const CAT = { start: ['First outage', '#ff5a1f'], you: ['You', '#ff5a1f'], trip: ['Overheated', '#d4361f'], island: ['Split', '#6b4fbf'], shed: ['Customers cut', '#c98a00'], dark: ['Blackout', '#46555a'], op: ['Operator', '#0d7a76'], uvls: ['Low voltage', '#b47a00'], collapse: ['Voltage collapse', '#8e1b1b'] };
+const catOf = e => CAT[e.cat] || ['Event', '#46555a'];
 const fmt = n => Math.round(n).toLocaleString('en-US');
 const clock = t => { t = Math.floor(t + 1e-6); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -449,25 +451,28 @@ function details() {
   if (!sel) { setHTML(el, `<h3 class="sec">Selected</h3><p class="note" style="margin:0">Click a line or a substation on the map to see what it is doing.</p>`); return; }
   let h = '';
   if (sel.line != null) {
-    const i = sel.line, l = LINES[i], s = S.line[i], f = s.flow, L = Math.abs(f) / l.rate;
+    const i = sel.line, l = LINES[i], s = S.line[i], f = s.flow, L = s.mva / l.rate;
     const [fr, to] = f >= 0 ? [l.a, l.b] : [l.b, l.a];
-    h = `<h4>${esc(l.n)}${l.xf ? '' : ' line'}</h4><p class="sub">${l.xf ? `Steps ${BUSES[l.a].kv} kV down to ${BUSES[l.b].kv} kV` : `${l.kv} kV`} · limit ${fmt(l.rate)} MW</p>`;
+    h = `<h4>${esc(l.n)}${l.xf ? '' : ' line'}</h4><p class="sub">${l.xf ? `Steps ${BUSES[l.a].kv} kV down to ${BUSES[l.b].kv} kV` : `${l.kv} kV`} · limit ${fmt(l.rate)} MVA</p>`;
     if (s.on && !S.bus[l.a].dead) {
       const dth = S.th[l.a] - S.th[l.b];
-      h += `<p class="sub">Carrying ${fmt(Math.abs(f))} MW from ${esc(BUSES[fr].n)} toward ${esc(BUSES[to].n)}</p>`;
+      const end = b => l.xf ? `${BUSES[b].kv} kV` : esc(BUSES[b].n);
+      h += `<p class="sub">Carrying ${fmt(Math.abs(f))} MW and ${fmt(Math.abs(s.q))} MVAr from ${end(fr)} toward ${end(to)}${l.xf ? ` at ${esc(BUSES[l.a].n)}` : ''}, so ${fmt(s.mva)} MVA in all</p>`;
       h += meter('Loading', L, 1.4, loadColor(L), `${pct(L)} of its limit`);
       h += meter('Heat', s.heat, 1, s.heat > .85 ? '#ff5a1f' : 'var(--teal)', L > 1 ? `heating: ${pct(clamp(s.heat, 0, 1))} of the way to tripping` : `${pct(clamp(s.heat, 0, 1))} of the trip point`);
-      h += `<div class="calc">Flow = angle difference ÷ X = ${(Math.abs(dth) * 180 / Math.PI).toFixed(2)}° (${Math.abs(dth).toFixed(4)} rad) ÷ ${l.x.toFixed(4)} = ${(Math.abs(dth) / l.x).toFixed(2)} × 100 MW = ${fmt(Math.abs(f))} MW</div>`;
+      h += `<div class="calc">|V| ${S.vm[fr].toFixed(4)} at ${end(fr)}, ${S.vm[to].toFixed(4)} at ${end(to)}, ${(Math.abs(dth) * 180 / Math.PI).toFixed(2)}° apart.<br>`
+        + `Real power still follows the angle: V₁V₂·sin θ ÷ X = ${(S.vm[l.a] * S.vm[l.b] * Math.abs(Math.sin(dth)) / l.x * 100).toFixed(1)} MW, against ${fmt(Math.abs(f))} MW actual.<br>`
+        + `The gap is resistance: this span is R ${l.r.toFixed(4)}, X ${l.x.toFixed(4)}, R/X ${(l.r / l.x).toFixed(2)}.</div>`;
       const o = outage(S, i);
       h += o.split ? `<p class="note">This is the only link to ${esc(siteBeyond(i))}: losing it would cut that area off.</p>`
-        : `<p class="note" style="margin-bottom:2px">If it trips, its flow moves mostly to:</p><ul>${o.top.map(t => { const r = LINES[t.i].rate; return `<li>${esc(LINES[t.i].n)}: ${pct(Math.abs(t.from) / r)} → <b style="color:${loadColor(Math.abs(t.to) / r)}">${pct(Math.abs(t.to) / r)}</b></li>`; }).join('')}</ul>`;
+        : `<p class="note" style="margin-bottom:2px">If it trips, its flow moves mostly to:</p><ul>${o.top.map(t => { const r = LINES[t.i].rate; return `<li>${esc(LINES[t.i].n)}: ${pct(t.fromS / r)} → <b style="color:${loadColor(t.toS / r)}">${pct(t.toS / r)}</b></li>`; }).join('')}</ul>`;
       if (!view) h += `<button class="danger" data-trip="${i}" type="button">Trip this line</button>`;
     } else if (!s.on) {
       h += `<p class="sub">Out of service: it ${esc(s.why)}.</p>`;
       if (s.before) {
-        const moves = LINES.map((m, j) => ({ j, a: s.before[j], b: S.line[j].flow })).filter(t => t.j !== i && S.line[t.j].on)
+        const moves = LINES.map((m, j) => ({ j, a: s.before[j], b: S.line[j].flow, bs: S.line[j].mva })).filter(t => t.j !== i && S.line[t.j].on)
           .sort((p, q) => Math.abs(Math.abs(q.b) - Math.abs(q.a)) - Math.abs(Math.abs(p.b) - Math.abs(p.a))).slice(0, 4);
-        h += `<p class="note" style="margin-bottom:2px">It was carrying ${fmt(Math.abs(s.lost))} MW. The biggest changes since it opened:</p><ul>${moves.map(t => `<li>${esc(LINES[t.j].n)}: ${fmt(Math.abs(t.a))} → <b style="color:${loadColor(Math.abs(t.b) / LINES[t.j].rate)}">${fmt(Math.abs(t.b))} MW</b> (${pct(Math.abs(t.b) / LINES[t.j].rate)})</li>`).join('')}</ul>`;
+        h += `<p class="note" style="margin-bottom:2px">It was carrying ${fmt(Math.abs(s.lost))} MW. The biggest changes since it opened:</p><ul>${moves.map(t => `<li>${esc(LINES[t.j].n)}: ${fmt(Math.abs(t.a))} → <b style="color:${loadColor(t.bs / LINES[t.j].rate)}">${fmt(Math.abs(t.b))} MW</b> (${pct(t.bs / LINES[t.j].rate)})</li>`).join('')}</ul>`;
       }
     } else h += `<p class="sub">De-energized: this part of the grid is dark.</p>`;
   } else if (sel.site) {
@@ -475,9 +480,16 @@ function details() {
     const ls = LINES.map((l, k) => k).filter(k => !LINES[k].xf && (s.buses.includes(LINES[k].a) || s.buses.includes(LINES[k].b)));
     const fuel = { oil: 'oil-fired units', coal: 'coal and oil units', bio: 'biofuel engines' }[s.fuel], ren = { wind: 'wind farm', solar: 'solar farm' }[s.rk];
     h = `<h4>${esc(s.n)} substation</h4><p class="sub">${s.kv.join(' and ')} kV${s.buses.every(i => S.bus[i].dead) ? ' · de-energized' : ''}</p>`;
+    // voltage: the quantity the AC solve adds over a DC one
+    const vb = s.buses.filter(i => !S.bus[i].dead && S.vm[i] > .2);
+    if (vb.length) {
+      const v = vb.reduce((a, i) => a + S.vm[i], 0) / vb.length;
+      const vc = v < .95 || v > 1.05 ? 'var(--bad)' : v < .97 || v > 1.03 ? 'var(--warn)' : 'var(--teal)';
+      h += meter('Voltage', (v - .9) / .2, 1, vc, `${v.toFixed(3)} per unit, ${fmt(v * s.kv[0])} kV of ${fmt(s.kv[0])} kV`);
+    }
     if (dem > .5) h += meter('Customers with power', f, 1, f > .995 ? 'var(--teal)' : f > 0 ? 'var(--warn)' : 'var(--bad)', `${fmt(dem * f)} of ${fmt(dem)} MW`);
     if (s.pmax || s.renCap) h += meter('Generating', g, s.pmax + s.renCap, 'var(--teal)', `${fmt(g)} of ${fmt(s.pmax + s.renCap)} MW (${[fuel, ren].filter(Boolean).join(' + ')})`);
-    h += `<p class="note" style="margin-bottom:2px">Lines landing here:</p><ul>${ls.map(k => `<li>${esc(LINES[k].n)}: ${S.line[k].on ? `${fmt(Math.abs(S.line[k].flow))} MW (${pct(Math.abs(S.line[k].flow) / LINES[k].rate)})` : 'out'}</li>`).join('')}</ul>`;
+    h += `<p class="note" style="margin-bottom:2px">Lines landing here:</p><ul>${ls.map(k => `<li>${esc(LINES[k].n)}: ${S.line[k].on ? `${fmt(Math.abs(S.line[k].flow))} MW (${pct(S.line[k].mva / LINES[k].rate)})` : 'out'}</li>`).join('')}</ul>`;
   }
   setHTML(el, `<h3 class="sec">Selected</h3>` + h);
 }
@@ -496,7 +508,7 @@ const QUIZ = [
   { q: 'A line carrying 80 MW trips. Where do those 80 MW go?', o: ['Nowhere: they are lost until the line is repaired', 'Onto the remaining paths, mostly the ones running parallel to it', 'Back into the power plant', 'All of it onto the single shortest path left'], a: 1, why: 'KCL still holds at every substation, so the flow re-spreads at once over what is left, in proportion to how easy each path is.' },
   { q: 'Two lines join the same two substations. Line A has half the reactance of line B. How do they share 150 MW?', o: ['75 MW each', 'A carries 100 MW, B carries 50 MW', 'A carries 50 MW, B carries 100 MW', 'A carries all 150 MW'], a: 1, why: 'It is a current divider: each share is inversely proportional to X, so A takes twice what B takes.' },
   { q: 'What does it mean for a grid to be N-1 secure?', o: ['It has N lines and one spare', 'Every branch stays within its limit after the loss of any one element', 'It never has outages', 'It can serve 1% more demand than today'], a: 1, why: 'Operators check every single outage ahead of time. If none of them overloads anything, the grid is N-1 secure.' },
-  { q: 'In the cascade, why did the last Pearl City–Waipahu circuits fail within a second of each other?', o: ['The same storm hit them', 'Each failure pushed the same flow onto fewer circuits, so the survivors were more overloaded and heated faster', 'The operator switched them off', 'Their limits dropped after the first trip'], a: 1, why: 'Three circuits at 104% became two at about 156%, then one at over 300%. A cascade speeds up as it goes.' },
+  { q: 'In the cascade, why did the last Pearl City–Waipahu circuits fail within a second of each other?', o: ['The same storm hit them', 'Each failure pushed the same flow onto fewer circuits, so the survivors were more overloaded and heated faster', 'The operator switched them off', 'Their limits dropped after the first trip'], a: 1, why: 'Three circuits at 105% became two at 144%, then one at 230%. A cascade speeds up as it goes.' },
 ];
 const quizAns = QUIZ.map(() => -1);
 const STEPS = [
@@ -506,16 +518,18 @@ const STEPS = [
     task: 'Click any power line on the map.', done: () => sel && sel.line != null,
     ok: () => 'The panel below the lesson now shows that line: how much it carries, its limit, and where its flow would go if it tripped. Substations are clickable too.' },
   { t: 'Power splits like current', set: { load: 1 },
-    body: () => `<p>If you know circuits, you already know power flow. Each substation is a node and KCL holds: power in equals power out. Each line behaves like a resistor, with the voltage angle θ at each end playing the part of voltage:</p>
-      <p class="eq">flow = (θ₁ − θ₂) ÷ X &nbsp; just like &nbsp; I = (V₁ − V₂) ÷ R</p>
-      <p>So power doesn't pick a route. It splits over every parallel path, and paths with less reactance X carry more, exactly like a current divider:</p>
+    body: () => `<p>If you know circuits, you already know most of this. Each substation is a node and KCL holds: power in equals power out. The real power a line carries is set by the voltage angle θ at its two ends:</p>
+      <p class="eq">P = V₁V₂ sin(θ₁ − θ₂) ÷ X</p>
+      <p>Every voltage here sits within about 3% of 1.0 and the angles are small, so sin θ ≈ θ and that is close to a current divider, with angle in place of voltage and reactance in place of resistance:</p>
+      <p class="eq">flow ≈ (θ₁ − θ₂) ÷ X &nbsp; much like &nbsp; I = (V₁ − V₂) ÷ R</p>
+      <p>So power doesn't pick a route. It splits over every parallel path, and paths with less reactance X carry more, like a current divider:</p>
       <svg id="div" role="img" aria-label="Two parallel paths sharing 100 MW"></svg>
       <div class="row"><label for="xr">Lower path reactance compared with the upper one</label><output id="xrV"></output><input id="xr" type="range" min="-2" max="2" cur=".25" value="1"></div>`,
     task: 'On the map, click one of the four Pearl City–Waipahu circuits running side by side.', help: ['Show me where', () => { focusLine(PCW[0], 1.6); }],
     done: () => sel && PCW.includes(sel.line),
     ok: () => `The four circuits are identical, so each carries the same share: ${fmt(Math.abs(S.line[PCW[0]].flow))} MW. Click another of the four to check.` },
   { t: 'Every line has a limit', set: { load: 1 },
-    body: () => `<p>Current heats a conductor. A hot line expands and sags, and if it sags into a tree it shorts out and its breakers open. So every branch has a limit in MW, and the colors show how much of it is in use.</p>
+    body: () => `<p>Current heats a conductor. A hot line expands and sags, and if it sags into a tree it shorts out and its breakers open. What heats it is current, and current carries both the real power the customers use and the reactive power the grid needs to hold its voltage up. So a branch limit is in MVA, covering both, and the colors show how much of it is in use.</p>
       <p>Going past 100% doesn't trip a line at once. It heats up over time, faster when the overload is bigger. That delay is the operators' window to fix things.</p>`,
     task: 'Find the busiest branch on the island right now: look for the warmest color.', help: ['Show me the busiest', () => { sel = { line: busiest()[0] }; focusLine(sel.line, 1.2); }],
     done: () => sel && sel.line === busiest()[0],
@@ -524,7 +538,7 @@ const STEPS = [
     body: () => `<p>When a line opens, its power doesn't disappear. KCL still has to hold at every substation, so the flow instantly spreads over the paths that are left. Paths running parallel to the lost line pick up the most.</p>`,
     task: 'Select a Pearl City–Waipahu circuit, press Trip this line, and watch the other three.', help: ['Select one for me', () => { sel = { line: PCW[0] }; focusLine(PCW[0], 1.6); }],
     done: () => S.events.some(e => e.cat === 'you'),
-    ok: () => { const k = PCW.find(i => !S.line[i].on); if (k == null) return 'Each of the others picked up part of the lost flow.'; const o = PCW.filter(i => i !== k)[0]; const b = S.line[k].before; return `Each of the other three went from ${fmt(Math.abs(b[o]))} MW to ${fmt(Math.abs(S.line[o].flow))} MW: ${pct(Math.abs(S.line[o].flow) / LINES[o].rate)} of its 100 MW limit. Close, but still inside it, so nothing else happens. Press Reset step to put the line back.`; } },
+    ok: () => { const k = PCW.find(i => !S.line[i].on); if (k == null) return 'Each of the others picked up part of the lost flow.'; const o = PCW.filter(i => i !== k)[0]; const b = S.line[k].before; return `Each of the other three went from ${fmt(Math.abs(b[o]))} MW to ${fmt(Math.abs(S.line[o].flow))} MW: ${pct(S.line[o].mva / LINES[o].rate)} of its 100 MVA limit. Close, but still inside it, so nothing else happens. Press Reset step to put the line back.`; } },
   { t: 'N-1: check every outage before it happens', set: { load: 1 },
     body: () => `<p>Operators don't wait for an outage to learn what it would do. Many times an hour they run a contingency analysis: take out each branch one at a time on paper, solve the flows, and check every other branch against its limit.</p>
       <p>A grid that stays within limits after losing any one element is called <b>N-1 secure</b>.</p>
@@ -537,18 +551,20 @@ const STEPS = [
     task: 'Run the N-1 check at 110% demand.', done: () => n1 && n1.load === 1.1,
     ok: () => n1Sum(n1, true) + ' Click a row to preview that outage on the map.' },
   { t: 'Watch the cascade', set: { load: 1.1, run: 0, view: [-157.93, 21.36] },
-    body: () => `<p>Here is what one of those violations looks like when it happens for real. Trip Pearl City–Waipahu #1: the other three jump to 104%, just over their limit, and start to heat.</p>
+    body: () => `<p>Here is what one of those violations looks like when it happens for real. Trip Pearl City–Waipahu #1: the other three jump to 105%, just over their limit, and start to heat.</p>
       <p>Then use <b>Step to next event</b> to go one failure at a time, and follow along in the event log.</p>
       <div class="btns"><button class="go" id="tripPC" type="button">Trip Pearl City–Waipahu #1</button></div>`,
-    task: 'Trip the line and follow the cascade to the end.', done: () => S.events.filter(e => e.cat === 'trip').length >= 6 && S.t - S.lastEv > 6,
+    // The cascade is over when it has gone quiet AND nothing is still over its
+    // limit. Under AC it pauses for 25 s mid-way, so a lull alone is not the end.
+    task: 'Trip the line and follow the cascade to the end.', done: () => S.events.filter(e => e.cat === 'trip').length >= 6 && S.t - S.lastEv > 6 && !S.line.some((s, i) => s.on && s.mva / LINES[i].rate > 1),
     ok: () => { const lost = TOTAL * st.load - served(S), n = S.line.filter(s => !s.on).length; return `One outage became ${n}. Each failure forced the same power onto fewer paths, so the next one came sooner. When the last links into Honolulu went, ${fmt(lost)} MW (${pct(lost / TOTAL / st.load)} of demand) lost power: the east side had no plant left that could follow its demand.`; } },
   { t: 'Stop it in time', set: { load: 1.1, view: [-157.93, 21.36], sched: [{ t: 2, line: 55, why: 'faulted and tripped' }] },
     body: () => `<p>After the first trip the other circuits take about 18 seconds to overheat here (several minutes in real life). That is the operator's window.</p>
       <p>The fix is to send less power through that corridor. Waipahu's plants push power east right through it; Kalaeloa's power reaches Honolulu a different way, over the 138 kV lines. So raise Kalaeloa and lower Waipahu by the same amount.</p>
       <div class="row"><label for="shift">Shift output from Waipahu to Kalaeloa</label><output id="shiftV">0 MW</output><input id="shift" type="range" min="0" max="160" cur="10" value="0"></div>
       <div class="btns"><button id="replay" type="button">Replay the outage</button><button id="opRun" type="button">Let the operator do it</button></div>`,
-    task: 'Once the circuit trips, drag the slider until the other three drop below 100%, before they overheat.', done: () => S.shift > 0 && !S.cfg.op && S.t > 32 && S.line.filter(s => !s.on).length <= 2 && served(S) > TOTAL * st.load * .995 && !S.line.some((s, i) => s.on && Math.abs(s.flow) / LINES[i].rate > 1),
-    ok: () => `You held it: ${S.line.filter(s => !s.on).length === 1 ? 'one line out' : 'only a little damage'} and every customer keeps power. Anywhere from about 60 to 120 MW works. Push it much further and the extra flow overloads the Turtle transformer instead. Real control rooms make this kind of move ahead of time (security-constrained dispatch), so the grid is N-1 secure again before anything trips.` },
+    task: 'Once the circuit trips, drag the slider until the other three drop below 100%, before they overheat.', done: () => S.shift > 0 && !S.cfg.op && S.t > 32 && S.line.filter(s => !s.on).length <= 2 && served(S) > TOTAL * st.load * .995 && !S.line.some((s, i) => s.on && s.mva / LINES[i].rate > 1),
+    ok: () => `You held it: ${S.line.filter(s => !s.on).length === 1 ? 'one line out' : 'only a little damage'} and every customer keeps power. Anywhere from about 70 to 105 MW works. Push it much further and the extra flow overloads the Turtle transformer instead. Real control rooms make this kind of move ahead of time (security-constrained dispatch), so the grid is N-1 secure again before anything trips.` },
   { t: 'Check yourself', set: { load: 1 },
     body: () => `<div class="quiz">${QUIZ.map((q, k) => `<fieldset><legend>${k + 1}. ${esc(q.q)}</legend>${q.o.map((o, j) => `<button type="button" data-q="${k}" data-o="${j}" class="${quizAns[k] === j ? (j === q.a ? 'right' : 'wrong') : ''}">${esc(o)}</button>`).join('')}${quizAns[k] === q.a ? `<p class="why">${esc(q.why)}</p>` : quizAns[k] >= 0 ? '<p class="why">Not quite. Try another answer.</p>' : ''}</fieldset>`).join('')}</div>`,
     task: 'Answer all four questions.', done: () => quizAns.every((v, k) => v === QUIZ[k].a), ok: () => 'All four right. You have the core idea of contingency analysis and cascading outages.' },
@@ -561,8 +577,13 @@ const STEPS = [
 ];
 let cur = 0; const done = STEPS.map(() => 0);
 function n1Sum(r, long) {
-  const v = r.res.filter(x => !x.split && x.worst > 1), sp = r.res.filter(x => x.split).length, ok = r.res.length - sp, w = r.res.filter(x => !x.split).sort((a, b) => b.worst - a.worst)[0];
-  if (!v.length) return `All ${ok} outages that keep the grid in one piece leave every branch under its limit${w ? `; the closest call is ${LINES[w.wi].n} at ${pct(w.worst)} if ${LINES[w.k].n} is lost` : ''}.${long && sp ? ` ${sp} radial line${sp > 1 ? 's' : ''} would cut off a small area, which planners accept.` : ''} This grid is N-1 secure.`;
+  const sp = r.res.filter(x => x.split).length, ok = r.res.length - sp;
+  const w = r.res.filter(x => !x.split).sort((a, b) => b.worst - a.worst)[0];
+  const v = r.res.filter(x => !x.split && x.worst > 1.01);
+  const edge = r.res.filter(x => !x.split && x.worst > 1 && x.worst <= 1.01);
+  const radial = long && sp ? ` ${sp} radial line${sp > 1 ? 's' : ''} would cut off a small area, which planners accept.` : '';
+  if (!v.length && !edge.length) return `All ${ok} outages that keep the grid in one piece leave every branch under its limit${w ? `; the closest call is ${LINES[w.wi].n} at ${pct(w.worst)} if ${LINES[w.k].n} is lost` : ''}.${radial} This grid is N-1 secure.`;
+  if (!v.length) return `No outage overloads anything by a margin worth the name, but ${edge.length} of the ${ok} put ${LINES[edge[0].wi].n} exactly on its limit, at ${(edge[0].worst * 100).toFixed(1)}%.${radial} Call this grid N-1 secure with nothing to spare: at this demand there is no room left.`;
   return `${v.length} of ${ok} single outages would overload another branch. The grid is not N-1 secure${long ? ', and nothing has even failed yet' : ''}.`;
 }
 function goStep(i) {
@@ -636,7 +657,7 @@ function status() {
 function logView() {
   if (logN === S.events.length) return;
   logN = S.events.length;
-  $('log').innerHTML = S.events.length ? S.events.map((e, k) => [e, k]).reverse().map(([e, k]) => `<li data-k="${k}"><time>${clock(e.t)}</time><div><span class="tag" style="--c:${CAT[e.cat][1]}">${CAT[e.cat][0]}</span>${esc(e.text)}</div></li>`).join('')
+  $('log').innerHTML = S.events.length ? S.events.map((e, k) => [e, k]).reverse().map(([e, k]) => `<li data-k="${k}"><time>${clock(e.t)}</time><div><span class="tag" style="--c:${catOf(e)[1]}">${catOf(e)[0]}</span>${esc(e.text)}</div></li>`).join('')
     : `<li style="cursor:default;grid-template-columns:1fr"><span class="note" style="margin:0">Nothing has happened yet.</span></li>`;
 }
 $('log').addEventListener('click', e => {
