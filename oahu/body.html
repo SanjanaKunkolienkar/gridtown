@@ -43,12 +43,18 @@ header p{margin:4px 0 0;color:var(--mute);max-width:62ch}
 .view{position:absolute;right:14px;top:12px;display:flex;gap:6px}
 .view button{min-width:44px;padding:0 10px;display:grid;place-items:center}
 .zoom button{width:44px;padding:0;font-size:20px}
-@media (max-width:900px){.app{display:block}.stage{height:68vh;min-height:420px}.legend{display:none}.banner{top:64px}}
+.g-coarse{display:none}
+@media (pointer:coarse){.g-fine{display:none}.g-coarse{display:inline}}
+.gesture{display:none}
+@media (max-width:900px){.app{display:block}.stage{height:68vh;min-height:420px}.legend{display:none}.banner{top:64px}
+  .gesture{display:block;position:absolute;left:0;right:0;top:0;z-index:2;margin:0;padding:7px 14px;text-align:center;font-size:13px;color:var(--mute);background:color-mix(in srgb,var(--bg) 88%,transparent)}
+  .view{top:50px}.banner{top:102px}}
 </style>
 <main class="app">
   <section class="stage" aria-label="Map of the grid">
     <canvas id="map" role="img" aria-label="Isometric map of Oahu's synthetic transmission grid. The lesson panel and event log describe what happens in text."></canvas>
-    <div class="legend" id="legend"><span>Line loading (share of its limit)</span><div class="ramp"></div><div><span>0%</span><span>60%</span><span>100%</span><span>125%</span></div><span class="hint">Drag to pan. Right-drag or Shift-drag to rotate and tilt.</span></div>
+    <div class="legend" id="legend"><span>Line loading (share of its limit)</span><div class="ramp"></div><div><span>0%</span><span>60%</span><span>100%</span><span>125%</span></div><span class="hint"><span class="g-fine">Drag to pan. Right-drag or Shift-drag to rotate and tilt.</span><span class="g-coarse">One finger pans. Two fingers zoom, rotate and tilt.</span></span></div>
+    <p class="gesture"><span class="g-fine">Drag to pan. Right-drag or Shift-drag to rotate and tilt.</span><span class="g-coarse">One finger pans. Two fingers zoom, rotate and tilt.</span></p>
     <p class="banner" id="banner" hidden></p>
     <div class="bar">
       <button id="runBtn" type="button">Pause</button>
