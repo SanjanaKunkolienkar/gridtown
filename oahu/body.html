@@ -3,24 +3,23 @@ header{background:var(--sea);padding:12px max(16px,2vw);display:flex;flex-wrap:w
 header .brand{flex:1 1 320px}
 header h1{font-size:32px;line-height:1.05;margin:0;font-weight:700}
 header p{margin:4px 0 0;color:var(--mute);max-width:62ch}
-.hud{display:grid;grid-template-columns:repeat(5,auto);gap:4px 22px;flex:1 1 520px}
+.hud{display:grid;grid-template-columns:repeat(3,auto);gap:4px 26px;flex:0 1 auto}
 .hud div{display:grid}
 .hud span{font-size:13px;color:var(--mute)}
 .hud b{font-size:21px;line-height:1.15;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 #hStat::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c,var(--teal));margin-right:7px;vertical-align:2px}
-@media (max-width:700px){.hud{grid-template-columns:repeat(2,minmax(0,1fr))}.hud div:first-child{grid-column:1/-1}.hud b{font-size:19px}}
+@media (max-width:700px){header{padding:10px max(14px,2vw);gap:8px 18px}header h1{font-size:25px}header p{font-size:14px}#aboutBtn{padding:6px 12px;font-size:14px}.hud{grid-template-columns:repeat(3,auto);gap:2px 16px;flex:1 1 100%}.hud span{font-size:11px}.hud b{font-size:18px}}
+aside>section[hidden]{display:none}
 </style>
 <header>
   <div class="brand">
     <h1>GridTown: Oahu</h1>
-    <p>How one tripped power line can black out a city, run live on a synthetic model of Oahu's grid.</p>
+    <p>How one tripped power line can black out a city.</p>
   </div>
   <div class="hud" aria-live="polite">
     <div><span>Status</span><b id="hStat">Normal</b></div>
     <div><span>Customers with power</span><b id="hLoad">100%</b></div>
-    <div><span>Demand</span><b id="hDem">1,136 MW</b></div>
     <div><span>Branches out</span><b id="hOut">0 of 89</b></div>
-    <div><span>Clock</span><b id="hTime">0:00</b></div>
   </div>
   <button id="aboutBtn" type="button">About the model</button>
 </header>
@@ -46,6 +45,8 @@ header p{margin:4px 0 0;color:var(--mute);max-width:62ch}
 .view button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
 .zoom button{width:44px;padding:0;font-size:20px}
 .g-coarse{display:none}
+/* The gesture hint has done its job once you have dragged the map. */
+.gone .hint,.gone .gesture{display:none}
 @media (pointer:coarse){.g-fine{display:none}.g-coarse{display:inline}}
 .gesture{display:none}
 @media (max-width:900px){.app{display:block}.stage{height:68vh;min-height:420px}.legend{display:none}.banner{top:64px}
@@ -56,7 +57,7 @@ header p{margin:4px 0 0;color:var(--mute);max-width:62ch}
   <section class="stage" aria-label="Map of the grid">
     <canvas id="map" role="img" aria-label="Isometric map of Oahu's synthetic transmission grid. The lesson panel and event log describe what happens in text."></canvas>
     <div class="legend" id="legend"><span>Line loading (share of its limit)</span><div class="ramp"></div><div><span>0%</span><span>60%</span><span>100%</span><span>125%</span></div><span class="hint"><span class="g-fine">Drag to pan. Shift-drag or right-drag to rotate and tilt, or switch on Rotate.</span><span class="g-coarse">One finger pans. Two fingers zoom, rotate and tilt, or switch on Rotate.</span></span></div>
-    <p class="gesture"><span class="g-fine">Drag to pan. Shift-drag or right-drag to rotate, or switch on Rotate.</span><span class="g-coarse">One finger pans, two fingers zoom and rotate. Or switch on Rotate and drag.</span></p>
+    <p class="gesture"><span class="g-fine">Drag to pan. Shift-drag or right-drag to rotate, or switch on Rotate.</span><span class="g-coarse">One finger pans. Two fingers zoom and rotate.</span></p>
     <p class="banner" id="banner" hidden></p>
     <div class="bar">
       <button id="runBtn" type="button">Pause</button>
@@ -140,7 +141,7 @@ h3.sec{font:700 17px "Barlow Semi Condensed",sans-serif;margin:0 0 8px}
   <aside>
     <section id="lesson" aria-live="polite"></section>
     <section id="det"></section>
-    <section>
+    <section id="logSec" hidden>
       <h3 class="sec">What happened</h3>
       <ol id="log"></ol>
     </section>

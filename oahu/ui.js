@@ -387,6 +387,15 @@ function onEvents() {
 const busiest = () => { let k = -1, v = 0; LINES.forEach((l, i) => { const s = S.line[i]; if (s.on) { const L = s.mva / l.rate; if (L > v) { v = L; k = i; } } }); return [k, v]; };
 
 // ===== Camera and drawing =====
+// The hint telling you how to pan and rotate goes away once you have done it.
+let taught = false;
+function learnt() {
+  if (taught) return;
+  taught = true;
+  document.documentElement.classList.add('gone');
+  try { localStorage.setItem('gridtown-oahu-gest', '1'); } catch (e) {}
+}
+try { if (localStorage.getItem('gridtown-oahu-gest')) { taught = true; document.documentElement.classList.add('gone'); } } catch (e) {}
 const cam = { wx: 0, wy: 0, z: .5, tw: null, tz: .5 };
 const C = () => iso(cam.wx, cam.wy);
 let W = 0, H = 0, dpr = 1, autoFit = true;
@@ -497,6 +506,7 @@ cv.addEventListener('pointermove', e => {
     pinch = t; moved = 99; return;
   }
   const dx = e.offsetX - px, dy = e.offsetY - py; moved += Math.abs(dx) + Math.abs(dy);
+  if (moved > 4) learnt();
   if (moved > 4 && (orbit || e.shiftKey)) { turn(dx * .008, -dy * .006); autoFit = false; }
   else if (moved > 4) { const c = C(); [cam.wx, cam.wy] = groundAt(c[0] - dx / cam.z, c[1] - dy / cam.z); cam.tw = null; autoFit = false; }
 });
@@ -541,7 +551,8 @@ const pct = v => Math.round(v * 100) + '%';
 
 function details() {
   const el = $('det');
-  if (!sel) { setHTML(el, `<h3 class="sec">Selected</h3><p class="note" style="margin:0">Click a line or a substation on the map to see what it is doing.</p>`); return; }
+  if (!sel) { el.hidden = true; setHTML(el, ''); return; }
+  el.hidden = false;
   let h = '';
   if (sel.line != null) {
     const i = sel.line, l = LINES[i], s = S.line[i], f = s.flow, L = s.mva / l.rate;
@@ -750,8 +761,8 @@ function status() {
 function logView() {
   if (logN === S.events.length) return;
   logN = S.events.length;
-  $('log').innerHTML = S.events.length ? S.events.map((e, k) => [e, k]).reverse().map(([e, k]) => `<li data-k="${k}"><time>${clock(e.t)}</time><div><span class="tag" style="--c:${catOf(e)[1]}">${catOf(e)[0]}</span>${esc(e.text)}</div></li>`).join('')
-    : `<li style="cursor:default;grid-template-columns:1fr"><span class="note" style="margin:0">Nothing has happened yet.</span></li>`;
+  $('logSec').hidden = !S.events.length;
+  $('log').innerHTML = S.events.map((e, k) => [e, k]).reverse().map(([e, k]) => `<li data-k="${k}"><time>${clock(e.t)}</time><div><span class="tag" style="--c:${catOf(e)[1]}">${catOf(e)[0]}</span>${esc(e.text)}</div></li>`).join('');
 }
 $('log').addEventListener('click', e => {
   const li = e.target.closest('li[data-k]'); if (!li) return;
@@ -766,9 +777,7 @@ function ui(force) {
   const [s, c] = status(), tot = TOTAL * st.load, sv = served(S);
   $('hStat').textContent = s; $('hStat').style.setProperty('--c', c);
   $('hLoad').textContent = pct(sv / tot); $('hLoad').title = `${fmt(sv)} of ${fmt(tot)} MW`;
-  $('hDem').textContent = `${fmt(tot)} MW`;
   $('hOut').textContent = `${S.line.filter(x => !x.on).length} of ${LINES.length}`;
-  $('hTime').textContent = clock(S.t);
   $('runBtn').textContent = running ? 'Pause' : 'Run';
   const bn = $('banner');
   if (sweep) { const k = sweep.res[Math.min(sweep.res.length - 1, Math.floor(sweep.t / .035))]; bn.hidden = false; bn.textContent = `Checking outage ${sweep.res.indexOf(k) + 1} of ${sweep.res.length}: ${LINES[k.k].n}`; }
