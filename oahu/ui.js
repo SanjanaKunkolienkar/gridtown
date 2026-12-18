@@ -5,7 +5,8 @@ const DT = 0.02;
 // Camera projection: yaw turns the island around its vertical axis, pitch tilts from low angle to straight down.
 const SX = 32 * Math.SQRT2, P0 = Math.PI / 6;
 let YAW = Math.PI / 4, PITCH = P0, cY = Math.cos(YAW), sY = Math.sin(YAW), K = Math.sin(PITCH), ZP = 30;
-const iso = (x, y, z = 0) => { const u = x * cY - y * sY, v = x * sY + y * cY; return [u * SX, v * SX * K - z * ZP]; };
+let GZ = 0;   // ground height under whatever is being drawn
+const iso = (x, y, z = 0) => { const u = x * cY - y * sY, v = x * sY + y * cY; return [u * SX, v * SX * K - (z + GZ) * ZP]; };
 const groundAt = (X, Y) => { const u = X / SX, v = Y / (SX * K); return [u * cY + v * sY, -u * sY + v * cY]; };
 const depth = (x, y) => x * sY + y * cY;
 const lightOf = (nx, ny) => .62 + .3 * Math.max(0, -.55 * nx + .83 * ny);
@@ -73,33 +74,73 @@ function puffs(X, Y, on, size, n = 5, rise = 40, drift = 16) {
 }
 
 // ---- geography (approximate coastline of Oahu, lon/lat)
-const COAST = [[-158.282, 21.575], [-158.24, 21.583], [-158.195, 21.581], [-158.14, 21.58], [-158.105, 21.6], [-158.065, 21.645], [-158.04, 21.675], [-158.0, 21.7], [-157.968, 21.712], [-157.935, 21.68], [-157.922, 21.645], [-157.905, 21.61], [-157.875, 21.57], [-157.845, 21.535], [-157.835, 21.495], [-157.82, 21.455], [-157.79, 21.43], [-157.755, 21.44], [-157.725, 21.462], [-157.712, 21.44], [-157.733, 21.415], [-157.715, 21.395], [-157.7, 21.36], [-157.69, 21.335], [-157.655, 21.312], [-157.665, 21.285], [-157.7, 21.265], [-157.74, 21.272], [-157.79, 21.262], [-157.815, 21.255], [-157.835, 21.272], [-157.87, 21.295], [-157.92, 21.315], [-157.96, 21.32], [-158.01, 21.3], [-158.06, 21.296], [-158.105, 21.296], [-158.12, 21.32], [-158.135, 21.355], [-158.165, 21.395], [-158.185, 21.43], [-158.215, 21.47], [-158.235, 21.52], [-158.262, 21.555]].map(LL);
-const HARBOR = [[-157.995, 21.348], [-157.975, 21.338], [-157.952, 21.342], [-157.946, 21.36], [-157.958, 21.372], [-157.98, 21.374], [-157.998, 21.363]].map(LL);
-const RANGES = [
-  [[-157.99, 21.645], [-157.94, 21.575], [-157.88, 21.49], [-157.82, 21.41], [-157.76, 21.345], [-157.7, 21.305]].map(LL),
-  [[-158.25, 21.555], [-158.19, 21.5], [-158.15, 21.44], [-158.115, 21.385]].map(LL),
-];
-const inPoly = (x, y, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
 const segD = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1); return Math.hypot(a[0] + dx * t - x, a[1] + dy * t - y); };
-function ribbon(sp, w) { // polygon around a polyline spine, width tapering at the ends
-  const L = [], R = [];
-  sp.forEach((p, i) => {
-    const a = sp[Math.max(0, i - 1)], b = sp[Math.min(sp.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy) || 1;
-    const k = w * (i === 0 || i === sp.length - 1 ? .35 : 1);
-    L.push([p[0] - dy / n * k, p[1] + dx / n * k]); R.push([p[0] + dy / n * k, p[1] - dx / n * k]);
-  });
-  return L.concat(R.reverse());
+
+// ===== Real terrain =====
+// TERRAIN is a height grid of Oahu, laid out in this same world space, built by
+// tools/mkterrain.py from open elevation tiles. One byte a cell: 0 is sea,
+// otherwise (metres / step) + 1. A metre is 1/(1000*sqrt 2) world units, which
+// puts Kaala at about 0.85, roughly where the old hand-drawn ridges topped out.
+
+const TG = (() => {
+  const raw = atob(TERRAIN.d), n = raw.length;
+  const h = new Float32Array(n), wet = new Uint8Array(n);
+  const vs = TERRAIN.step * (2 ** .5 / 1000);
+  for (let i = 0; i < n; i++) { const v = raw.charCodeAt(i); wet[i] = v ? 0 : 1; h[i] = v ? (v - 1) * vs : 0; }
+  // Water touching the edge of the grid is open sea; anything else is a harbour
+  // or a reservoir, and gets drawn as water rather than left as a hole.
+  const { nx, ny } = TERRAIN, sea = new Uint8Array(n), q = [];
+  for (let i = 0; i < nx; i++) { for (const j of [0, ny - 1]) { const k = j * nx + i; if (wet[k] && !sea[k]) { sea[k] = 1; q.push(k); } } }
+  for (let j = 0; j < ny; j++) { for (const i of [0, nx - 1]) { const k = j * nx + i; if (wet[k] && !sea[k]) { sea[k] = 1; q.push(k); } } }
+  for (let t = 0; t < q.length; t++) {
+    const k = q[t], i = k % nx, j = (k - i) / nx;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= nx || b >= ny) continue;
+      const m = b * nx + a; if (wet[m] && !sea[m]) { sea[m] = 1; q.push(m); }
+    }
+  }
+  return { h, wet, sea };
+})();
+// leftmost and rightmost land in every row: a tight outline to frame the view
+const OUTLINE = (() => {
+  const o = [], nx = TERRAIN.nx, ny = TERRAIN.ny;
+  for (let j = 0; j < ny; j++) {
+    let a = -1, b = -1;
+    for (let i = 0; i < nx; i++) if (!TG.wet[j * nx + i]) { if (a < 0) a = i; b = i; }
+    if (a >= 0) o.push([TERRAIN.x0 + a * TERRAIN.dx, TERRAIN.y0 + j * TERRAIN.dy],
+                       [TERRAIN.x0 + b * TERRAIN.dx, TERRAIN.y0 + j * TERRAIN.dy]);
+  }
+  return o;
+})();
+const tX = i => TERRAIN.x0 + i * TERRAIN.dx, tY = j => TERRAIN.y0 + j * TERRAIN.dy;
+const tI = x => (x - TERRAIN.x0) / TERRAIN.dx, tJ = y => (y - TERRAIN.y0) / TERRAIN.dy;
+// Ground height at a world point, bilinear, 0 off the grid.
+function gz(x, y) {
+  const u = tI(x), v = tJ(y), i = Math.floor(u), j = Math.floor(v);
+  if (i < 0 || j < 0 || i >= TERRAIN.nx - 1 || j >= TERRAIN.ny - 1) return 0;
+  const fu = u - i, fv = v - j, n = TERRAIN.nx, H = TG.h;
+  return (H[j * n + i] * (1 - fu) + H[j * n + i + 1] * fu) * (1 - fv)
+       + (H[(j + 1) * n + i] * (1 - fu) + H[(j + 1) * n + i + 1] * fu) * fv;
 }
-const TERR = RANGES.map(sp => [1.9, 1.25, .6].map(w => ribbon(sp, w)));
-const onHill = (x, y) => TERR.some(t => inPoly(x, y, t[0]));
-const land = (x, y) => inPoly(x, y, COAST) && !inPoly(x, y, HARBOR);
+const tAt = (x, y) => { const i = Math.round(tI(x)), j = Math.round(tJ(y));
+  return (i < 0 || j < 0 || i >= TERRAIN.nx || j >= TERRAIN.ny) ? -1 : j * TERRAIN.nx + i; };
+const land = (x, y) => { const k = tAt(x, y); return k >= 0 && !TG.wet[k]; };
+// Keep clutter off anything steep: half a cell of rise over a cell is plenty.
+const onHill = (x, y) => {
+  const d = TERRAIN.dx;
+  return Math.abs(gz(x + d, y) - gz(x - d, y)) > .085 || Math.abs(gz(x, y + d) - gz(x, y - d)) > .085;
+};
+// Flat shading: a few elevation bands, each lit in a few steps.
+const BANDS = [10, 80, 200, 400, 700];
+const bandOf = m => { let b = 0; while (b < BANDS.length && m >= BANDS[b]) b++; return b; };
+const LITE = 5;
 
 // ---- substations
 const BP = BUSES.map(b => toT(b.e, b.nn));
 const SITES = [];
 BUSES.forEach((b, i) => { let s = SITES.find(s => s.n === b.n); if (!s) SITES.push(s = { n: b.n, buses: [] }); s.buses.push(i); });
 SITES.forEach(s => {
-  s.x = s.buses.reduce((a, i) => a + BP[i][0], 0) / s.buses.length; s.y = s.buses.reduce((a, i) => a + BP[i][1], 0) / s.buses.length;
+  s.x = s.buses.reduce((a, i) => a + BP[i][0], 0) / s.buses.length; s.y = s.buses.reduce((a, i) => a + BP[i][1], 0) / s.buses.length; s.z = gz(s.x, s.y);
   s.load = s.buses.reduce((a, i) => a + BUSES[i].load, 0); s.pmax = s.buses.reduce((a, i) => a + BUSES[i].pmax, 0);
   s.renCap = s.buses.reduce((a, i) => a + BUSES[i].renCap, 0);
   s.fuel = s.buses.map(i => BUSES[i].fuel).find(Boolean) || ''; s.rk = s.buses.map(i => BUSES[i].rk).find(Boolean) || '';
@@ -111,8 +152,13 @@ const siteOf = b => SITES.find(s => s.buses.includes(b));
 let LP = [];
 function buildLP() { LP = LINES.map((l, i) => {
   const A = BP[l.a], B = BP[l.b], zt = l.xf ? .45 : l.kv === 138 ? 1.25 : .95;
+  const gA = gz(A[0], A[1]), gB = gz(B[0], B[1]);
   const dist = Math.hypot(B[0] - A[0], B[1] - A[1]), n = l.xf ? 1 : Math.max(1, Math.round(dist / 2.6));
-  const tw = []; for (let k = 0; k <= n; k++) { const t = k / n; tw.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, k === 0 || k === n ? .6 : zt]); }
+  const tw = []; for (let k = 0; k <= n; k++) { const t = k / n;
+    const x = A[0] + (B[0] - A[0]) * t, y = A[1] + (B[1] - A[1]) * t;
+    // ends sit on their substation pad, spans on whatever ground they cross
+    const g = k === 0 ? gA : k === n ? gB : Math.max(gz(x, y), gA + (gB - gA) * t);
+    tw.push([x, y, g + (k === 0 || k === n ? .6 : zt), g]); }
   let pts = [];
   for (let k = 0; k < n; k++) {
     const p = iso(...tw[k]), q = iso(...tw[k + 1]);
@@ -130,7 +176,8 @@ const nearLine = (x, y, m) => LINES.some(l => !l.xf && segD(x, y, BP[l.a], BP[l.
 
 // ---- objects, sorted back to front
 const OBJ = [], SHADOWS = [], taken = [];
-const add = (x, y, w, d, h, f) => { OBJ.push({ cx: x + w / 2, cy: y + d / 2, f }); if (h > .25) SHADOWS.push([x, y, w, d, h]); taken.push([x + w / 2, y + d / 2, Math.max(w, d) * .7]); };
+const add = (x, y, w, d, h, f, g) => { const cx = x + w / 2, cy = y + d / 2, b = g === undefined ? gz(cx, cy) : g;
+  OBJ.push({ cx, cy, gz: b, f }); if (h > .25) SHADOWS.push([x, y, w, d, h, b]); taken.push([cx, cy, Math.max(w, d) * .7]); };
 const free = (x, y, r) => land(x, y) && !onHill(x, y) && !taken.some(([a, b, q]) => Math.hypot(a - x, b - y) < q + r) && !nearLine(x, y, .28);
 const lit = s => { const b = s.buses.map(i => S.bus[i]); if (b.every(x => x.dead)) return 0; const L = s.buses.reduce((a, i) => a + BUSES[i].load * (S.bus[i].dead ? 0 : S.bus[i].served), 0); return s.load ? L / s.load : 1; };
 const genOut = s => s.buses.reduce((a, i) => a + (S.bus[i].dead ? 0 : S.G[i]), 0);
@@ -228,10 +275,10 @@ SITES.forEach((s, si) => {
 corridorPts.forEach(i => {
   const t = LP[i].tw, l = LINES[i], big = l.kv === 138;
   for (let k = 1; k < t.length - 1; k++) {
-    const [x, y, z] = t[k];
+    const [x, y, z, g] = t[k];
     if (!land(x, y)) continue;
-    add(x - .05, y - .05, .1, .1, z, () => {
-      const [bx, by] = iso(x, y, 0), [tx, ty] = iso(x, y, z), w = big ? 4 : 2.5;
+    add(x - .05, y - .05, .1, .1, z - g, () => {
+      const [bx, by] = iso(x, y, g), [tx, ty] = iso(x, y, z), w = big ? 4 : 2.5;
       ctx.strokeStyle = P.steel; ctx.lineWidth = 1.1; ctx.beginPath();
       ctx.moveTo(bx - w, by); ctx.lineTo(tx, ty - 3); ctx.lineTo(bx + w, by);
       ctx.moveTo(tx - (l.nc > 1 ? 8 : 6), ty); ctx.lineTo(tx + (l.nc > 1 ? 8 : 6), ty); ctx.stroke();
@@ -239,11 +286,11 @@ corridorPts.forEach(i => {
   }
 });
 // Trees on the lowlands
-for (let n = 0; n < 2400 && OBJ.length < 900; n++) {
-  const [cx, cy] = COAST[Math.floor(rnd() * COAST.length)], x = cx * (.15 + rnd() * .85), y = cy * (.15 + rnd() * .85);
+for (let n = 0; n < 9000 && OBJ.length < 900; n++) {
+  const x = TERRAIN.x0 + rnd() * (TERRAIN.nx - 1) * TERRAIN.dx, y = TERRAIN.y0 + rnd() * (TERRAIN.ny - 1) * TERRAIN.dy;
   if (!free(x, y, .15)) continue;
   const s = .5 + rnd() * .4, tone = rnd() < .5;
-  OBJ.push({ cx: x, cy: y, f: () => {
+  OBJ.push({ cx: x, cy: y, gz: gz(x, y), f: () => {
     const [X, Y] = iso(x, y, 0);
     ctx.strokeStyle = P.trunk; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(X, Y); ctx.lineTo(X, Y - 7 * s); ctx.stroke();
     ctx.beginPath(); ctx.arc(X, Y - 10 * s, 5.5 * s, 0, 7); ctx.fillStyle = tone ? P.tree1 : P.tree2; ctx.fill();
@@ -252,25 +299,70 @@ for (let n = 0; n < 2400 && OBJ.length < 900; n++) {
 const sortObj = () => OBJ.sort((a, b) => depth(a.cx, a.cy) - depth(b.cx, b.cy));
 sortObj();
 
+// Paint the heightfield back to front. Rows run along the grid, and cells that
+// come out the same colour are merged into one polygon, which the flat shading
+// makes worth doing: a few hundred fills instead of fifteen thousand.
+let TC = null, TCfor = null;
+function tcols() {
+  if (TCfor === P) return TC;
+  const base = [P.sand, P.land, P.land2, P.hill[0], P.hill[1], P.hill[2]];
+  TC = [];
+  base.forEach((c, b) => { for (let q = 0; q < LITE; q++) TC[b * LITE + q] = shade(c, .58 + q / (LITE - 1) * .62); });
+  TCfor = P; return TC;
+}
+const SEAK = -1, WATK = -2, SKIRT = -1.2;
+function terrain() {
+  const T = TERRAIN, nx = T.nx, ny = T.ny, Hh = TG.h, wet = TG.wet, sea = TG.sea, col = tcols();
+  const xs = sY > 0 ? 1 : -1, ys = cY > 0 ? 1 : -1;
+  const iA = xs > 0 ? 0 : nx - 2, iB = xs > 0 ? nx - 1 : -1;
+  const jA = ys > 0 ? 0 : ny - 2, jB = ys > 0 ? ny - 1 : -1;
+  // same sun as the box faces, tilted up out of the ground plane
+  const Lx = -.41, Ly = .62, Lz = .67;
+  const dry = (i, j) => { const k = j * nx + i; return !(wet[k] && wet[k + 1] && wet[k + nx] && wet[k + nx + 1]); };
+  const open = (i, j) => { if (i < 0 || j < 0 || i >= nx - 1 || j >= ny - 1) return true;
+    const k = j * nx + i; return sea[k] && sea[k + 1] && sea[k + nx] && sea[k + nx + 1]; };
+  const skirts = [];
+  for (let j = jA; j !== jB; j += ys) {
+    let ra = -1, rb = -1, key = SEAK;
+    skirts.length = 0;
+    const flush = () => {
+      if (ra < 0 || key === SEAK) { ra = -1; return; }
+      const a = Math.min(ra, rb), b = Math.max(ra, rb), pts = [];
+      for (let t = a; t <= b + 1; t++) pts.push(iso(tX(t), tY(j), Hh[j * nx + t]));
+      for (let t = b + 1; t >= a; t--) pts.push(iso(tX(t), tY(j + 1), Hh[(j + 1) * nx + t]));
+      fillP(pts, key === WATK ? P.water : col[key]);
+      ra = -1;
+    };
+    for (let i = iA; i !== iB; i += xs) {
+      const k = j * nx + i;
+      let c;
+      if (dry(i, j)) {
+        const h00 = Hh[k], h10 = Hh[k + 1], h01 = Hh[k + nx], h11 = Hh[k + nx + 1];
+        const gx = (h10 + h11 - h00 - h01) / (2 * T.dx), gy = (h01 + h11 - h00 - h10) / (2 * T.dy);
+        const m = Math.sqrt(gx * gx + gy * gy + 1);
+        const lit = (-gx * Lx - gy * Ly + Lz) / m;
+        const q = clamp(Math.round((.70 + .48 * lit - .58) / .62 * (LITE - 1)), 0, LITE - 1);
+        c = bandOf((h00 + h10 + h01 + h11) / 4 / (2 ** .5 / 1000)) * LITE + q;
+        // the island sits on a slab, so drop a wall where it meets open water
+        if (open(i + xs, j)) { const t = xs > 0 ? i + 1 : i; skirts.push([t, j, t, j + 1, lightOf(xs, 0)]); }
+        if (open(i, j + ys)) { const u = ys > 0 ? j + 1 : j; skirts.push([i, u, i + 1, u, lightOf(0, ys)]); }
+      } else c = sea[k] ? SEAK : WATK;
+      if (c !== key) { flush(); key = c; ra = i; }
+      rb = i;
+    }
+    flush();
+    for (const [ai, aj, bi, bj, li] of skirts) {
+      const ax = tX(ai), ay = tY(aj), bx = tX(bi), by = tY(bj);
+      fillP([iso(ax, ay, Hh[aj * nx + ai]), iso(bx, by, Hh[bj * nx + bi]),
+             iso(bx, by, SKIRT), iso(ax, ay, SKIRT)], shade(P.side1, li));
+    }
+  }
+}
 function ground() {
-  const top = COAST.map(p => iso(...p)), low = COAST.map(p => iso(p[0], p[1], -1.2));
-  fillP(low, P.side2);
-  COAST.forEach((p, i) => {
-    const q = COAST[(i + 1) % COAST.length], a = iso(...p), b = iso(...q);
-    if (b[0] - a[0] > 0) return; // only edges facing the viewer
-    fillP([a, b, iso(q[0], q[1], -1.2), iso(p[0], p[1], -1.2)], (b[1] - a[1]) > 0 ? P.side2 : P.side1);
-  });
-  path(top); ctx.strokeStyle = P.sand; ctx.lineWidth = 6; ctx.stroke();
-  const g = ctx.createLinearGradient(0, -400, 0, 400); g.addColorStop(0, P.land); g.addColorStop(1, P.land2);
-  ctx.fillStyle = g; ctx.fill();
-  TERR.forEach(t => t.forEach((poly, k) => {
-    path(poly.map(p => iso(p[0], p[1], k * .35 + .1))); ctx.fillStyle = P.hill[k]; ctx.fill();
-    ctx.strokeStyle = shade(P.hill[k], 1.15); ctx.lineWidth = 1; ctx.stroke();
-  }));
-  path(HARBOR.map(p => iso(...p))); ctx.fillStyle = P.water; ctx.fill(); ctx.strokeStyle = P.sand; ctx.lineWidth = 2; ctx.stroke();
-  SITES.forEach(s => { fillP(quad(s.x - .6, s.y - .6, 1.2, 1.2), P.gravel); });
+  terrain();
+  SITES.forEach(s => { fillP(quad(s.x - .6, s.y - .6, 1.2, 1.2, s.z), P.gravel); });
   ctx.fillStyle = P.shadow;
-  for (const [x, y, w, d, h] of SHADOWS) { path([iso(x + w, y), iso(x + w + h * .5, y + .08), iso(x + w + h * .5, y + d + .08), iso(x + w, y + d)]); ctx.fill(); }
+  for (const [x, y, w, d, h, g] of SHADOWS) { path([iso(x + w, y, g), iso(x + w + h * .5, y + .08, g), iso(x + w + h * .5, y + d + .08, g), iso(x + w, y + d, g)]); ctx.fill(); }
 }
 
 // ===== Simulation driver =====
@@ -299,7 +391,7 @@ const cam = { wx: 0, wy: 0, z: .5, tw: null, tz: .5 };
 const C = () => iso(cam.wx, cam.wy);
 let W = 0, H = 0, dpr = 1, autoFit = true;
 function fit(instant) {
-  const xs = COAST.map(p => iso(...p)), x0 = Math.min(...xs.map(p => p[0])), x1 = Math.max(...xs.map(p => p[0])), y0 = Math.min(...xs.map(p => p[1])) - 60, y1 = Math.max(...xs.map(p => p[1])) + 40;
+  const xs = OUTLINE.map(p => iso(...p)), x0 = Math.min(...xs.map(p => p[0])), x1 = Math.max(...xs.map(p => p[0])), y0 = Math.min(...xs.map(p => p[1])) - 60, y1 = Math.max(...xs.map(p => p[1])) + 40;
   let z = Math.min(W / (x1 - x0), (H - 70) / (y1 - y0)) * .96, x = (x0 + x1) / 2, y = (y0 + y1) / 2 + 30 / z;
   if (W < 640) { z = Math.min(z * 1.8, 1); [x, y] = iso(...LL([-157.97, 21.42])); }
   if (instant) { [cam.wx, cam.wy] = groundAt(x, y); cam.z = z; cam.tw = null; } else flyTo([x, y], z);
@@ -332,9 +424,10 @@ function draw() {
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   const cc = C(); ctx.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * (W / 2 - cc[0] * cam.z), dpr * (H / 2 - cc[1] * cam.z));
   ground();
-  for (const o of OBJ) o.f();
+  for (const o of OBJ) { GZ = o.gz || 0; o.f(); }
+  GZ = 0;
   // shade the areas that have lost power
-  SITES.forEach(s => { if (!s.buses.every(i => S.bus[i].dead)) return; const [X, Y] = iso(s.x, s.y); ctx.beginPath(); ctx.ellipse(X, Y - 10 * ZP / 30, 130, 130 * K, 0, 0, 7); ctx.fillStyle = dark ? 'rgba(0,0,0,.35)' : 'rgba(18,32,48,.32)'; ctx.fill(); });
+  SITES.forEach(s => { if (!s.buses.every(i => S.bus[i].dead)) return; const [X, Y] = iso(s.x, s.y, s.z); ctx.beginPath(); ctx.ellipse(X, Y - 10 * ZP / 30, 130, 130 * K, 0, 0, 7); ctx.fillStyle = dark ? 'rgba(0,0,0,.35)' : 'rgba(18,32,48,.32)'; ctx.fill(); });
   const sz = 1 / cam.z;
   ctx.lineCap = 'round';
   LINES.forEach((l, i) => {
@@ -372,7 +465,7 @@ function draw() {
     tag(sx, sy - 14, Math.round(L * 100) + '%', loadColor(L), 1, L > 1 && !view ? clamp(s.heat, 0, 1) : null);
   });
   SITE_ORDER.forEach(s => {
-    const [sx, sy] = toScr(iso(s.x, s.y, 1.6));
+    const [sx, sy] = toScr(iso(s.x, s.y, s.z + 1.6));
     tag(sx, sy, s.n, siteColor(s), 0, null, sel && sel.site === s.n);
   });
 }
@@ -431,7 +524,7 @@ function hit(sx, sy) {
   LP.forEach((p, i) => { for (let k = 1; k < p.pts.length; k++) { const d = segD(X, Y, p.pts[k - 1], p.pts[k]); if (d < bd) { bd = d; best = { line: i }; } } });
   if (best) return best;
   let bs = null, sd = Math.max(26, 14 / cam.z);
-  SITES.forEach(s => { const c = iso(s.x, s.y, .4), d = Math.hypot(c[0] - X, c[1] - Y); if (d < sd) { sd = d; bs = { site: s.n }; } });
+  SITES.forEach(s => { const c = iso(s.x, s.y, s.z + .4), d = Math.hypot(c[0] - X, c[1] - Y); if (d < sd) { sd = d; bs = { site: s.n }; } });
   return bs;
 }
 function focusLine(i, z = 1.4) { flyToW(LP[i].wm, Math.max(cam.z, z)); autoFit = false; }

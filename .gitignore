@@ -13,3 +13,4 @@ venv/
 *.webm
 *.zip
 *.tar.gz
+oahu/tools/.tiles/

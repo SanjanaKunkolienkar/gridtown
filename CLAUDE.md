@@ -26,14 +26,19 @@ node oahu/tests/cascade.js 1.1 55 0   # one run: load factor, line index, operat
 node town/tests/t_kcl.js              # KCL and island-balance residuals (expect ~1e-13)
 node town/tests/t_dyn.js              # every single-line outage, at two load levels
 node town/tests/t_sc.js heat heatop   # named scenarios from the table at the top of that file
+node oahu/tests/terrain.js            # heightfield sanity: land share, peak, no substation in water
 ```
 
 Regenerating `oahu/data.js` needs only stdlib Python and a network connection: `prep.py` fetches the two
 GridKit source files from a pinned commit (set `GRIDKIT_CASES` to use a local clone instead), then `mkdata.py`
 writes `data.js`. `tools/dc.py` is the old DC-against-AC check and still needs numpy; nothing depends on it now.
 
+`oahu/terrain.js` is regenerated the same way, by `python -I oahu/tools/mkterrain.py`. It fetches 20
+elevation tiles into `oahu/tools/.tiles` (gitignored) and decodes the PNGs with stdlib `zlib`, so it needs
+no third-party package either. Delete that cache to refetch.
+
 ## Layout
-- Each explainer is built from parts into one self-contained `index.html`: `head.html` + `body.html` + `<script>{ data.js? engine.js ui.js }</script>`. Edit the parts, never `index.html` directly; rebuild with `build.sh`.
+- Each explainer is built from parts into one self-contained `index.html`: `head.html` + `body.html` + `<script>{ data.js? terrain.js? engine.js ui.js }</script>`. Edit the parts, never `index.html` directly; rebuild with `build.sh`.
 - `index.html` is generated but committed. Rebuild it and commit it along with any change to the parts.
 - `engine.js` is pure model code (no DOM) and is loaded by the Node tests in `tests/`. Keep it that way.
 - `ui.js` holds the canvas renderer, camera, panels and lesson.
@@ -57,6 +62,21 @@ writes `data.js`. `tools/dc.py` is the old DC-against-AC check and still needs n
   - 110% demand: 11 N-1 violations. Tripping Pearl City–Waipahu #1 (line index 55) cascades to 16 branches out and about 1,040 MW lost (17% served). The surviving circuits go 83% → 105% → 144% → 230%.
   - Operator on, or a 70 to 105 MW shift from Waipahu to Kalaeloa, stops it. Past about 110 MW the Turtle transformer overloads instead. 110 MW itself is a knife edge that still cascades.
   - That cascade settles at t = 78 s, after a 25 s pause at t = 34 s. The step 7 `done()` waits for the lull **and** for nothing to be over its limit, so the lesson's closing text matches the header.
+- Terrain is real, in `oahu/terrain.js`: a 221 x 145 height grid of Oahu, about 330 m a cell, one byte
+  each (0 is sea, else metres/5 + 1), base64 in the page. It costs about 43 KB of the 160 KB build.
+  - Built by `tools/mkterrain.py` from AWS Terrain Tiles ("terrarium" PNGs, no key needed). Do not hand-edit.
+  - The grid is laid out in `ui.js` world space (`toT`), so a grid row is a screen row and `terrain()` can
+    paint back to front without sorting. One metre is `sqrt(2)/1000` world units, true scale: Kaala lands at
+    about 0.84, right where the old hand-drawn ridges topped out.
+  - **Pearl Harbour is carved in by hand** in `mkterrain.py`. The tiles carry real bathymetry for open ocean
+    but flatten sheltered water to a few metres above sea level, so the harbour reads 0 to 10 m, no lower
+    than the plain around it. No threshold can separate them. Nothing else about the island is hand-drawn.
+  - `land()` and `onHill()` read the grid, and `gz(x, y)` gives ground height. Props stand on the terrain by
+    way of `GZ`, a module-level offset that `iso()` adds; the draw loop sets it per object. Anything drawn
+    **inside** an object's closure must not add `gz` itself, or it doubles. Line towers are the exception:
+    `buildLP` already puts absolute z in `tw`, so they pass `g = 0` to `add()`.
+  - Terrain is repainted every frame (about 19,000 fills) and still holds the display's refresh rate. No
+    caching, and nothing to invalidate on a camera move.
 - Line heating: heat → L² with per-span time constant (TAU = 11 s × 0.8 to 1.2), trip at heat ≥ 1, one trip per step.
 - When Newton-Raphson finds no solution, that is voltage collapse, not a bug. `network()` sheds 8% of the island and retries up to 6 times (an under-voltage relay), logging a `uvls` event; if it still will not solve, the island goes dark with a `collapse` event.
 - Islands rebalance instantly (no frequency model): dispatchable plants absorb the mismatch by headroom; shortfall sheds load; an island with no dispatchable plant goes dark.

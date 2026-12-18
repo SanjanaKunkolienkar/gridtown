@@ -68,4 +68,25 @@ load is unity power factor, but the solved state holds a 32 MVAr shunt capacitor
 device list has no class for. `prep.py` recovers it from the network equations, the same way it recovers
 generator output.
 
+### Terrain
+
+The island is real. `oahu/terrain.js` holds a 221 x 145 height grid of Oahu, about 330 m a cell, one byte
+each, base64 in the page: roughly 43 KB, and the renderer paints it as a lit heightfield.
+
+```sh
+python3 oahu/tools/mkterrain.py   # -> oahu/terrain.js
+node oahu/tests/terrain.js        # land share, peak, and that no substation sits in water
+```
+
+Elevation comes from [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), which need no key
+and encode metres in the RGB channels of a PNG. `mkterrain.py` needs only the standard library: it decodes
+the PNGs with `zlib`. Tiles are cached in `oahu/tools/.tiles`; delete it to refetch. The grid is laid out in
+the renderer's own world space so it can be painted back to front without sorting, and heights are true
+scale, which puts Kaala at about 0.84 world units.
+
+Pearl Harbour is the one feature drawn by hand, and `mkterrain.py` says why: the tiles carry real bathymetry
+for open ocean, but sheltered and inland water is flattened to a few metres **above** sea level, so the
+harbour reads 0 to 10 m, no lower than the coastal plain around it. No threshold separates them, so a
+polygon of its lochs is subtracted after sampling. Everything else about the coast and the relief is data.
+
 Original case: [Hawaii Synthetic Grid, 37 Buses](https://electricgrids.engr.tamu.edu/hawaii40/), Texas A&M University Electric Grid Test Case Repository. The case is synthetic and does not represent the actual grid. Substation coordinates are approximate: buses named after Oahu towns sit near those towns, and the fictional names were placed in the Honolulu area by connectivity.
