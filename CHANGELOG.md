@@ -3,6 +3,34 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## 1.2
+
+### Map
+- **A substation is named only when you point at it.** Thirty-one names buried the
+  power lines, which are the thing being taught, and thinning them by screen room
+  still left about a dozen standing over the island at the fitted view. The map now
+  starts with no names but the handful a step's own text sends you to find. Point at
+  a substation and it names itself, point at a line and both of its ends do, and
+  whatever is selected keeps its name so the map and the side panel agree. A plant's
+  output figure rides on its name, so it comes and goes with it. There is no hover on
+  a touch screen; there a name comes from tapping.
+
+### Lesson
+- **Step 8 says what changing generation means.** It asked the reader to shift
+  output from one plant to another, and nothing before it had said that a plant runs
+  at a set point somebody picks, that the set points have to add up to demand at
+  every instant because a grid stores nothing, or that this is why the slider has to
+  move two plants at once. Without that the step was a dial with no meaning behind
+  it. It now says all three, and names the move: redispatch. A line under the slider
+  prints both plants and their total, so the second half of the move is not hidden.
+- **The step 8 takeaway no longer ends on a term it does not explain.** It closed
+  with "(security-constrained dispatch)" in brackets. It now says what control rooms
+  actually do, which is work the redispatch out in advance and run that way all day,
+  then names it, and says that it costs money: the cheapest set of plants to run is
+  hardly ever the safe set.
+- Step 1 pins the four places its own text names, now that names are not on the map
+  by default, and says in a note how to see the rest.
+
 ## 1.1
 
 ### Page

@@ -1382,20 +1382,24 @@ function draw() {
     const [sx, sy] = toScr(LP[i].mid), s = S.line[i];
     tag(sx, sy - 14, Math.round(L * 100) + '%', loadColor(L), 1, L > 1 && !view ? clamp(s.heat, 0, 1) : null);
   });
-  // Thirty-one names at once bury the lines, which are the thing being taught.
-  // Draw them in order of how much of the island's load and plant they carry, and
-  // keep LABGAP of clear screen around each: crowded ones drop out, and zooming in
-  // spreads the rest far enough apart that they all come back.
-  const keep = new Set(STEPS[cur].names || []);
-  // A plant worth dispatching keeps its name, so its figure is always on the map.
-  // The 13 MW and 10 MW units are not worth pinning over their neighbours; they
-  // come back with everything else as you zoom in.
-  SITES.forEach(s => { if (s.pmax >= 20) keep.add(s.n); });
+  // Thirty-one names at once bury the lines, which are the thing being taught, and
+  // thinning them by screen room still left a dozen standing over the island. So a
+  // name is drawn only when it is asked for: point at a substation and it names
+  // itself, point at a line and both of its ends do. Beyond that only the selection
+  // keeps its name, so the map and the side panel agree, and the names a step's
+  // task sends the reader out to find.
+  const keep = new Set(), ask = new Set(STEPS[cur].names || []);
+  const ends = i => { const l = LINES[i]; keep.add(siteOf(l.a).n); keep.add(siteOf(l.b).n); };
+  if (hov && hov.site) keep.add(hov.site);
+  if (hov && hov.line != null) ends(hov.line);
   if (sel && sel.site) keep.add(sel.site);
-  if (sel && sel.line != null) { const l = LINES[sel.line]; keep.add(siteOf(l.a).n); keep.add(siteOf(l.b).n); }
+  if (sel && sel.line != null) ends(sel.line);
   shown.length = 0;
-  // The pinned names go down first, so they claim their room before the rest fill in.
-  const order = SITE_ORDER.filter(s => keep.has(s.n)).concat(SITE_ORDER.filter(s => !keep.has(s.n)));
+  // Only a handful are ever on screen now, so every one of them is drawn: the
+  // screen-room test that used to thin thirty-one names has nothing left to thin,
+  // and a step's pinned name must not go missing just because a hot line's
+  // percentage got there first. What the pointer is on goes down before the rest.
+  const order = SITE_ORDER.filter(s => keep.has(s.n)).concat(SITE_ORDER.filter(s => ask.has(s.n) && !keep.has(s.n)));
   order.forEach(s => {
     const [sx, sy] = toScr(iso(s.x, s.y, s.z + 1.6));
     // A plant carries how hard it is working on the end of its own name, in the
@@ -1406,7 +1410,7 @@ function draw() {
       const f = clamp(genSet(s) / s.pmax, 0, 1);
       ex = [Math.round(f * 100) + '%', loadColor(f)];
     }
-    if (tag(sx, sy, s.n, siteColor(s), 0, null, keep.has(s.n), LABGAP, ex)) shown.push(s.n);
+    if (tag(sx, sy, s.n, siteColor(s), 0, null, 1, LABGAP, ex)) shown.push(s.n);
   });
 }
 const LABGAP = 44;
@@ -1444,10 +1448,13 @@ function tag(x, y0, text, dot, bold, heat, force, gap = 0, ex = null) {
 
 // ===== Interaction =====
 const ptr = new Map(); let downAt = null, downBtn = 0, moved = 0, pinch = null, orbit = false, orbitMode = false;
+// What the pointer is over. Site names are drawn for this and little else, so
+// pointing at the map is how you read its names.
+let hov = null;
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.offsetX, e.offsetY]); downAt = [e.offsetX, e.offsetY]; downBtn = e.button; moved = 0; orbit = e.button === 2 || e.shiftKey || orbitMode; cv.classList.add('drag'); if (ptr.size === 2) pinch = two(); });
 cv.addEventListener('pointermove', e => {
-  if (!ptr.has(e.pointerId)) { cv.style.cursor = hit(e.offsetX, e.offsetY) ? 'pointer' : ''; return; }
+  if (!ptr.has(e.pointerId)) { const h = hit(e.offsetX, e.offsetY); hov = siteNear(e.offsetX, e.offsetY) || h; cv.style.cursor = h ? 'pointer' : ''; return; }
   const [px, py] = ptr.get(e.pointerId); ptr.set(e.pointerId, [e.offsetX, e.offsetY]);
   if (ptr.size === 2) {
     const t = two();
@@ -1475,6 +1482,7 @@ const up = e => {
   downAt = null;
 };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('pointerleave', () => { hov = null; });
 cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.offsetX, e.offsetY, Math.exp(-e.deltaY * .0015)); }, { passive: false });
 function two() { const [a, b] = [...ptr.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), a: Math.atan2(b[1] - a[1], b[0] - a[0]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; }
 function zoomAt(sx, sy, k) {
@@ -1496,6 +1504,15 @@ function hit(sx, sy) {
   let best = null, bd = 9 / cam.z;
   LP.forEach((p, i) => { for (let k = 1; k < p.pts.length; k++) { const d = segD(X, Y, p.pts[k - 1], p.pts[k]); if (d < bd) { bd = d; best = { line: i }; } } });
   if (best) return best;
+  let bs = null, sd = Math.max(26, 14 / cam.z);
+  SITES.forEach(s => { const c = iso(s.x, s.y, s.z + .4), d = Math.hypot(c[0] - X, c[1] - Y); if (d < sd) { sd = d; bs = { site: s.n }; } });
+  return bs;
+}
+// hit() answers lines before substations, so a pointer resting on a substation
+// usually lands on a line that ends there and would name both of its ends. For a
+// name that is the wrong answer: point at a place and it should say that place.
+function siteNear(sx, sy) {
+  const [X, Y] = toIso(sx, sy);
   let bs = null, sd = Math.max(26, 14 / cam.z);
   SITES.forEach(s => { const c = iso(s.x, s.y, s.z + .4), d = Math.hypot(c[0] - X, c[1] - Y); if (d < sd) { sd = d; bs = { site: s.n }; } });
   return bs;
@@ -1578,13 +1595,14 @@ $('det').addEventListener('click', e => {
 
 // The page's own version. Bump it with anything a reader would notice, and add
 // the matching entry to CHANGELOG.md and to #changes in body.html.
-const VERSION = '1.1';
+const VERSION = '1.2';
 
 // ===== Lesson =====
 const STEPS = [
-  { t: 'Meet the grid', set: { load: 1 },
+  { t: 'Meet the grid', set: { load: 1 }, names: ['Kahe', 'Kalaeloa', 'Waipahu', 'Honolulu'],
     body: () => `<p>This is Oahu, with a synthetic model of its high-voltage grid built at Texas A&amp;M. It is not the real grid, but it is built to behave like one: 31 substations, 89 branches (power lines plus transformers) and about 1,140 MW of customer demand.</p>
-      <p>The big power plants sit mostly in the west, at Kahe, Kalaeloa and Waipahu. Most customers live in the east, around Honolulu. So power has to cross the island. The moving dashes show it doing that, and each line's color shows how close it is to its limit.</p>`,
+      <p>The big power plants sit mostly in the west, at Kahe, Kalaeloa and Waipahu. Most customers live in the east, around Honolulu. So power has to cross the island. The moving dashes show it doing that, and each line's color shows how close it is to its limit.</p>
+      <p class="note">Only a few places are named at a time, so the lines stay readable. Point at any substation and it names itself.</p>`,
     task: 'Click any power line on the map.', done: () => sel && sel.line != null,
     ok: () => 'The panel below the lesson now shows that line: how much it carries, its limit, and where its flow would go if it tripped. Substations are clickable too.' },
   { t: 'Power splits like current', set: { load: 1 }, names: ['Pearl City', 'Waipahu'],
@@ -1629,13 +1647,15 @@ const STEPS = [
     task: 'Trip the line and follow the cascade to the end.', done: () => S.events.filter(e => e.cat === 'trip').length >= 6 && S.t - S.lastEv > 6 && !S.line.some((s, i) => s.on && s.mva / LINES[i].rate > 1),
     ok: () => { const lost = TOTAL * st.load - served(S), n = S.line.filter(s => !s.on).length; return `One outage became ${n}. Each failure forced the same power onto fewer paths, so the next one came sooner. When the last links into Honolulu went, ${fmt(lost)} MW (${pct(lost / TOTAL / st.load)} of demand) lost power: the east side had no plant left that could follow its demand.`; } },
   { t: 'Stop it in time', set: { load: 1.1, view: [-157.93, 21.36], sched: [{ t: 2, line: 55, why: 'faulted and tripped' }] }, names: ['Pearl City', 'Waipahu', 'Kalaeloa'],
-    body: () => `<p>After the first trip the other circuits take about 18 seconds to overheat here (several minutes in real life). That is the operator's window.</p>
-      <p>The fix is to send less power through that corridor. Waipahu's plants push power east right through it; Kalaeloa's power reaches Honolulu a different way, over the 138 kV lines. So raise Kalaeloa and lower Waipahu by the same amount.</p>
-      <div class="row"><label for="shift">Shift output from Waipahu to Kalaeloa</label><output id="shiftV">0 MW</output><input id="shift" type="range" min="0" max="160" cur="10" value="0"></div>
+    body: () => `<p>After the first trip the other circuits take about 18 seconds to overheat (several minutes in real life). That is the operator's window, and the only thing you can change inside it is the plants.</p>
+      <p>Every plant runs at a set point somebody chooses, from zero up to its limit, and the set points have to add up to what customers are drawing that second, because a grid stores nothing. So you cannot just turn Waipahu down. One plant comes down only if another goes up by the same amount, which is what the slider does, two at once. Operators call it redispatch.</p>
+      <p>It helps because moving the source moves the flow: every angle across the island shifts with it, so step 2's divider comes out differently. Waipahu sits west of the Pearl City corridor and pushes its output straight through it, while Kalaeloa reaches Honolulu over the 138 kV lines instead.</p>
+      <div class="row"><label for="shift">Move output from Waipahu to Kalaeloa</label><output id="shiftV">0 MW</output><input id="shift" type="range" min="0" max="160" cur="10" value="0"></div>
+      <p class="note" id="shiftNow"></p>
       <div class="btns"><button id="replay" type="button">Replay the outage</button><button id="opRun" type="button">Let the operator do it</button></div>
       <div id="gen"></div>`,
     task: 'Once the circuit trips, drag the slider until the other three drop below 100%, before they overheat.', done: () => S.shift > 0 && !S.cfg.op && S.t > 32 && S.line.filter(s => !s.on).length <= 2 && served(S) > TOTAL * st.load * .995 && !S.line.some((s, i) => s.on && s.mva / LINES[i].rate > 1),
-    ok: () => `You held it: ${S.line.filter(s => !s.on).length === 1 ? 'one line out' : 'only a little damage'} and every customer keeps power. Anywhere from about 70 to 105 MW works. Push it much further and the extra flow overloads the Turtle transformer instead. Real control rooms make this kind of move ahead of time (security-constrained dispatch), so the grid is N-1 secure again before anything trips.` },
+    ok: () => `You held it: ${S.line.filter(s => !s.on).length === 1 ? 'one line out' : 'only a little damage'} and every customer keeps power. Anywhere from about 70 to 105 MW works, and past about 110 MW the corridor is fine but the extra flow overloads the Turtle transformer instead, so the dial runs out at both ends.</p><p>Real control rooms do not do this in the 18 seconds after a trip. They work out the redispatch in advance and run that way all day, so that losing any one line would hurt nothing. That is called security-constrained dispatch, and it is not free: the cheapest set of plants to run is hardly ever the set that is safe to run, and the difference is on everybody's bill.` },
   { t: 'Explore on your own', set: { load: 1 },
     body: () => `<p>Everything is unlocked. Change demand, trip any line, and switch the operator on or off.</p>
       <div class="row"><label for="dem">Demand</label><output id="demV"></output><input id="dem" type="range" min="80" max="125" cur="1"></div>
@@ -1708,6 +1728,13 @@ function genRows() {
       + `<em style="color:${sp < 1 ? 'var(--bad)' : 'inherit'}">${dead ? 'dark' : fmt(sp)}</em></li>`;
   }).join('')}</ul>`;
 }
+// The slider moves two plants in opposite directions, which is the part a reader
+// new to dispatch does not expect. Print both, so it is not a hidden second half.
+function shiftView() {
+  const el = $('shiftNow'); if (!el) return;
+  const w = S.gset[WAI], k = S.gset[KAL];
+  setHTML(el, `Waipahu ${fmt(w)} MW, Kalaeloa ${fmt(k)} MW, ${fmt(w + k)} MW between them. The slider takes from the first and gives it to the second.`);
+}
 function genView() {
   const out = $('gen'); if (!out) return;
   setHTML(out, `<h3 class="sec" style="margin-top:4px">Plants, and how much room each has left</h3>` + genRows());
@@ -1776,7 +1803,7 @@ function ui(force) {
   if (sweep) { const k = sweep.res[Math.min(sweep.res.length - 1, Math.floor(sweep.t / .035))]; bn.hidden = false; bn.textContent = `Checking outage ${sweep.res.indexOf(k) + 1} of ${sweep.res.length}: ${LINES[k.k].n}`; }
   else if (view) { bn.hidden = false; bn.innerHTML = `<span>Preview: ${esc(LINES[view.k].n)} out. A planning study: nothing has tripped.</span><button type="button" id="live">Back to live</button>`; $('live').onclick = () => { view = null; ui(true); }; }
   else bn.hidden = true;
-  details(); actView(); logView(); genView();
+  details(); actView(); logView(); genView(); shiftView();
   const bot = $('actSec').hidden && $('logSec').hidden;
   if ($('sideBot').hidden !== bot) $('sideBot').hidden = bot;
   const L = STEPS[cur];
@@ -1825,9 +1852,9 @@ const snap = () => { try { window.claude?.hot?.snapshot?.(() => ({ step: cur, fr
 const TKEY = 'gridtown-oahu-tour';
 const TOUR = [
   { t: 'The island and the grid', at: ['map', 'legend'],
-    p: `How to read the island. The moving dashes are power flowing, and which way they move is which way it goes. A line's color is how much of its limit it is using, from cool to hot, and each power plant carries the same figure for its own output on the end of its name.` },
+    p: `How to read the island. The moving dashes are power flowing, and which way they move is which way it goes. A line's color is how much of its limit it is using, from cool to hot. Substations are the dots: point at one and it names itself, and a plant's name carries the same figure for its own output on the end.` },
   { t: 'Move around, and click things', at: ['map'],
-    p: `<span class="g-fine">Drag to pan, scroll to zoom, and shift-drag or right-drag to turn and tilt the island.</span><span class="g-coarse">One finger pans. Two fingers zoom, turn and tilt the island.</span> Click any line or substation to see its numbers in the side panel.<span class="g-fine"> Right-click a line to trip it.</span>` },
+    p: `<span class="g-fine">Drag to pan, scroll to zoom, and shift-drag or right-drag to turn and tilt the island.</span><span class="g-coarse">One finger pans. Two fingers zoom, turn and tilt the island.</span> Point at anything to name it, and click it to see its numbers in the side panel.<span class="g-fine"> Right-click a line to trip it.</span>` },
   { t: 'Turn it, or flatten it', at: ['viewBtns', 'zoomBtns'],
     p: `Face north again, or switch to a straight-down map. Rotate makes dragging turn the island instead of moving it. Below those, zoom in and out, or press Fit to put the whole island back in view.`,
     k: 'Keys: Q and E turn, T is top view, R is rotate mode.' },

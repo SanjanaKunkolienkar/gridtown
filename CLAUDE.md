@@ -149,9 +149,9 @@ no third-party package either. Delete that cache to refetch.
   pointer moved 4 px or less, which is what keeps it clear of right-drag-to-rotate.
 - A plant's output as a share of its limit rides on the end of its own name label, as `tag()`'s `ex`
   argument: a colored chip inside the same box, in the colors the lines use. It was a separate floating
-  tag first, which is wrong twice over, because a bare percentage belongs to nothing once name thinning
-  has dropped the name, and because forcing six of them through produced overlaps. Plants over 20 MW are
-  pinned into `keep` so the figure is always on the map; the 13 and 10 MW units thin like anything else.
+  tag first, which is wrong twice over, because a bare percentage belongs to nothing once the name is
+  gone, and because forcing six of them through produced overlaps. So the chip comes and goes with the
+  name, and a plant shows its figure when it is pointed at, selected or pinned by the step.
 - Plant headroom is `BUSES[i].pmax - S.gset[i]`, never `pmax - S.G[i]`: `S.G` carries the bus's renewable
   output as well, so Waipahu reads over its limit if you use it. `genRows()` lists the six dispatchable
   plants and leaves wind and solar out, since they are not yours to turn up; the site panel shows the two
@@ -171,12 +171,19 @@ no third-party package either. Delete that cache to refetch.
 
 ## Lesson and UI state (oahu/ui.js)
 - The lesson is the `STEPS` array: each step carries a `set` config, `body`, a `task` with its `done()` predicate, and optional `help` and `names`. `goStep(i)` rebuilds the sim from that step's config, so a step's text may assume only what its own config produces.
-- Site labels thin out on their own. `SITE_ORDER` ranks by `siteRank` (load, plant, and 24 MW a branch
-  for how many meet there, which is what keeps the Pearl City hub on the map), and `tag()` keeps `LABGAP`
-  of clear screen around each one, so crowded names drop and zooming in brings them all back: 13 of 31 at
-  the fitted view, all 31 by about 1.6x. A step's `names` pin the ones its task asks the reader to find,
-  and they are drawn first so they claim their room. Without that, step 2 can send you hunting for a
-  Pearl City label that is not there.
+- **A site is named only when it is asked for.** Thirty-one names bury the lines, and thinning them by
+  screen room still left about a dozen standing over the island. So the map starts with no names but the
+  step's own: `hov` (set from `siteNear` first, then `hit`, on a `pointermove` with no button down) names
+  what the pointer is on, `sel` names the selection, and a step's `names` pin the places its text sends
+  the reader to find. Point at a substation and it names itself; point at a line and both of its ends do,
+  which is why `siteNear` goes first, since `hit()` answers lines before substations and a pointer resting
+  on a substation lands on a line that ends there.
+  - Everything drawn now passes `force` to `tag()`, so nothing is dropped: there are only ever a handful,
+    and a pinned name must not go missing because a hot line's percentage got to that spot first.
+    `SITE_ORDER`, `siteRank` and `LABGAP` still exist and still order the draw, but with this few labels
+    the screen-room test has nothing left to thin.
+  - There is no hover on a touch screen, so there a name comes from tapping. `pointermove` with a button
+    down is a drag and returns early, and `pointerleave` clears `hov`.
 - The controls standing on the map are translucent and muted until hover or focus. Orange on `#runBtn`
   means the model is **stopped**, not that the button matters: `ui()` toggles `.go` on it.
 - Progress is kept in `localStorage['gridtown-oahu-step']`, and mirrored through `window.claude.hot.snapshot/ready` so the page survives a hot reload as an artifact.
