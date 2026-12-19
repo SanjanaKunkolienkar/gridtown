@@ -86,8 +86,15 @@ no third-party package either. Delete that cache to refetch.
     than the plain around it. No threshold can separate them. Nothing else about the island is hand-drawn.
   - `land()` and `onHill()` read the grid, and `gz(x, y)` gives ground height. Props stand on the terrain by
     way of `GZ`, a module-level offset that `iso()` adds; the draw loop sets it per object. Anything drawn
-    **inside** an object's closure must not add `gz` itself, or it doubles. Line towers are the exception:
-    `buildLP` already puts absolute z in `tw`, so they pass `g = 0` to `add()`.
+    **inside** an object's closure must not add `gz` itself, or it doubles. Line towers are where this went
+    wrong: `buildLP` puts **absolute** z in `tw`, so the tower closure has to subtract its own `gc = gz(x, y)`
+    before calling `iso`, because the draw loop has already put that into `GZ`. Left in, the ground counted
+    twice and towers on the Koolau floated a hillside above their conductors, shadows still on the ridge.
+    It was there from the first terrain build and `EXAG` made it 2.4x worse, which is what made it visible.
+  - A tower's feet go on the ground at 0, not at the `tw` height. A span crossing a gully is held on the
+    straight line between its ends (`g = Math.max(gz, interp)`) so the conductor does not dive into the
+    hillside, which puts the attachment point above the ground: 23 of the 103 towers, by up to a third of
+    a tower height. The wire flies, the legs stretch down to meet the ground.
   - Terrain is repainted every frame (about 19,000 fills) and still holds the display's refresh rate. No
     caching, and nothing to invalidate on a camera move.
 - The canvas keeps `lineDashOffset` and the dash array between strokes, and the moving dashes are
@@ -147,7 +154,7 @@ no third-party package either. Delete that cache to refetch.
 
 ## Testing
 - Browser checks use Playwright driving the Chrome that is already installed. Keep Playwright **out of the repo** (no package.json here): `npm i playwright` in a scratch folder, then `chromium.launch({ channel: 'chrome' })` so it drives that Chrome and downloads no browser of its own.
-- Build with `DEBUG=1` to expose `window.__gt` (S, LP, LINES, SITES, toScr, iso, cam, sel, cur, goStep, PCW, tourOpen, tourGo, tcur, labN, shown), then load `file:///.../oahu/index.html`.
+- Build with `DEBUG=1` to expose `window.__gt` (S, LP, LINES, SITES, toScr, iso, `gzw` which is `gz`, cam, sel, cur, goStep, PCW, tourOpen, tourGo, tcur, labN, shown, terrain, ground, draw, TG, TERRAIN, OBJ, UNDO, undo), then load `file:///.../oahu/index.html`.
 - The tour opens by itself on a fresh profile and swallows every click on the page. Any browser test that
   is not about the tour has to dismiss it first: `document.getElementById('tourSkip').click()`.
 - Switch theme with `document.documentElement.dataset.theme = 'dark'`; a MutationObserver repaints. Check light and dark and a 420 px wide phone layout.

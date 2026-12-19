@@ -1076,8 +1076,17 @@ corridorPts.forEach(i => {
   for (let k = 1; k < t.length - 1; k++) {
     const [x, y, z, g] = t[k];
     if (!land(x, y)) continue;
-    add(x - .05, y - .05, .1, .1, z - g, () => {
-      const [bx, by] = iso(x, y, g), [tx, ty] = iso(x, y, z), w = big ? 4 : 2.5;
+    // tw holds absolute heights, but the draw loop sets GZ to the ground under this
+    // tower and iso() adds it back, so take it off here. Leave it in and the ground
+    // counts twice: on the Koolau the tower floats a whole hillside above its feet,
+    // with its own shadow, which is drawn with GZ at 0, left behind on the ridge.
+    // A span crossing a gully is held on the straight line between its ends so the
+    // conductor does not dive into the hillside, which leaves g above the real
+    // ground. The conductor should fly, but the tower has to stand on something:
+    // its feet go on the ground at 0 and its legs stretch up to meet the wire.
+    const gc = gz(x, y);
+    add(x - .05, y - .05, .1, .1, z - gc, () => {
+      const [bx, by] = iso(x, y, 0), [tx, ty] = iso(x, y, z - gc), w = big ? 4 : 2.5;
       ctx.strokeStyle = P.steel; ctx.lineWidth = 1.1; ctx.beginPath();
       ctx.moveTo(bx - w, by); ctx.lineTo(tx, ty - 3); ctx.lineTo(bx + w, by);
       ctx.moveTo(tx - (l.nc > 1 ? 8 : 6), ty); ctx.lineTo(tx + (l.nc > 1 ? 8 : 6), ty); ctx.stroke();
