@@ -439,14 +439,19 @@ function draw() {
   SITES.forEach(s => { if (!s.buses.every(i => S.bus[i].dead)) return; const [X, Y] = iso(s.x, s.y, s.z); ctx.beginPath(); ctx.ellipse(X, Y - 10 * ZP / 30, 130, 130 * K, 0, 0, 7); ctx.fillStyle = dark ? 'rgba(0,0,0,.35)' : 'rgba(18,32,48,.32)'; ctx.fill(); });
   const sz = 1 / cam.z;
   ctx.lineCap = 'round';
+  // The dash offset is what makes power look like it is moving, so every branch
+  // that is not carrying any has to clear it. Leave it and a line inherits the
+  // offset of whichever live line was drawn before it, and a tripped line crawls.
   LINES.forEach((l, i) => {
     const pts = LP[i].pts, picked = sel && sel.line === i, L = loadOf(i);
-    if (picked) { ctx.strokeStyle = 'rgba(255,90,31,.4)'; ctx.lineWidth = 12 * sz; ctx.setLineDash([]); strokePts(pts); }
+    ctx.lineDashOffset = 0; ctx.setLineDash([]);
+    if (picked) { ctx.strokeStyle = 'rgba(255,90,31,.4)'; ctx.lineWidth = 12 * sz; strokePts(pts); }
     if (isOut(i)) {
       const pv = view && i === view.k;
       ctx.strokeStyle = pv ? '#7b5cff' : dark ? 'rgba(160,175,175,.55)' : 'rgba(70,85,88,.5)'; ctx.lineWidth = (pv ? 3 : 1.6) * sz; ctx.setLineDash([5 * sz, 5 * sz]); strokePts(pts); ctx.setLineDash([]);
       return;
     }
+    // Still connected, just de-energized: solid, not dashed, which here means out.
     if (S.bus[l.a].dead) { ctx.strokeStyle = P.cond; ctx.globalAlpha = .35; ctx.lineWidth = 1 * sz; strokePts(pts); ctx.globalAlpha = 1; return; }
     if (L > 1 && !view) { ctx.strokeStyle = `rgba(255,70,30,${.25 + .2 * Math.sin(T * 6)})`; ctx.lineWidth = 14 * sz; strokePts(pts); }
     ctx.strokeStyle = P.cond; ctx.globalAlpha = .45; ctx.lineWidth = 1 * sz; strokePts(pts); ctx.globalAlpha = 1;
