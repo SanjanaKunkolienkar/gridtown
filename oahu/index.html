@@ -1428,10 +1428,19 @@ function draw() {
     // A plant carries how hard it is working on the end of its own name, in the
     // colors the lines use: warm means close to the limit, so nothing left to give.
     // On the name, not beside it, or the figure floats clear of what it belongs to.
+    // A chip means this place makes power, and every place that does gets one.
+    // Only the six dispatchable plants used to, so Haleiwa sat there with 118 MW of
+    // wind and no figure at all while Cogen showed one for 13 MW, which reads as
+    // arbitrary. The colour carries the difference: the line colours for a plant,
+    // where warm means nothing left to give, and green for wind and solar, whose
+    // output is the weather's and not yours to turn up.
     let ex = null;
-    if (s.pmax && !s.buses.every(i => S.bus[i].dead)) {
-      const f = clamp(genSet(s) / s.pmax, 0, 1);
-      ex = [Math.round(f * 100) + '%', loadColor(f)];
+    if (!s.buses.every(i => S.bus[i].dead)) {
+      if (s.pmax) { const f = clamp(genSet(s) / s.pmax, 0, 1); ex = [Math.round(f * 100) + '%', loadColor(f)]; }
+      else if (s.renCap) {
+        const r = s.buses.reduce((a, i) => a + (S.bus[i].dead ? 0 : S.ren[i]), 0), f = clamp(r / s.renCap, 0, 1);
+        ex = [Math.round(f * 100) + '%', '#5aaa3c'];
+      }
     }
     if (tag(sx, sy, s.n, siteColor(s), 0, null, 1, LABGAP, ex)) shown.push(s.n);
   });
@@ -1683,7 +1692,7 @@ $('det').addEventListener('click', e => {
 
 // The page's own version. Bump it with anything a reader would notice, and add
 // the matching entry to CHANGELOG.md and to #changes in body.html.
-const VERSION = '1.4';
+const VERSION = '1.5';
 
 // ===== Lesson =====
 const STEPS = [
@@ -1933,7 +1942,7 @@ const snap = () => { try { window.claude?.hot?.snapshot?.(() => ({ step: cur, fr
 const TKEY = 'gridtown-oahu-tour';
 const TOUR = [
   { t: 'The island and the grid', at: ['map', 'legend'],
-    p: `How to read the island. The moving dashes are power flowing, and which way they move is which way it goes. A line's color is how much of its limit it is using, from cool to hot. Substations are the dots: <span class="g-fine">point at one and it names itself</span><span class="g-coarse">tap one and it names itself</span>, and a plant's name carries the same figure for its own output on the end.` },
+    p: `How to read the island. The moving dashes are power flowing, and which way they move is which way it goes. A line's color is how much of its limit it is using, from cool to hot. Substations are the dots: <span class="g-fine">point at one and it names itself</span><span class="g-coarse">tap one and it names itself</span>, and a name with a figure on the end is a place that makes power, showing how much of its own limit it is making. Green means wind or solar, which you cannot turn up.` },
   { t: 'Move around, and click things', at: ['map'],
     p: `<span class="g-fine">Drag to pan, scroll to zoom, and shift-drag or right-drag to turn and tilt the island.</span><span class="g-coarse">One finger pans. Two fingers zoom, turn and tilt the island.</span> <span class="g-fine">Point at anything to name it, and click it to see its numbers in the side panel.</span><span class="g-coarse">Tap anything to name it and see its numbers in the side panel.</span><span class="g-fine"> Right-click a line to trip it.</span>` },
   { t: 'Turn it, or flatten it', at: ['viewBtns', 'zoomBtns'],

@@ -155,11 +155,19 @@ no third-party package either. Delete that cache to refetch.
   put back to 1, and `network()` is left to decide whether the grid can hold them. After the step 7
   cascade it usually cannot, and closing one branch collapses the lot, which is honest but harsh. If that
   wants softening, the lever is how much load the close offers back, not the close itself.
-- A plant's output as a share of its limit rides on the end of its own name label, as `tag()`'s `ex`
-  argument: a colored chip inside the same box, in the colors the lines use. It was a separate floating
-  tag first, which is wrong twice over, because a bare percentage belongs to nothing once the name is
-  gone, and because forcing six of them through produced overlaps. So the chip comes and goes with the
-  name, and a plant shows its figure when it is pointed at, selected or pinned by the step.
+- **A chip on the end of a name means the place makes power**, and every one of the ten that do gets
+  one: its output as a share of its own limit, as `tag()`'s `ex` argument, a colored chip inside the same
+  box. It rides on the name rather than floating beside it, because a bare percentage belongs to nothing
+  once the name is gone, and because forcing six of them through produced overlaps. So it comes and goes
+  with the name.
+  - The colour carries which kind of place it is: the line colours for one of the six dispatchable
+    plants, where warm means nothing left to give, and green (`#5aaa3c`, the same green the site panel
+    and `genRows` use) for a wind or solar site, whose output is the weather's and not yours to turn up.
+  - Only the dispatchable six had a chip at first, which read as arbitrary: Haleiwa sat there with
+    118 MW of wind and no figure while Cogen showed one for 13 MW. The four renewable sites are Haleiwa,
+    Kahuku, Ewa Beach and Waianae; this case runs them at nameplate, so they read near 100%.
+  - Waipahu has both and shows the dispatchable share, `genSet / pmax`, because that is the one with
+    headroom in it. Its 61 MW of renewables are in the hover card and the site panel, not the chip.
 - Plant headroom is `BUSES[i].pmax - S.gset[i]`, never `pmax - S.G[i]`: `S.G` carries the bus's renewable
   output as well, so Waipahu reads over its limit if you use it. `genRows()` lists the six dispatchable
   plants and leaves wind and solar out, since they are not yours to turn up; the site panel shows the two

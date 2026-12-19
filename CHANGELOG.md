@@ -3,6 +3,17 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## 1.5
+
+### Map
+- **A figure on a name now means the place makes power, wherever it does.** Only
+  the six dispatchable plants carried one, so Haleiwa sat on the map with 118 MW of
+  wind and no figure at all while Cogen showed one for 13 MW: it read as arbitrary,
+  because from the map there was no way to tell which rule was being applied. All
+  ten generating sites have one now. The colour says which kind it is: the line
+  colours for a plant, where warm means nothing left to give, and green for wind and
+  solar, whose output is the weather's and not yours to turn up.
+
 ## 1.4
 
 ### Doing things
