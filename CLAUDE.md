@@ -97,6 +97,11 @@ no third-party package either. Delete that cache to refetch.
 - Right-clicking a branch on the map trips it, the same call the panel's **Trip this line** makes, with
   the same guard: in service, energized, no planning preview up. It fires on pointerup only if the
   pointer moved 4 px or less, which is what keeps it clear of right-drag-to-rotate.
+- A plant's output as a share of its limit rides on the end of its own name label, as `tag()`'s `ex`
+  argument: a colored chip inside the same box, in the colors the lines use. It was a separate floating
+  tag first, which is wrong twice over, because a bare percentage belongs to nothing once name thinning
+  has dropped the name, and because forcing six of them through produced overlaps. Plants over 20 MW are
+  pinned into `keep` so the figure is always on the map; the 13 and 10 MW units thin like anything else.
 - Plant headroom is `BUSES[i].pmax - S.gset[i]`, never `pmax - S.G[i]`: `S.G` carries the bus's renewable
   output as well, so Waipahu reads over its limit if you use it. `genRows()` lists the six dispatchable
   plants and leaves wind and solar out, since they are not yours to turn up; the site panel shows the two

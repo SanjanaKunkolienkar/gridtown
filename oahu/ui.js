@@ -198,6 +198,9 @@ const add = (x, y, w, d, h, f, g) => { const cx = x + w / 2, cy = y + d / 2, b =
 const free = (x, y, r) => land(x, y) && !onHill(x, y) && !taken.some(([a, b, q]) => Math.hypot(a - x, b - y) < q + r) && !nearLine(x, y, .28);
 const lit = s => { const b = s.buses.map(i => S.bus[i]); if (b.every(x => x.dead)) return 0; const L = s.buses.reduce((a, i) => a + BUSES[i].load * (S.bus[i].dead ? 0 : S.bus[i].served), 0); return s.load ? L / s.load : 1; };
 const genOut = s => s.buses.reduce((a, i) => a + (S.bus[i].dead ? 0 : S.G[i]), 0);
+// Dispatchable output at a site. S.gset, not S.G: S.G carries the site's wind and
+// solar as well, which would put Waipahu over its own limit.
+const genSet = s => s.buses.reduce((a, i) => a + (S.bus[i].dead ? 0 : S.gset[i]), 0);
 const URBAN = ['Honolulu', 'Surf', 'Mahalo', 'Flower'];
 
 function house(x, y, c, li) {
@@ -500,6 +503,10 @@ function draw() {
   // keep LABGAP of clear screen around each: crowded ones drop out, and zooming in
   // spreads the rest far enough apart that they all come back.
   const keep = new Set(STEPS[cur].names || []);
+  // A plant worth dispatching keeps its name, so its figure is always on the map.
+  // The 13 MW and 10 MW units are not worth pinning over their neighbours; they
+  // come back with everything else as you zoom in.
+  SITES.forEach(s => { if (s.pmax >= 20) keep.add(s.n); });
   if (sel && sel.site) keep.add(sel.site);
   if (sel && sel.line != null) { const l = LINES[sel.line]; keep.add(siteOf(l.a).n); keep.add(siteOf(l.b).n); }
   shown.length = 0;
@@ -507,7 +514,15 @@ function draw() {
   const order = SITE_ORDER.filter(s => keep.has(s.n)).concat(SITE_ORDER.filter(s => !keep.has(s.n)));
   order.forEach(s => {
     const [sx, sy] = toScr(iso(s.x, s.y, s.z + 1.6));
-    if (tag(sx, sy, s.n, siteColor(s), 0, null, keep.has(s.n), LABGAP)) shown.push(s.n);
+    // A plant carries how hard it is working on the end of its own name, in the
+    // colors the lines use: warm means close to the limit, so nothing left to give.
+    // On the name, not beside it, or the figure floats clear of what it belongs to.
+    let ex = null;
+    if (s.pmax && !s.buses.every(i => S.bus[i].dead)) {
+      const f = clamp(genSet(s) / s.pmax, 0, 1);
+      ex = [Math.round(f * 100) + '%', loadColor(f)];
+    }
+    if (tag(sx, sy, s.n, siteColor(s), 0, null, keep.has(s.n), LABGAP, ex)) shown.push(s.n);
   });
 }
 const LABGAP = 44;
@@ -522,8 +537,9 @@ const siteRank = s => s.load + s.pmax * .6 + s.renCap + 24 * (SITE_DEG[s.n] || 0
 const SITE_ORDER = SITES.slice().sort((a, b) => siteRank(b) - siteRank(a));
 function siteColor(s) { const f = lit(s); return f > .995 ? '#3fd2a8' : f > 0 ? '#e9be32' : '#7a8486'; }
 const placed = [];
-function tag(x, y0, text, dot, bold, heat, force, gap = 0) {
-  const w = ctx.measureText(text).width + (bold ? 14 : 24), h = heat != null ? 28 : 21;
+function tag(x, y0, text, dot, bold, heat, force, gap = 0, ex = null) {
+  const ew = ex ? ctx.measureText(ex[0]).width + 13 : 0;
+  const w = ctx.measureText(text).width + (bold ? 14 : 24) + ew, h = heat != null ? 28 : 21;
   // gap only widens the test, never what is recorded, so the halo does not compound
   const bx = (y, g) => [x - w / 2 - 2 - g, y - h / 2 - 2 - g * .4, x + w / 2 + 2 + g, y + h / 2 + 2 + g * .4];
   const ok = y => { const r = bx(y, gap); return !placed.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]); };
@@ -532,6 +548,12 @@ function tag(x, y0, text, dot, bold, heat, force, gap = 0) {
   ctx.fillStyle = bold ? dot : P.labelBg; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - h / 2, w, h, 6) : ctx.rect(x - w / 2, y - h / 2, w, h); ctx.fill();
   if (!bold) { ctx.beginPath(); ctx.arc(x - w / 2 + 9, y, 3.6, 0, 7); ctx.fillStyle = dot; ctx.fill(); }
   ctx.fillStyle = bold ? '#fff' : P.label; ctx.fillText(text, x - w / 2 + (bold ? 7 : 17), y + (heat != null ? -4 : 1));
+  if (ex) {
+    const bx0 = x + w / 2 - ew - 3, bh = h - 6;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx0, y - bh / 2, ew, bh, 5) : ctx.rect(bx0, y - bh / 2, ew, bh);
+    ctx.fillStyle = ex[1]; ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText(ex[0], bx0 + 6.5, y + 1);
+  }
   if (heat != null) { ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(x - w / 2 + 6, y + 6, w - 12, 4); ctx.fillStyle = '#fff'; ctx.fillRect(x - w / 2 + 6, y + 6, (w - 12) * heat, 4); }
   return true;
 }
@@ -913,7 +935,7 @@ const snap = () => { try { window.claude?.hot?.snapshot?.(() => ({ step: cur, fr
 const TKEY = 'gridtown-oahu-tour';
 const TOUR = [
   { t: 'The island and the grid', at: ['map', 'legend'],
-    p: `Real Oahu, with a synthetic model of its high-voltage grid laid on top: 31 substations and 89 branches. The moving dashes are power flowing, and a line's color is how much of its limit it is using.` },
+    p: `Real Oahu, with a synthetic model of its high-voltage grid laid on top: 31 substations and 89 branches. The moving dashes are power flowing. A line's color is how much of its limit it is using, and each power plant carries the same figure for its own output.` },
   { t: 'Move around, and click things', at: ['map'],
     p: `<span class="g-fine">Drag to pan, scroll to zoom, and shift-drag or right-drag to turn and tilt the island.</span><span class="g-coarse">One finger pans. Two fingers zoom, turn and tilt the island.</span> Click any line or substation to see its numbers in the side panel.<span class="g-fine"> Right-click a line to trip it.</span>` },
   { t: 'Turn it, or flatten it', at: ['viewBtns', 'zoomBtns'],
