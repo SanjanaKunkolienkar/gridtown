@@ -407,13 +407,39 @@ const PCW = LINES.map((l, i) => l.n.startsWith('Pearl City–Waipahu') ? i : -1)
 // the step 7 cascade has to return all sixteen branches and the load they carried.
 // S holds nothing but plain objects and arrays, so a structured clone is the state.
 const UNDO = [], UNDOMAX = 24;
-function mark() {
-  UNDO.push(self.structuredClone ? structuredClone(S) : JSON.parse(JSON.stringify(S)));
+// What you did, as against what the grid did about it. The event log is the
+// model's: it is wiped whenever the sim is rebuilt, which a demand change does,
+// and your own moves are three lines among twenty-three. This keeps yours, in
+// order, until you leave the step. A move you undo is struck through, not
+// deleted: that you tried it is part of the record.
+const ACTS = [], ACTMAX = 60;
+let actDirty = 1;
+function act(text, key) {
+  const last = ACTS[ACTS.length - 1];
+  // Dragging a slider lands many times. Only the newest entry coalesces, so a
+  // trip in between still breaks the run into two.
+  if (key && last && last.key === key && !last.undone) { last.text = text; actDirty = 1; return last; }
+  const a = { n: (last ? last.n : 0) + 1, text, key, undone: 0 };
+  ACTS.push(a); if (ACTS.length > ACTMAX) ACTS.shift();
+  actDirty = 1; return a;
+}
+function actView() {
+  if (!actDirty) return;
+  actDirty = 0;
+  $('actSec').hidden = !ACTS.length;
+  setHTML($('acts'), ACTS.slice().reverse().map(a =>
+    `<li class="${a.undone ? 'undone' : ''}"><b>${a.n}</b><span>${esc(a.text)}</span></li>`).join(''));
+}
+function mark(text) {
+  const a = text ? act(text) : null;
+  UNDO.push({ S: self.structuredClone ? structuredClone(S) : JSON.parse(JSON.stringify(S)), a });
   if (UNDO.length > UNDOMAX) UNDO.shift();
 }
 function undo() {
   if (!UNDO.length) return;
-  S = UNDO.pop();
+  const u = UNDO.pop();
+  S = u.S;
+  if (u.a) { u.a.undone = 1; actDirty = 1; }
   running = false; stepping = 0; acc = 0;
   view = null; sweep = null; bursts.length = 0;
   logN = -1; seen = S.events.length;   // restored events must not fire their bursts again
@@ -610,7 +636,7 @@ const up = e => {
     // energized, and not while a planning preview is up.
     if (downBtn === 2 && sel && sel.line != null && !view) {
       const l = LINES[sel.line];
-      if (S.line[sel.line].on && !S.bus[l.a].dead) { mark(); tripLine(S, sel.line, 'was opened by you', 'you'); running = true; stepping = 0; }
+      if (S.line[sel.line].on && !S.bus[l.a].dead) { mark('Tripped ' + LINES[sel.line].n); tripLine(S, sel.line, 'was opened by you', 'you'); running = true; stepping = 0; }
     }
     ui(true);
   }
@@ -714,7 +740,7 @@ function siteBeyond(i) {
 }
 $('det').addEventListener('click', e => {
   const t = e.target.closest('[data-trip]'); if (!t) return;
-  mark();
+  mark('Tripped ' + LINES[+t.dataset.trip].n);
   tripLine(S, +t.dataset.trip, 'was opened by you', 'you'); running = true; stepping = 0; ui(true);
 });
 
@@ -795,6 +821,7 @@ function n1Sum(r, long) {
 }
 function goStep(i) {
   cur = clamp(i, 0, STEPS.length - 1);
+  ACTS.length = 0; actDirty = 1;
   const c = STEPS[cur].set;
   Object.assign(st, { load: c.load, op: 0, sched: c.sched || [] });
   if (cur === STEPS.length - 1) st.load = free1.load, st.op = free1.op;
@@ -820,13 +847,17 @@ function wire() {
   if ($('next')) $('next').onclick = () => goStep(cur + 1);
   if ($('help')) $('help').onclick = () => { L.help[1](); ui(true); };
   if ($('xr')) { const f = () => divider(+$('xr').value); $('xr').oninput = f; f(); }
-  if ($('n1Btn')) { $('n1Btn').onclick = () => { view = null; sweep = { t: 0, res: nMinus1(S), load: st.load }; }; if (n1 && n1.load === st.load) n1View(); }
-  if ($('tripPC')) $('tripPC').onclick = () => { sel = { line: PCW[0] }; mark(); tripLine(S, PCW[0], 'was opened by you', 'start'); running = true; ui(true); };
+  if ($('n1Btn')) { $('n1Btn').onclick = () => { view = null; sweep = { t: 0, res: nMinus1(S), load: st.load }; act(`Ran the N-1 check at ${Math.round(st.load * 100)}% demand`, 'n1'); }; if (n1 && n1.load === st.load) n1View(); }
+  if ($('tripPC')) $('tripPC').onclick = () => { sel = { line: PCW[0] }; mark('Tripped ' + LINES[PCW[0]].n); tripLine(S, PCW[0], 'was opened by you', 'start'); running = true; ui(true); };
   if ($('shift')) $('shift').oninput = () => { const v = +$('shift').value, d = v - S.shift; S.gset[KAL] += d; S.gset[WAI] -= d; S.shift = v; $('shiftV').textContent = v + ' MW'; network(S); };
-  if ($('replay')) $('replay').onclick = () => { st.op = 0; reset(); running = true; $('shift').value = 0; $('shiftV').textContent = '0 MW'; };
-  if ($('opRun')) $('opRun').onclick = () => { st.op = 1; reset(); running = true; $('shift').value = 0; $('shiftV').textContent = '0 MW'; };
-  if ($('dem')) { $('dem').value = Math.round(st.load * 100); $('demV').textContent = $('dem').value + '%'; $('dem').oninput = () => { st.load = free1.load = +$('dem').value / 100; $('demV').textContent = $('dem').value + '%'; n1 = null; $('n1Out').innerHTML = ''; reset(); snap(); }; }
-  if ($('opT')) { $('opT').checked = !!st.op; $('opT').onchange = () => { st.op = free1.op = S.cfg.op = $('opT').checked ? 1 : 0; S.opT = 0; snap(); }; }
+  if ($('shift')) $('shift').onchange = () => { const v = +$('shift').value;
+    act(v ? `Shifted ${v} MW from ${BUSES[WAI].n} to ${BUSES[KAL].n}` : 'Put the shift back to zero', 'shift'); ui(true); };
+  if ($('replay')) $('replay').onclick = () => { st.op = 0; reset(); act('Replayed the outage'); running = true; $('shift').value = 0; $('shiftV').textContent = '0 MW'; };
+  if ($('opRun')) $('opRun').onclick = () => { st.op = 1; reset(); act('Handed it to the operator'); running = true; $('shift').value = 0; $('shiftV').textContent = '0 MW'; };
+  if ($('dem')) { $('dem').value = Math.round(st.load * 100); $('demV').textContent = $('dem').value + '%'; $('dem').oninput = () => { st.load = free1.load = +$('dem').value / 100; $('demV').textContent = $('dem').value + '%'; n1 = null; $('n1Out').innerHTML = ''; reset(); snap(); };
+    $('dem').onchange = () => { act(`Set demand to ${$('dem').value}%`, 'dem'); ui(true); }; }
+  if ($('opT')) { $('opT').checked = !!st.op; $('opT').onchange = () => { st.op = free1.op = S.cfg.op = $('opT').checked ? 1 : 0; S.opT = 0;
+    act($('opT').checked ? 'Switched the operator on' : 'Switched the operator off', 'op'); snap(); ui(true); }; }
 }
 // Which plant has room left. S.G carries renewable output too, so the headroom
 // question is about S.gset against pmax: wind and solar are not yours to turn up.
@@ -909,7 +940,7 @@ function ui(force) {
   if (sweep) { const k = sweep.res[Math.min(sweep.res.length - 1, Math.floor(sweep.t / .035))]; bn.hidden = false; bn.textContent = `Checking outage ${sweep.res.indexOf(k) + 1} of ${sweep.res.length}: ${LINES[k.k].n}`; }
   else if (view) { bn.hidden = false; bn.innerHTML = `<span>Preview: ${esc(LINES[view.k].n)} out. A planning study: nothing has tripped.</span><button type="button" id="live">Back to live</button>`; $('live').onclick = () => { view = null; ui(true); }; }
   else bn.hidden = true;
-  details(); logView(); genView();
+  details(); actView(); logView(); genView();
   const L = STEPS[cur];
   if (L.done && !done[cur] && L.done()) { done[cur] = 1; renderLesson(); }
 }
@@ -918,6 +949,7 @@ $('runBtn').onclick = () => { running = !running; stepping = 0; ui(true); };
 $('stepBtn').onclick = () => { running = true; stepping = 1; stepFrom = S.t; ui(true); };
 $('speedBtn').onclick = () => { st.sp = (st.sp + 1) % SPEEDS.length; syncSpeed(); };
 $('undoBtn').onclick = undo;
+$('actClear').onclick = () => { ACTS.length = 0; actDirty = 1; ui(true); };
 $('resetBtn').onclick = () => goStep(cur);
 $('zIn').onclick = () => zoomAt(W / 2, H / 2, 1.3);
 $('zOut').onclick = () => zoomAt(W / 2, H / 2, 1 / 1.3);

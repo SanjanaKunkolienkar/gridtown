@@ -129,6 +129,13 @@ h3.sec{font:700 17px "Barlow Semi Condensed",sans-serif;margin:0 0 8px}
 #det h4{font:700 20px/1.15 "Barlow Semi Condensed",sans-serif;margin:0}
 #det .sub{color:var(--mute);font-size:14px;margin:2px 0 6px}
 #det ul{margin:4px 0 8px;padding-left:18px;font-size:15px}
+#acts{list-style:none;margin:0;padding:0;max-height:180px;overflow:auto;font-size:15px}
+#acts li{padding:6px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px;align-items:baseline}
+#acts li:first-child{border-top:0}
+#acts li.undone{color:var(--mute);text-decoration:line-through;text-decoration-color:var(--line)}
+#acts b{font:600 13px/1.5 "Barlow Semi Condensed",sans-serif;color:var(--teal)}
+#actSec .sec{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#actClear{padding:2px 9px;font:500 13px/1.4 Barlow,sans-serif;color:var(--mute);border-radius:6px}
 #log{list-style:none;margin:0;padding:0;max-height:300px;overflow:auto;font-size:15px}
 #log li{padding:7px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;cursor:pointer}
 #log li:first-child{border-top:0}
@@ -139,6 +146,10 @@ h3.sec{font:700 17px "Barlow Semi Condensed",sans-serif;margin:0 0 8px}
   <aside id="side">
     <section id="lesson" aria-live="polite"></section>
     <section id="det"></section>
+    <section id="actSec" hidden>
+      <h3 class="sec">What you did <button id="actClear" type="button">Clear</button></h3>
+      <ol id="acts"></ol>
+    </section>
     <section id="logSec" hidden>
       <h3 class="sec">What happened</h3>
       <ol id="log"></ol>
@@ -225,6 +236,7 @@ dialog .close{float:right}
       <li>The whole page runs a full AC power flow now, in place of the simplified one it started with. That is where the voltages, the reactive flows and the MVA limits come from, and it is why a line can fail by voltage collapse and not only by overheating.</li>
       <li>The island is real terrain, sampled from open elevation tiles and exaggerated 2.4 times the way a relief model is.</li>
       <li>The towers stand under their own wires again. They were counting the ground height twice, so every tower on high land floated a hillside above its conductor.</li>
+      <li>The side panel keeps a record of what you did to the grid, apart from the log of what the grid did about it. A move you undo is struck through rather than removed.</li>
       <li>Undo, and Ctrl+Z. One press after the cascade puts all sixteen branches, the event log and the shed load back the way they were.</li>
       <li>Right-click a line on the map to trip it, without going through the panel.</li>
       <li>Every plant carries its output as a share of its limit, on the end of its name, and the step on stopping the cascade lists how much room each one has left.</li>

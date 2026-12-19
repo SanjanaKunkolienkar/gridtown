@@ -5,6 +5,18 @@ Each entry says what changed and, where it is not obvious, why.
 
 ## Unreleased
 
+### Doing things
+- **A record of what you did**, in the side panel above the event log. The event
+  log is the model's: it is wiped whenever the sim is rebuilt, which a demand
+  change does, and in the step 7 cascade your one trip is three lines among
+  twenty-three. This keeps your own moves, numbered, newest first, until you
+  leave the step. Trips, the shift and demand sliders, the operator switch, the
+  N-1 runs and the step 8 replay buttons all land in it; the scheduled outage in
+  step 8 does not, because you did not do it. Dragging a slider coalesces into
+  one entry, and only with the newest, so a trip in between breaks the run in
+  two. A move you undo is struck through rather than removed: that you tried it
+  is part of the record. Clear empties it by hand.
+
 ### Lesson
 - **Dropped the quiz.** All four correct answers were the second option, and in
   three of the four that option was also the longest. A reader who has sat a

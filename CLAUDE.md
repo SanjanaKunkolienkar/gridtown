@@ -123,6 +123,16 @@ no third-party package either. Delete that cache to refetch.
   the log redraws and `seen = S.events.length` so restored events do not fire their bursts again.
   `reset()` empties the stack. Ctrl+Z is wired to it. Slider changes are not on the stack: they are
   reversible by dragging back, and demand already rebuilds the sim.
+- Two logs, and they are not the same thing. `#log` (**What happened**) renders
+  `S.events`: the model's, wiped whenever the sim is rebuilt. `#acts` (**What you
+  did**) is `ACTS`, the reader's own moves, numbered, newest first, and it
+  survives a rebuild so a demand change does not erase the record of itself.
+  `act(text, key)` appends; passing `key` coalesces with the newest entry only,
+  which is what keeps a slider drag to one line without swallowing a trip made
+  between two drags. `mark(text)` does both halves of a trip: the undo snapshot
+  and the entry, holding a reference so `undo()` can set `undone` and have it
+  struck through rather than deleted. `goStep` empties it, so Reset step does
+  too. Only user actions go in: a scheduled outage is the model's.
 - Right-clicking a branch on the map trips it, the same call the panel's **Trip this line** makes, with
   the same guard: in service, energized, no planning preview up. It fires on pointerup only if the
   pointer moved 4 px or less, which is what keeps it clear of right-drag-to-rotate.
