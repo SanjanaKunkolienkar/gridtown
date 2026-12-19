@@ -211,8 +211,12 @@ h3.sec{font:700 17px "Barlow Semi Condensed",sans-serif;margin:0 0 8px}
 </div>
 
 <style>
-#changes summary{cursor:pointer;color:var(--teal);font-weight:600;margin-bottom:4px}
-#changes summary:hover{text-decoration:underline}
+#about details{border-top:1px solid var(--line);padding:9px 0}
+#about details[open]{padding-bottom:14px}
+#about summary{cursor:pointer;color:var(--teal);font-weight:600}
+#about summary:hover{text-decoration:underline}
+#about details>ul,#about details>p{margin-top:9px}
+.ver{font:600 14px/1.4 "Barlow Semi Condensed",sans-serif;color:var(--mute);margin:0 0 14px;letter-spacing:.03em;text-transform:uppercase}
 #changes h4{font-size:15px;margin:14px 0 4px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
 dialog{max-width:min(720px,calc(100% - 32px));border:1px solid var(--line);border-radius:14px;padding:24px 26px;background:var(--bg);color:var(--ink)}
 dialog::backdrop{background:rgba(5,20,25,.55)}
@@ -225,8 +229,10 @@ dialog .close{float:right}
 <dialog id="about">
   <button class="close" id="aboutClose" type="button">Close</button>
   <h2>About the model</h2>
+  <p>A full AC power flow on a synthetic model of Oahu's grid, solved in your browser, on a real map of the island.</p>
+  <p class="ver">Version <span id="ver">&#8212;</span></p>
+  <details><summary>The case, and what runs in your browser</summary>
   <p>The grid is the <a href="https://electricgrids.engr.tamu.edu/hawaii40/">Hawaii Synthetic Grid, 37 buses</a> from the Texas A&amp;M University Electric Grid Test Case Repository. It is synthetic: it covers Oahu's footprint and has realistic size and structure, but it is not the real grid. Its line data, limits, loads, generator dispatch and solved voltages come straight from the case.</p>
-  <h3>What runs in your browser</h3>
   <ul>
     <li>A full AC power flow, solved by Newton-Raphson over the whole network each time anything changes. Every substation gets a voltage and every branch a real and a reactive flow, so you can see the 18 MW the island loses as heat in its own wires, and the way voltage sags at the far end of a loaded corridor. Each generator holds its voltage steady until it runs out of reactive capability, and then it stops holding it.</li>
     <li>The same solver run against the case's own published solution lands on it to within 0.00005 per unit on voltage and 0.06 MW on every branch, so what you see here is the case, not an approximation of it.</li>
@@ -235,7 +241,8 @@ dialog .close{float:right}
     <li>The operator, when on, works out how the busiest branch responds to each plant, ranks every way of shifting output between two plants or cutting some customers, re-solves the flows for the most promising ones, and makes the move that leaves the busiest branch lowest.</li>
     <li>Voltage collapse. Past a certain point the flow equations stop having a solution at all, which is not a failure of the arithmetic but the physical limit of what the network can deliver. The model then sheds load in steps and tries again, the way an under-voltage relay does, and if nothing works the island goes dark.</li>
   </ul>
-  <h3>What it leaves out</h3>
+  </details>
+  <details><summary>What it leaves out</summary>
   <ul>
     <li>Frequency. Real islands rebalance through frequency control over seconds, with inertia and governors; here they rebalance at once.</li>
     <li>Reactive load. The published case has none: every load in it draws real power at unity power factor, and the only reactive sources are the generators, the lines' own charging and one capacitor at Palm. Real customers draw reactive power too, which would make voltages sag further than they do here. Rather than invent that number, this model shows the case as it is.</li>
@@ -243,15 +250,18 @@ dialog .close{float:right}
     <li>Time is compressed. Real lines take minutes to overheat; here it takes seconds.</li>
     <li>Substation locations are approximate. Buses named after Oahu towns sit near those towns; the fictional names (Aloha, Turtle, Coconut and others) were placed in the Honolulu area to match how they connect.</li>
   </ul>
+  </details>
+  <details><summary>The island under the grid</summary>
   <p>The island under the grid is real. Its shape and relief are sampled at about 330 m from <a href="https://registry.opendata.aws/terrain-tiles/">open elevation tiles</a>, so the Koolau and Waianae ranges, the plateau between them and every bay are where they actually are, and a substation at Wahiawa really does sit 286 m up. Pearl Harbour is the one piece drawn by hand: those tiles carry true depths for open ocean but flatten sheltered water to a few metres above sea level, which leaves the harbour indistinguishable from the plain around it.</p>
-  <h3>What has changed</h3>
+  </details>
   <details id="changes">
-    <summary>The log of changes to this page</summary>
+    <summary>What has changed</summary>
     <h4>18 December 2026</h4>
     <ul>
       <li>The whole page runs a full AC power flow now, in place of the simplified one it started with. That is where the voltages, the reactive flows and the MVA limits come from, and it is why a line can fail by voltage collapse and not only by overheating.</li>
       <li>The island is real terrain, sampled from open elevation tiles and exaggerated 2.4 times the way a relief model is.</li>
       <li>The towers stand under their own wires again. They were counting the ground height twice, so every tower on high land floated a hillside above its conductor.</li>
+      <li>This box opens as one line and a version number, with the rest behind the headings below it.</li>
       <li>The logs stay at the bottom of the side panel instead of scrolling away with the lesson, so you can watch the cascade on the island and read it in words at the same time.</li>
       <li>The side panel keeps a record of what you did to the grid, apart from the log of what the grid did about it. A move you undo is struck through rather than removed.</li>
       <li>Undo, and Ctrl+Z. One press after the cascade puts all sixteen branches, the event log and the shed load back the way they were.</li>

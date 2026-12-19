@@ -744,6 +744,10 @@ $('det').addEventListener('click', e => {
   tripLine(S, +t.dataset.trip, 'was opened by you', 'you'); running = true; stepping = 0; ui(true);
 });
 
+// The page's own version. Bump it with anything a reader would notice, and add
+// the matching entry to CHANGELOG.md and to #changes in body.html.
+const VERSION = '1.0';
+
 // ===== Lesson =====
 const STEPS = [
   { t: 'Meet the grid', set: { load: 1 },
@@ -1114,6 +1118,7 @@ function start(saved) {
   try { if (saved?.step == null) s0 = +(localStorage.getItem('gridtown-oahu-step') || 0); } catch (e) {}
   new ResizeObserver(resize).observe(cv);
   S = newSim({ load: 1 }); compass(); resize();
+  $('ver').textContent = VERSION;
   goStep(s0 || 0);
   requestAnimationFrame(frame);
   let seen = 0; try { seen = localStorage.getItem(TKEY); } catch (e) {}

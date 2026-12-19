@@ -8,6 +8,15 @@ Two browser-only explainers of power grid behavior, drawn as isometric dioramas.
 
 ## Keeping the log
 
+`VERSION` in `oahu/ui.js` is what the About box reports, filled into `#ver` at
+start. Bump it with anything a reader would notice, and name the version in
+`CHANGELOG.md`.
+
+The About dialog opens as **one line and the version**, everything else behind a
+`<summary>`: the case notes, what the model leaves out, the island, and the
+change log. Keep it that way; it was a long scroll before, and a reader who has
+to scroll to the first paragraph does not read it.
+
 The log lives in **two places, and a change a reader would notice goes in both**:
 
 - `CHANGELOG.md`, the repo record, newest first, with an **Unreleased** section at

@@ -3,7 +3,17 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
-## Unreleased
+## 1.0
+
+What the page reports as its version, in the About box. The dated sections below
+are how it got there. `VERSION` lives in `oahu/ui.js`; bump it with anything a
+reader would notice, and add the entry here and to `#changes` in `body.html`.
+
+### Page
+- **The About box opens as one line and a version**, with the case notes, the
+  omissions, the island and the change log each behind a summary. It had grown
+  to a long scroll of everything anyone might want to know, which meant nobody
+  read the first paragraph. 403 px tall now against a dialog you had to scroll.
 
 ### Doing things
 - **Pinned both logs to the bottom of the side panel.** Step 7 tells you to follow
