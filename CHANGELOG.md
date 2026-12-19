@@ -1,0 +1,105 @@
+# Changelog
+
+What has changed in GridTown, newest first. Dates are the day the work landed.
+Each entry says what changed and, where it is not obvious, why.
+
+## Unreleased
+
+### Lesson
+- **Dropped the quiz.** All four correct answers were the second option, and in
+  three of the four that option was also the longest. A reader who has sat a
+  standardized test could score full marks without reading a question, so the
+  step measured nothing. The lesson is nine steps now and ends on
+  "Explore on your own". A saved position on the old step 10 lands there.
+- **Dropped the per-line arithmetic from the side panel.** Every line you clicked
+  printed its own |V|, angle, `V1 V2 sin0 / X` against actual, and R, X and R/X.
+  Step 2 teaches that equation with a widget built for it; repeating the algebra
+  on each selection was the densest thing in the panel and taught nobody
+  anything. What a line carries, how close it is to its limit, how hot it is and
+  where its flow would go if it tripped all stay.
+
+### Known gaps
+These came out of reading the lesson as an ECE undergraduate would. None is fixed.
+- Per unit is never introduced, so `|V| 1.0000` and "within about 3% of 1.0" are
+  1.0 of nothing, and `P = V1 V2 sin0 / X` yields megawatts from two voltages and
+  a reactance without the base ever being named.
+- Step 2 drops R with no comment. One clause would do it: on transmission lines
+  X is several times R, so R sets the losses but barely moves the flow split.
+- The panel's "78 MW and 5 MVAr, so 78 MVA in all" does not add up unless you
+  already know it is the magnitude of P + jQ, which the page never writes.
+- The lesson's only failure mode is thermal, but step 7's event log sheds load
+  for falling voltage and can collapse an island. That arrives unannounced.
+- 31 substations against a 37-bus case: a substation can hold several buses at
+  different voltages, and nothing says so.
+
+## 2026-12-18
+
+### Model
+- **Replaced the DC power flow with a full AC solve** (Newton-Raphson, polar) on
+  the Texas A&M Hawaii 37-bus case via ORNL/GridKit. Buses are PQ, PV or slack,
+  PV buses hold voltage until their vars run out, and each island picks its own
+  slack to carry its losses. The solve lands on the case's own solved state:
+  |V| within 5e-5 pu, branch P within 0.06 MW, losses 18.38 MW against 18.39.
+  Branch loading is apparent power against the case's MVA rating, not real power.
+  A failure to converge is voltage collapse, not a bug: the island sheds 8% and
+  retries up to six times, then goes dark.
+
+### Map
+- **Put the grid on the real island.** A 221 x 145 height grid of Oahu, about
+  330 m a cell, one byte each, base64 in the page: 43 KB of the build. Built from
+  AWS Terrain Tiles by `tools/mkterrain.py`. Pearl Harbour is carved in by hand,
+  because the tiles flatten sheltered water to a few metres above sea level and
+  no threshold can separate it from the plain around it.
+- **Made the island read as terrain.** Three separate defects: at true scale the
+  island is 50 wide to 1 tall and reads as a pancake, so relief is exaggerated
+  2.4 times as on any relief model; lighting a 330 m DEM cell by cell put speckle
+  over every slope, so the shading normals are blurred while the mesh is not; and
+  a plain mean planed the crests off, so each cell now leans part way toward its
+  tallest pixel and Kaala is 23 m short instead of 45.
+- **Put the towers back under their own wires.** `iso()` adds the ground under
+  whatever is being drawn, and the tower closure was handing it heights that
+  already included the ground, so it counted twice and every tower on high land
+  floated a hillside above its conductor, shadow left behind on the ridge. Their
+  feet also now go on the ground rather than on the span's clearance height,
+  which had 23 of 103 towers hanging over gullies.
+- **Stopped tripped lines from looking like they carry power.** The canvas keeps
+  `lineDashOffset` between strokes, so a dead branch inherited the offset of
+  whichever live branch was drawn before it and appeared to crawl.
+- **Put each plant's output on the map**, as a share of its limit, riding on the
+  end of its own name label in the colors the lines use. A separate floating tag
+  was tried first and was wrong twice over: label thinning left percentages
+  belonging to nothing, and forcing six through produced overlaps.
+- **Made rotating the map work without a modifier key**, and showed the pan and
+  rotate gestures where they are needed.
+
+### Doing things
+- **Undo the last thing you did**, and Ctrl+Z. It keeps whole snapshots of the
+  sim, not a list of things to put back, because a trip starts a cascade: one
+  press after the step 7 cascade returns all 16 branches, the 23 events and the
+  load that was shed.
+- **Right-click a line to trip it**, the same call the panel's button makes. It
+  fires only if the pointer moved 4 px or less, which keeps it clear of
+  right-drag-to-rotate.
+- **Show how much room each plant has left**, as a table of the six dispatchable
+  plants against their limits. Headroom is measured against the dispatch set
+  point, not total output, or a plant with wind on the same bus reads over its
+  limit.
+- **Say when the line trips.**
+
+### Page
+- **Added a tour of the controls**: six stops on how to drive the page, as
+  distinct from the lesson, which is about power systems. It opens once.
+- **Quietened the page around the map, then the map itself.** Twelve buttons
+  stood on the island at full contrast while the power lines, the actual subject,
+  were the faintest thing on screen. The controls are translucent until hover or
+  focus, orange now means only that the model is stopped, two spin buttons are
+  gone, and site labels thin by screen-space halo and importance so crowded names
+  drop and zooming brings them back.
+- **Stopped the divider widget reading P as part of X.** "X = 1.50 MW" was the
+  reactance ratio and the power run together.
+
+## 2026-12-17
+
+- First version: the Oahu cascade lesson and the fictional town explainer, two
+  browser-only explainers with no package.json, no bundler and no dependencies,
+  each building into one self-contained `index.html`.

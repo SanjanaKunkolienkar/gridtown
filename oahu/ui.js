@@ -719,13 +719,6 @@ $('det').addEventListener('click', e => {
 });
 
 // ===== Lesson =====
-const QUIZ = [
-  { q: 'A line carrying 80 MW trips. Where do those 80 MW go?', o: ['Nowhere: they are lost until the line is repaired', 'Onto the remaining paths, mostly the ones running parallel to it', 'Back into the power plant', 'All of it onto the single shortest path left'], a: 1, why: 'KCL still holds at every substation, so the flow re-spreads at once over what is left, in proportion to how easy each path is.' },
-  { q: 'Two lines join the same two substations. Line A has half the reactance of line B. How do they share 150 MW?', o: ['75 MW each', 'A carries 100 MW, B carries 50 MW', 'A carries 50 MW, B carries 100 MW', 'A carries all 150 MW'], a: 1, why: 'It is a current divider: each share is inversely proportional to X, so A takes twice what B takes.' },
-  { q: 'What does it mean for a grid to be N-1 secure?', o: ['It has N lines and one spare', 'Every branch stays within its limit after the loss of any one element', 'It never has outages', 'It can serve 1% more demand than today'], a: 1, why: 'Operators check every single outage ahead of time. If none of them overloads anything, the grid is N-1 secure.' },
-  { q: 'In the cascade, why did the last Pearl City–Waipahu circuits fail within a second of each other?', o: ['The same storm hit them', 'Each failure pushed the same flow onto fewer circuits, so the survivors were more overloaded and heated faster', 'The operator switched them off', 'Their limits dropped after the first trip'], a: 1, why: 'Three circuits at 105% became two at 144%, then one at 230%. A cascade speeds up as it goes.' },
-];
-const quizAns = QUIZ.map(() => -1);
 const STEPS = [
   { t: 'Meet the grid', set: { load: 1 },
     body: () => `<p>This is Oahu, with a synthetic model of its high-voltage grid built at Texas A&amp;M. It is not the real grid, but it is built to behave like one: 31 substations, 89 branches (power lines plus transformers) and about 1,140 MW of customer demand.</p>
@@ -781,9 +774,6 @@ const STEPS = [
       <div id="gen"></div>`,
     task: 'Once the circuit trips, drag the slider until the other three drop below 100%, before they overheat.', done: () => S.shift > 0 && !S.cfg.op && S.t > 32 && S.line.filter(s => !s.on).length <= 2 && served(S) > TOTAL * st.load * .995 && !S.line.some((s, i) => s.on && s.mva / LINES[i].rate > 1),
     ok: () => `You held it: ${S.line.filter(s => !s.on).length === 1 ? 'one line out' : 'only a little damage'} and every customer keeps power. Anywhere from about 70 to 105 MW works. Push it much further and the extra flow overloads the Turtle transformer instead. Real control rooms make this kind of move ahead of time (security-constrained dispatch), so the grid is N-1 secure again before anything trips.` },
-  { t: 'Check yourself', set: { load: 1 },
-    body: () => `<div class="quiz">${QUIZ.map((q, k) => `<fieldset><legend>${k + 1}. ${esc(q.q)}</legend>${q.o.map((o, j) => `<button type="button" data-q="${k}" data-o="${j}" class="${quizAns[k] === j ? (j === q.a ? 'right' : 'wrong') : ''}">${esc(o)}</button>`).join('')}${quizAns[k] === q.a ? `<p class="why">${esc(q.why)}</p>` : quizAns[k] >= 0 ? '<p class="why">Not quite. Try another answer.</p>' : ''}</fieldset>`).join('')}</div>`,
-    task: 'Answer all four questions.', done: () => quizAns.every((v, k) => v === QUIZ[k].a), ok: () => 'All four right. You have the core idea of contingency analysis and cascading outages.' },
   { t: 'Explore on your own', set: { load: 1 },
     body: () => `<p>Everything is unlocked. Change demand, trip any line, and switch the operator on or off.</p>
       <div class="row"><label for="dem">Demand</label><output id="demV"></output><input id="dem" type="range" min="80" max="125" cur="1"></div>
@@ -837,7 +827,6 @@ function wire() {
   if ($('opRun')) $('opRun').onclick = () => { st.op = 1; reset(); running = true; $('shift').value = 0; $('shiftV').textContent = '0 MW'; };
   if ($('dem')) { $('dem').value = Math.round(st.load * 100); $('demV').textContent = $('dem').value + '%'; $('dem').oninput = () => { st.load = free1.load = +$('dem').value / 100; $('demV').textContent = $('dem').value + '%'; n1 = null; $('n1Out').innerHTML = ''; reset(); snap(); }; }
   if ($('opT')) { $('opT').checked = !!st.op; $('opT').onchange = () => { st.op = free1.op = S.cfg.op = $('opT').checked ? 1 : 0; S.opT = 0; snap(); }; }
-  $('lesson').querySelectorAll('[data-q]').forEach(b => b.onclick = () => { quizAns[+b.dataset.q] = +b.dataset.o; renderLesson(); });
 }
 // Which plant has room left. S.G carries renewable output too, so the headroom
 // question is about S.gset against pmax: wind and solar are not yours to turn up.
@@ -952,7 +941,7 @@ addEventListener('keydown', e => {
   else if (e.key === 't' || e.key === 'T') $('topBtn').click();
   else if (e.key === 'r' || e.key === 'R') $('dragBtn').click();
 });
-const snap = () => { try { window.claude?.hot?.snapshot?.(() => ({ step: cur, free1, quizAns, done })); } catch (e) {} };
+const snap = () => { try { window.claude?.hot?.snapshot?.(() => ({ step: cur, free1, done })); } catch (e) {} };
 
 // ===== Tour of the controls =====
 // What the lesson does not cover: how to drive the page. It runs itself once on
@@ -1085,7 +1074,7 @@ function step_() { step(S, DT); }
 
 function start(saved) {
   if (saved && typeof saved === 'object' && saved.step != null) {
-    Object.assign(free1, saved.free1 || {}); (saved.quizAns || []).forEach((v, k) => quizAns[k] = v); (saved.done || []).forEach((v, k) => done[k] = v);
+    Object.assign(free1, saved.free1 || {}); (saved.done || []).forEach((v, k) => done[k] = v);
   }
   let s0 = saved && saved.step != null ? saved.step : 0;
   try { if (saved?.step == null) s0 = +(localStorage.getItem('gridtown-oahu-step') || 0); } catch (e) {}

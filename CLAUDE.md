@@ -6,6 +6,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Two browser-only explainers of power grid behavior, drawn as isometric dioramas. No package.json, no bundler, no dependencies: each one builds into a single self-contained `index.html`.
 
+## Keeping the log
+
+`CHANGELOG.md` is the running record of what changed and why, newest first, with
+an **Unreleased** section at the top. Add an entry there with any change a reader
+of the page would notice: a feature, a fix they would see, a lesson rewrite. Say
+what it does and, when it is not obvious, what was wrong before. Skip refactors
+and test-only changes. Its **Known gaps** list holds problems found but not
+fixed; take an item out when it is fixed, and move it into the entry.
+
 ## Commands
 
 Build. `build.sh` is POSIX `sh`, so run it with the Bash tool, not PowerShell.

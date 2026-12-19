@@ -4,7 +4,7 @@ Interactive, browser-only explainers of power grid behavior, drawn as isometric 
 
 ## `oahu/`: one tripped line, one blackout (undergraduate lesson)
 
-A 10-step guided lesson for ECE undergraduates on line outages and cascading failures, run live on the Texas A&M **Hawaii Synthetic Grid, 37 buses** (Oahu), solved with a full AC power flow in the browser.
+A 9-step guided lesson for ECE undergraduates on line outages and cascading failures, run live on the Texas A&M **Hawaii Synthetic Grid, 37 buses** (Oahu), solved with a full AC power flow in the browser.
 
 1. Meet the grid
 2. Power splits like current (current-divider widget)
@@ -14,8 +14,7 @@ A 10-step guided lesson for ECE undergraduates on line outages and cascading fai
 6. A hot evening (110% demand breaks N-1 security)
 7. Watch the cascade (Pearl City–Waipahu, 1 outage becomes 16, about 1,040 MW lost)
 8. Stop it in time (shift generation from Waipahu to Kalaeloa)
-9. Check yourself (quiz)
-10. Explore on your own
+9. Explore on your own
 
 The map can be rotated, tilted and switched to a top-down view.
 
@@ -31,6 +30,8 @@ a first visit and from the **How to use** button after that.
 The first version: a made-up town with a DC power flow, island frequency dynamics (inertia, droop governors, AGC), thermal and distance-relay trips, under-frequency load shedding, and an operator who redispatches with PTDFs. Four scenarios: calm afternoon, heat wave, big plant trip, storm at the nuclear plant.
 
 ## Working on it
+
+[CHANGELOG.md](CHANGELOG.md) is the running log of what has changed and why.
 
 Edit the parts, then rebuild the page:
 
