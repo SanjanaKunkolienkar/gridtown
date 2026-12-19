@@ -146,7 +146,14 @@ no third-party package either. Delete that cache to refetch.
   too. Only user actions go in: a scheduled outage is the model's.
 - Right-clicking a branch on the map trips it, the same call the panel's **Trip this line** makes, with
   the same guard: in service, energized, no planning preview up. It fires on pointerup only if the
-  pointer moved 4 px or less, which is what keeps it clear of right-drag-to-rotate.
+  pointer moved 4 px or less, which is what keeps it clear of right-drag-to-rotate. Right-clicking a
+  branch that is already out closes it again instead, the panel's **Put this line back in service**.
+- `closeLine(S, i)` is the inverse of `tripLine`. The line comes back **cold** (`heat = 0`), so a close
+  onto a standing overload simply heats up and trips straight back out, which is the point. A close is
+  also an attempt at **restoration**: every bus the line can now reach has `dead` cleared and `served`
+  put back to 1, and `network()` is left to decide whether the grid can hold them. After the step 7
+  cascade it usually cannot, and closing one branch collapses the lot, which is honest but harsh. If that
+  wants softening, the lever is how much load the close offers back, not the close itself.
 - A plant's output as a share of its limit rides on the end of its own name label, as `tag()`'s `ex`
   argument: a colored chip inside the same box, in the colors the lines use. It was a separate floating
   tag first, which is wrong twice over, because a bare percentage belongs to nothing once the name is
@@ -171,19 +178,26 @@ no third-party package either. Delete that cache to refetch.
 
 ## Lesson and UI state (oahu/ui.js)
 - The lesson is the `STEPS` array: each step carries a `set` config, `body`, a `task` with its `done()` predicate, and optional `help` and `names`. `goStep(i)` rebuilds the sim from that step's config, so a step's text may assume only what its own config produces.
-- **A site is named only when it is asked for.** Thirty-one names bury the lines, and thinning them by
-  screen room still left about a dozen standing over the island. So the map starts with no names but the
-  step's own: `hov` (set from `siteNear` first, then `hit`, on a `pointermove` with no button down) names
-  what the pointer is on, `sel` names the selection, and a step's `names` pin the places its text sends
-  the reader to find. Point at a substation and it names itself; point at a line and both of its ends do,
-  which is why `siteNear` goes first, since `hit()` answers lines before substations and a pointer resting
-  on a substation lands on a line that ends there.
-  - Everything drawn now passes `force` to `tag()`, so nothing is dropped: there are only ever a handful,
-    and a pinned name must not go missing because a hot line's percentage got to that spot first.
-    `SITE_ORDER`, `siteRank` and `LABGAP` still exist and still order the draw, but with this few labels
-    the screen-room test has nothing left to thin.
+- **Nothing on the map is named by default.** Thirty-one names bury the lines, and thinning them by
+  screen room still left about a dozen standing over the island, so no name is drawn until it is asked
+  for: `hov` (set from `siteNear` first, then `hit`, on a `pointermove` with no button down) names what
+  the pointer is on, and `sel` names the selection. Point at a substation and it names itself; point at a
+  line and both of its ends do, which is why `siteNear` goes first, since `hit()` answers lines before
+  substations and a pointer resting on a substation lands on a line that ends there.
+  - Steps carry no `names` any more. Every step whose task sends the reader to a particular place also
+    has a `help` button that goes there, so none of them needs a pinned label.
+  - Everything drawn passes `force` to `tag()`, so nothing is dropped: there are only ever a handful, and
+    the screen-room test has nothing left to thin. `SITE_ORDER`, `siteRank` and `LABGAP` still order the
+    draw.
   - There is no hover on a touch screen, so there a name comes from tapping. `pointermove` with a button
-    down is a drag and returns early, and `pointerleave` clears `hov`.
+    down is a drag and returns early, and `pointerleave` clears `hov`. Page copy about pointing has to go
+    through the `.g-fine` / `.g-coarse` spans, as the gesture hints do.
+- **`hcard()` is the substation readout under the pointer**: voltage, demand, fuel and plant output,
+  spare, renewables, reactive output against its var limits, power factor, and how many branches land
+  there. It is a strict subset of the Selected panel and reads the same numbers, so the two cannot
+  disagree, and it is hidden entirely on a coarse pointer. Power factor is 1.00 by construction at a
+  load-only site, because the case has unity power factor loads, and the card says so rather than
+  printing it as if it were measured.
 - The controls standing on the map are translucent and muted until hover or focus. Orange on `#runBtn`
   means the model is **stopped**, not that the button matters: `ui()` toggles `.go` on it.
 - Progress is kept in `localStorage['gridtown-oahu-step']`, and mirrored through `window.claude.hot.snapshot/ready` so the page survives a hot reload as an artifact.

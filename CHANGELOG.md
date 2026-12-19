@@ -3,6 +3,41 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## 1.3
+
+### Doing things
+- **Put a line back in service.** There was no way to close a breaker again: a line
+  you tripped stayed tripped until you pressed Undo or reset the step. A line that
+  is out now carries the button, and right-clicking it on the map does the same, so
+  the gesture works both ways. The line comes back **cold**, so closing it onto an
+  overload that is still there just heats it up and trips it straight back out.
+  A close is also an attempt at restoration: every bus the line can reach is offered
+  its customers back, and the model decides whether the grid can actually hold them.
+  After the step 7 cascade it usually cannot, and the log says so.
+
+### Map
+- **Point at a substation to see what it is**: voltage in per unit, demand, fuel and
+  plant output against capacity, spare, wind and solar, reactive output against the
+  machines' var limits, power factor, and how many branches land there. The name
+  alone says where you are; this says what is there, without having to click. It is
+  a strict subset of the Selected panel and reads the same numbers.
+- **No name is on the map until it is asked for.** 1.2 still pinned the places each
+  step's text mentioned, which left a handful standing over the island at all times.
+  Every step that sends the reader somewhere already has a button that goes there,
+  so the pins are gone and the map is clean.
+- Copy that says to point at something now says to tap on a touch screen, through
+  the same spans the gesture hints use. The hover card is off there entirely.
+- The legend said "line loading, and plant output" when a plant's figure is only on
+  screen while its name is.
+
+### Known gaps
+- **Live conductors are drawn across blacked-out ground with no depth cue.** After
+  the step 7 cascade the whole east is dark and carries no power at all, while the
+  west is lit and flowing; but the west's conductors project across the top of the
+  east, so the picture reads as power flowing into dark houses. The model is right
+  and was checked across the whole cascade: no site is ever drawn dark while its own
+  branches carry power. It is the drawing that misleads.
+
 ## 1.2
 
 ### Map

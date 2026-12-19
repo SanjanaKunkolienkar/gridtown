@@ -552,11 +552,11 @@ function draw() {
   });
   // Thirty-one names at once bury the lines, which are the thing being taught, and
   // thinning them by screen room still left a dozen standing over the island. So a
-  // name is drawn only when it is asked for: point at a substation and it names
-  // itself, point at a line and both of its ends do. Beyond that only the selection
-  // keeps its name, so the map and the side panel agree, and the names a step's
-  // task sends the reader out to find.
-  const keep = new Set(), ask = new Set(STEPS[cur].names || []);
+  // name is drawn only when it is asked for, and nothing is named by default: point
+  // at a substation and it names itself, point at a line and both of its ends do,
+  // and the selection keeps its name so the map and the side panel agree. A step
+  // that sends the reader to a particular place gives them a button that goes there.
+  const keep = new Set();
   const ends = i => { const l = LINES[i]; keep.add(siteOf(l.a).n); keep.add(siteOf(l.b).n); };
   if (hov && hov.site) keep.add(hov.site);
   if (hov && hov.line != null) ends(hov.line);
@@ -564,10 +564,8 @@ function draw() {
   if (sel && sel.line != null) ends(sel.line);
   shown.length = 0;
   // Only a handful are ever on screen now, so every one of them is drawn: the
-  // screen-room test that used to thin thirty-one names has nothing left to thin,
-  // and a step's pinned name must not go missing just because a hot line's
-  // percentage got there first. What the pointer is on goes down before the rest.
-  const order = SITE_ORDER.filter(s => keep.has(s.n)).concat(SITE_ORDER.filter(s => ask.has(s.n) && !keep.has(s.n)));
+  // screen-room test that used to thin thirty-one names has nothing left to thin.
+  const order = SITE_ORDER.filter(s => keep.has(s.n));
   order.forEach(s => {
     const [sx, sy] = toScr(iso(s.x, s.y, s.z + 1.6));
     // A plant carries how hard it is working on the end of its own name, in the
@@ -618,11 +616,11 @@ function tag(x, y0, text, dot, bold, heat, force, gap = 0, ex = null) {
 const ptr = new Map(); let downAt = null, downBtn = 0, moved = 0, pinch = null, orbit = false, orbitMode = false;
 // What the pointer is over. Site names are drawn for this and little else, so
 // pointing at the map is how you read its names.
-let hov = null;
+let hov = null, hovXY = [0, 0];
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.offsetX, e.offsetY]); downAt = [e.offsetX, e.offsetY]; downBtn = e.button; moved = 0; orbit = e.button === 2 || e.shiftKey || orbitMode; cv.classList.add('drag'); if (ptr.size === 2) pinch = two(); });
 cv.addEventListener('pointermove', e => {
-  if (!ptr.has(e.pointerId)) { const h = hit(e.offsetX, e.offsetY); hov = siteNear(e.offsetX, e.offsetY) || h; cv.style.cursor = h ? 'pointer' : ''; return; }
+  if (!ptr.has(e.pointerId)) { const h = hit(e.offsetX, e.offsetY); hov = siteNear(e.offsetX, e.offsetY) || h; hovXY = [e.offsetX, e.offsetY]; cv.style.cursor = h ? 'pointer' : ''; hcard(); return; }
   const [px, py] = ptr.get(e.pointerId); ptr.set(e.pointerId, [e.offsetX, e.offsetY]);
   if (ptr.size === 2) {
     const t = two();
@@ -642,15 +640,16 @@ const up = e => {
     // whatever line it landed on. The same guard as the panel button: in service,
     // energized, and not while a planning preview is up.
     if (downBtn === 2 && sel && sel.line != null && !view) {
-      const l = LINES[sel.line];
-      if (S.line[sel.line].on && !S.bus[l.a].dead) { mark('Tripped ' + LINES[sel.line].n); tripLine(S, sel.line, 'was opened by you', 'you'); running = true; stepping = 0; }
+      const l = LINES[sel.line], i = sel.line;
+      if (S.line[i].on && !S.bus[l.a].dead) { mark('Tripped ' + LINES[i].n); tripLine(S, i, 'was opened by you', 'you'); running = true; stepping = 0; }
+      else if (!S.line[i].on) { mark('Put ' + LINES[i].n + ' back in service'); closeLine(S, i); running = true; stepping = 0; }
     }
     ui(true);
   }
   downAt = null;
 };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-cv.addEventListener('pointerleave', () => { hov = null; });
+cv.addEventListener('pointerleave', () => { hov = null; hcard(); });
 cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.offsetX, e.offsetY, Math.exp(-e.deltaY * .0015)); }, { passive: false });
 function two() { const [a, b] = [...ptr.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), a: Math.atan2(b[1] - a[1], b[0] - a[0]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; }
 function zoomAt(sx, sy, k) {
@@ -688,7 +687,7 @@ function siteNear(sx, sy) {
 function focusLine(i, z = 1.4) { flyToW(LP[i].wm, Math.max(cam.z, z)); autoFit = false; }
 
 // ===== Panel: details of the selection =====
-const CAT = { start: ['First outage', '#ff5a1f'], you: ['You', '#ff5a1f'], trip: ['Overheated', '#d4361f'], island: ['Split', '#6b4fbf'], shed: ['Customers cut', '#c98a00'], dark: ['Blackout', '#46555a'], op: ['Operator', '#0d7a76'], uvls: ['Low voltage', '#b47a00'], collapse: ['Voltage collapse', '#8e1b1b'] };
+const CAT = { start: ['First outage', '#ff5a1f'], you: ['You', '#ff5a1f'], trip: ['Overheated', '#d4361f'], island: ['Split', '#6b4fbf'], shed: ['Customers cut', '#c98a00'], dark: ['Blackout', '#46555a'], op: ['Operator', '#0d7a76'], uvls: ['Low voltage', '#b47a00'], collapse: ['Voltage collapse', '#8e1b1b'], join: ['Back on', '#0d7a76'] };
 const catOf = e => CAT[e.cat] || ['Event', '#46555a'];
 const fmt = n => Math.round(n).toLocaleString('en-US');
 const clock = t => { t = Math.floor(t + 1e-6); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
@@ -717,6 +716,9 @@ function details() {
       if (!view) h += `<button class="danger" data-trip="${i}" type="button" title="Or right-click the line on the map">Trip this line</button>`;
     } else if (!s.on) {
       h += `<p class="sub">Out of service: it ${esc(s.why)}.</p>`;
+      // The line comes back cold. If what overloaded it is still there it will heat
+      // up and go straight back out, which is the point.
+      if (!view) h += `<button class="restore" data-close="${i}" type="button" title="Or right-click the line on the map">Put this line back in service</button>`;
       if (s.before) {
         const moves = LINES.map((m, j) => ({ j, a: s.before[j], b: S.line[j].flow, bs: S.line[j].mva })).filter(t => t.j !== i && S.line[t.j].on)
           .sort((p, q) => Math.abs(Math.abs(q.b) - Math.abs(q.a)) - Math.abs(Math.abs(p.b) - Math.abs(p.a))).slice(0, 4);
@@ -750,30 +752,91 @@ function details() {
   }
   setHTML(el, `<h3 class="sec">Selected</h3>` + h);
 }
+// What a substation is, without having to click it. The name alone says where you
+// are; this says what is there. It is a strict subset of the Selected panel and
+// reads the same numbers, so the two can never disagree.
+//
+// Power factor is worth being careful about. This case has unity power factor
+// loads, so at a site that only draws power the figure is 1.00 by construction and
+// saying so is more honest than printing it as if it were measured. Where there are
+// machines it is their own, and it moves: a generator holding its bus voltage up
+// swings its vars about, and the card shows it against the limits it has to stay in.
+function hcard() {
+  const el = $('hcard');
+  if (!hov || !hov.site) { if (!el.hidden) { el.hidden = true; el._h = ''; } return; }
+  const s = SITES.find(x => x.n === hov.site);
+  const dead = s.buses.every(i => S.bus[i].dead), f = lit(s);
+  const dem = s.buses.reduce((a, i) => a + demand(S, i), 0);
+  const set = s.buses.reduce((a, i) => a + (S.bus[i].dead ? 0 : S.gset[i]), 0);
+  const rg = s.buses.reduce((a, i) => a + (S.bus[i].dead ? 0 : S.ren[i]), 0);
+  const q = s.buses.reduce((a, i) => a + (S.bus[i].dead ? 0 : (S.qg[i] || 0)), 0);
+  const qmx = s.buses.reduce((a, i) => a + BUSES[i].qmax, 0), qmn = s.buses.reduce((a, i) => a + BUSES[i].qmin, 0);
+  const vb = s.buses.filter(i => !S.bus[i].dead && S.vm[i] > .2);
+  const nl = LINES.filter((l, k) => s.buses.includes(l.a) || s.buses.includes(l.b)).length;
+  const out = LINES.filter((l, k) => !S.line[k].on && (s.buses.includes(l.a) || s.buses.includes(l.b))).length;
+  const fuel = { oil: 'Oil', coal: 'Coal and oil', bio: 'Biofuel' }[s.fuel] || '';
+  const ren = { wind: 'Wind', solar: 'Solar' }[s.rk] || '';
+  const row = (k, v, c) => `<dt>${k}</dt><dd${c ? ` style="color:${c}"` : ''}>${v}</dd>`;
+  let h = `<h5>${esc(s.n)}</h5><p class="kv">${s.kv.join(' and ')} kV${s.buses.length > 1 ? `, ${s.buses.length} buses` : ''}${dead ? ' · dark' : ''}</p><dl>`;
+  if (vb.length) {
+    const v = vb.reduce((a, i) => a + S.vm[i], 0) / vb.length;
+    const vc = v < .95 || v > 1.05 ? 'var(--bad)' : v < .97 || v > 1.03 ? 'var(--warn)' : '';
+    h += row('Voltage', `${v.toFixed(3)} pu`, vc);
+  }
+  if (dem > .5) h += row('Demand', `${fmt(dem)} MW`) + (f < .995 ? row('Served', pct(f), f > 0 ? 'var(--warn)' : 'var(--bad)') : '');
+  if (s.pmax) {
+    const fr = clamp(set / s.pmax, 0, 1);
+    h += row(fuel || 'Plant', `${fmt(set)} of ${fmt(s.pmax)} MW`, loadColor(fr));
+    h += row('Spare', `${fmt(Math.max(0, s.pmax - set))} MW`);
+  }
+  if (s.renCap) h += row(ren || 'Renewable', `${fmt(rg)} of ${fmt(s.renCap)} MW`, '#5aaa3c');
+  if (!dead && (s.pmax || s.renCap) && Math.abs(qmx - qmn) > .1) {
+    const atLim = q > qmx - .5 || q < qmn + .5;
+    h += row('Reactive', `${q >= 0 ? '+' : ''}${fmt(q)} MVAr`, atLim ? 'var(--warn)' : '');
+    h += row('Var limits', `${fmt(qmn)} to ${qmx >= 0 ? '+' : ''}${fmt(qmx)}`);
+  }
+  const P = set + rg;
+  if (!dead && P > .5) h += row('Power factor', `${(P / Math.hypot(P, q)).toFixed(3)}${Math.abs(q) < .05 ? '' : q > 0 ? ' lag' : ' lead'}`);
+  else if (!dead && dem > .5) h += row('Power factor', '1.00, no VAr load');
+  h += `</dl><p class="fin">${nl} branch${nl === 1 ? '' : 'es'} land${nl === 1 ? 's' : ''} here${out ? `, ${out} out` : ''}. Click for more.</p>`;
+  if (el._h !== h) { el._h = h; el.innerHTML = h; }
+  el.hidden = false;
+  // park it clear of the pointer, and flip it back inside when it would hang off
+  const r = el.getBoundingClientRect(), b = cv.getBoundingClientRect();
+  let x = hovXY[0] + 16, y = hovXY[1] + 16;
+  if (x + r.width > b.width - 6) x = hovXY[0] - r.width - 16;
+  if (y + r.height > b.height - 6) y = Math.max(6, hovXY[1] - r.height - 16);
+  el.style.left = Math.max(6, x) + 'px'; el.style.top = Math.max(6, y) + 'px';
+}
 function siteBeyond(i) {
   const l = LINES[i]; S.line[i].on = 0; const I = islandOf(S); S.line[i].on = 1;
   const a = I.find(I => I.set.has(l.a)), b = I.find(I => I.set.has(l.b)), small = a.buses.length < b.buses.length ? a : b;
   return [...new Set(small.buses.map(x => BUSES[x].n))].join(' and ');
 }
 $('det').addEventListener('click', e => {
-  const t = e.target.closest('[data-trip]'); if (!t) return;
-  mark('Tripped ' + LINES[+t.dataset.trip].n);
-  tripLine(S, +t.dataset.trip, 'was opened by you', 'you'); running = true; stepping = 0; ui(true);
+  const t = e.target.closest('[data-trip]');
+  if (t) {
+    mark('Tripped ' + LINES[+t.dataset.trip].n);
+    tripLine(S, +t.dataset.trip, 'was opened by you', 'you'); running = true; stepping = 0; ui(true); return;
+  }
+  const c = e.target.closest('[data-close]'); if (!c) return;
+  mark('Put ' + LINES[+c.dataset.close].n + ' back in service');
+  closeLine(S, +c.dataset.close); running = true; stepping = 0; ui(true);
 });
 
 // The page's own version. Bump it with anything a reader would notice, and add
 // the matching entry to CHANGELOG.md and to #changes in body.html.
-const VERSION = '1.2';
+const VERSION = '1.3';
 
 // ===== Lesson =====
 const STEPS = [
-  { t: 'Meet the grid', set: { load: 1 }, names: ['Kahe', 'Kalaeloa', 'Waipahu', 'Honolulu'],
+  { t: 'Meet the grid', set: { load: 1 },
     body: () => `<p>This is Oahu, with a synthetic model of its high-voltage grid built at Texas A&amp;M. It is not the real grid, but it is built to behave like one: 31 substations, 89 branches (power lines plus transformers) and about 1,140 MW of customer demand.</p>
       <p>The big power plants sit mostly in the west, at Kahe, Kalaeloa and Waipahu. Most customers live in the east, around Honolulu. So power has to cross the island. The moving dashes show it doing that, and each line's color shows how close it is to its limit.</p>
-      <p class="note">Only a few places are named at a time, so the lines stay readable. Point at any substation and it names itself.</p>`,
+      <p class="note">The map is not labelled, so the lines stay readable.<span class="g-fine"> Point at any substation to see what it is.</span><span class="g-coarse"> Tap any substation to see what it is.</span></p>`,
     task: 'Click any power line on the map.', done: () => sel && sel.line != null,
     ok: () => 'The panel below the lesson now shows that line: how much it carries, its limit, and where its flow would go if it tripped. Substations are clickable too.' },
-  { t: 'Power splits like current', set: { load: 1 }, names: ['Pearl City', 'Waipahu'],
+  { t: 'Power splits like current', set: { load: 1 },
     body: () => `<p>If you know circuits, you already know most of this. Each substation is a node and KCL holds: power in equals power out. The real power a line carries is set by the voltage angle θ at its two ends:</p>
       <p class="eq">P = V₁V₂ sin(θ₁ − θ₂) ÷ X</p>
       <p>Every voltage here sits within about 3% of 1.0 and the angles are small, so sin θ ≈ θ and that is close to a current divider, with angle in place of voltage and reactance in place of resistance:</p>
@@ -784,13 +847,13 @@ const STEPS = [
     task: 'On the map, click one of the four Pearl City–Waipahu circuits running side by side.', help: ['Show me where', () => { focusLine(PCW[0], 1.6); }],
     done: () => sel && PCW.includes(sel.line),
     ok: () => `The four circuits are identical, so each carries the same share: ${fmt(Math.abs(S.line[PCW[0]].flow))} MW. Click another of the four to check.` },
-  { t: 'Every line has a limit', set: { load: 1 }, names: ['Kahuku'],
+  { t: 'Every line has a limit', set: { load: 1 },
     body: () => `<p>Current heats a conductor. A hot line expands and sags, and if it sags into a tree it shorts out and its breakers open. What heats it is current, and current carries both the real power the customers use and the reactive power the grid needs to hold its voltage up. So a branch limit is in MVA, covering both, and the colors show how much of it is in use.</p>
       <p>Going past 100% doesn't trip a line at once. It heats up over time, faster when the overload is bigger. That delay is the operators' window to fix things.</p>`,
     task: 'Find the busiest branch on the island right now: look for the warmest color.', help: ['Show me the busiest', () => { sel = { line: busiest()[0] }; focusLine(sel.line, 1.2); }],
     done: () => sel && sel.line === busiest()[0],
     ok: () => { const [k, v] = busiest(); return `${LINES[k].n} is at ${pct(v)}. It is the only line out of Kahuku, carrying the wind farm's output. Busy, but inside its limit.`; } },
-  { t: 'Trip a line: the flow has to go somewhere', set: { load: 1 }, names: ['Pearl City', 'Waipahu'],
+  { t: 'Trip a line: the flow has to go somewhere', set: { load: 1 },
     body: () => `<p>When a line opens, its power doesn't disappear. KCL still has to hold at every substation, so the flow instantly spreads over the paths that are left. Paths running parallel to the lost line pick up the most.</p>`,
     task: 'Select a Pearl City–Waipahu circuit, press Trip this line, and watch the other three.', help: ['Select one for me', () => { sel = { line: PCW[0] }; focusLine(PCW[0], 1.6); }],
     done: () => S.events.some(e => e.cat === 'you'),
@@ -806,7 +869,7 @@ const STEPS = [
       <div class="btns"><button class="go" id="n1Btn" type="button">Run the N-1 check</button></div><div id="n1Out"></div>`,
     task: 'Run the N-1 check at 110% demand.', done: () => n1 && n1.load === 1.1,
     ok: () => n1Sum(n1, true) + ' Click a row to preview that outage on the map.' },
-  { t: 'Watch the cascade', set: { load: 1.1, run: 0, view: [-157.93, 21.36] }, names: ['Pearl City', 'Waipahu'],
+  { t: 'Watch the cascade', set: { load: 1.1, run: 0, view: [-157.93, 21.36] },
     body: () => `<p>Here is what one of those violations looks like when it happens for real. Trip Pearl City–Waipahu #1: the other three jump to 105%, just over their limit, and start to heat.</p>
       <p>Then use <b>Step to next event</b> to go one failure at a time, and follow along in the event log.</p>
       <div class="btns"><button class="go" id="tripPC" type="button">Trip Pearl City–Waipahu #1</button></div>`,
@@ -814,7 +877,7 @@ const STEPS = [
     // limit. Under AC it pauses for 25 s mid-way, so a lull alone is not the end.
     task: 'Trip the line and follow the cascade to the end.', done: () => S.events.filter(e => e.cat === 'trip').length >= 6 && S.t - S.lastEv > 6 && !S.line.some((s, i) => s.on && s.mva / LINES[i].rate > 1),
     ok: () => { const lost = TOTAL * st.load - served(S), n = S.line.filter(s => !s.on).length; return `One outage became ${n}. Each failure forced the same power onto fewer paths, so the next one came sooner. When the last links into Honolulu went, ${fmt(lost)} MW (${pct(lost / TOTAL / st.load)} of demand) lost power: the east side had no plant left that could follow its demand.`; } },
-  { t: 'Stop it in time', set: { load: 1.1, view: [-157.93, 21.36], sched: [{ t: 2, line: 55, why: 'faulted and tripped' }] }, names: ['Pearl City', 'Waipahu', 'Kalaeloa'],
+  { t: 'Stop it in time', set: { load: 1.1, view: [-157.93, 21.36], sched: [{ t: 2, line: 55, why: 'faulted and tripped' }] },
     body: () => `<p>After the first trip the other circuits take about 18 seconds to overheat (several minutes in real life). That is the operator's window, and the only thing you can change inside it is the plants.</p>
       <p>Every plant runs at a set point somebody chooses, from zero up to its limit, and the set points have to add up to what customers are drawing that second, because a grid stores nothing. So you cannot just turn Waipahu down. One plant comes down only if another goes up by the same amount, which is what the slider does, two at once. Operators call it redispatch.</p>
       <p>It helps because moving the source moves the flow: every angle across the island shifts with it, so step 2's divider comes out differently. Waipahu sits west of the Pearl City corridor and pushes its output straight through it, while Kalaeloa reaches Honolulu over the 138 kV lines instead.</p>
@@ -971,7 +1034,7 @@ function ui(force) {
   if (sweep) { const k = sweep.res[Math.min(sweep.res.length - 1, Math.floor(sweep.t / .035))]; bn.hidden = false; bn.textContent = `Checking outage ${sweep.res.indexOf(k) + 1} of ${sweep.res.length}: ${LINES[k.k].n}`; }
   else if (view) { bn.hidden = false; bn.innerHTML = `<span>Preview: ${esc(LINES[view.k].n)} out. A planning study: nothing has tripped.</span><button type="button" id="live">Back to live</button>`; $('live').onclick = () => { view = null; ui(true); }; }
   else bn.hidden = true;
-  details(); actView(); logView(); genView(); shiftView();
+  details(); actView(); logView(); genView(); shiftView(); hcard();
   const bot = $('actSec').hidden && $('logSec').hidden;
   if ($('sideBot').hidden !== bot) $('sideBot').hidden = bot;
   const L = STEPS[cur];
@@ -1020,9 +1083,9 @@ const snap = () => { try { window.claude?.hot?.snapshot?.(() => ({ step: cur, fr
 const TKEY = 'gridtown-oahu-tour';
 const TOUR = [
   { t: 'The island and the grid', at: ['map', 'legend'],
-    p: `How to read the island. The moving dashes are power flowing, and which way they move is which way it goes. A line's color is how much of its limit it is using, from cool to hot. Substations are the dots: point at one and it names itself, and a plant's name carries the same figure for its own output on the end.` },
+    p: `How to read the island. The moving dashes are power flowing, and which way they move is which way it goes. A line's color is how much of its limit it is using, from cool to hot. Substations are the dots: <span class="g-fine">point at one and it names itself</span><span class="g-coarse">tap one and it names itself</span>, and a plant's name carries the same figure for its own output on the end.` },
   { t: 'Move around, and click things', at: ['map'],
-    p: `<span class="g-fine">Drag to pan, scroll to zoom, and shift-drag or right-drag to turn and tilt the island.</span><span class="g-coarse">One finger pans. Two fingers zoom, turn and tilt the island.</span> Point at anything to name it, and click it to see its numbers in the side panel.<span class="g-fine"> Right-click a line to trip it.</span>` },
+    p: `<span class="g-fine">Drag to pan, scroll to zoom, and shift-drag or right-drag to turn and tilt the island.</span><span class="g-coarse">One finger pans. Two fingers zoom, turn and tilt the island.</span> <span class="g-fine">Point at anything to name it, and click it to see its numbers in the side panel.</span><span class="g-coarse">Tap anything to name it and see its numbers in the side panel.</span><span class="g-fine"> Right-click a line to trip it.</span>` },
   { t: 'Turn it, or flatten it', at: ['viewBtns', 'zoomBtns'],
     p: `Face north again, or switch to a straight-down map. Rotate makes dragging turn the island instead of moving it. Below those, zoom in and out, or press Fit to put the whole island back in view.`,
     k: 'Keys: Q and E turn, T is top view, R is rotate mode.' },

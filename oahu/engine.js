@@ -322,6 +322,27 @@ function tripLine(S, i, why, cat = 'trip') {
   network(S);
 }
 
+// The inverse of tripLine: close the breakers again. The line comes back cold, so
+// if whatever overloaded it is still there it heats up and trips straight back out,
+// which is what reclosing onto a standing overload does in real life too.
+//
+// Closing a breaker is also an attempt at restoration. Every bus the line can now
+// reach is offered its customers back, and network() is left to decide whether the
+// grid can actually hold them: if there is not enough generation behind the line it
+// sheds them again, or kills the island again, and says so in the log. So putting
+// one line back after a cascade is not a magic undo, and it reads like the real job.
+function closeLine(S, i, why = 'was put back in service by you', cat = 'you') {
+  const s = S.line[i]; if (s.on) return;
+  s.on = 1; s.why = ''; s.tt = S.t; s.heat = 0; s.before = null; s.lost = 0;
+  const l = LINES[i], isl = islandOf(S);
+  for (const I of isl) if (I.set.has(l.a) || I.set.has(l.b)) for (const b of I.buses) { S.bus[b].dead = 0; S.bus[b].served = 1; }
+  logEv(S, cat, `${LINES[i].n} ${LINES[i].xf ? '' : 'line '}${why}.`, { line: i });
+  const k = isl.filter(I => I.buses.some(b => !S.bus[b].dead)).length;
+  if (k < S.nIsl) logEv(S, 'join', k > 1 ? `Two islands are joined back together. The grid is in ${k} pieces.` : 'The grid is in one piece again.', { line: i });
+  S.nIsl = k;
+  network(S);
+}
+
 function step(S, dt) {
   S.t += dt;
   for (const e of S.sched) if (!e.done && S.t >= e.t) { e.done = 1; tripLine(S, e.line, e.why || 'tripped', 'start'); }

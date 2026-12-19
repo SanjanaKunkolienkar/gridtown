@@ -62,7 +62,8 @@ aside>section[hidden]{display:none}
 <main class="app">
   <section class="stage" aria-label="Map of the grid">
     <canvas id="map" role="img" aria-label="Isometric map of Oahu's synthetic transmission grid. The lesson panel and event log describe what happens in text."></canvas>
-    <div class="legend" id="legend"><span>Line loading, and plant output (share of the limit)</span><div class="ramp"></div><div><span>0%</span><span>60%</span><span>100%</span><span>125%</span></div><span class="hint"><span class="g-fine">Drag to pan. Shift-drag or right-drag to rotate and tilt, or switch on Rotate.</span><span class="g-coarse">One finger pans. Two fingers zoom, rotate and tilt, or switch on Rotate.</span></span></div>
+    <div class="hcard" id="hcard" hidden aria-hidden="true"></div>
+    <div class="legend" id="legend"><span>Line and plant loading (share of the limit)</span><div class="ramp"></div><div><span>0%</span><span>60%</span><span>100%</span><span>125%</span></div><span class="hint"><span class="g-fine">Drag to pan. Shift-drag or right-drag to rotate and tilt, or switch on Rotate.</span><span class="g-coarse">One finger pans. Two fingers zoom, rotate and tilt, or switch on Rotate.</span></span></div>
     <p class="gesture"><span class="g-fine">Drag to pan. Shift-drag or right-drag to rotate, or switch on Rotate.</span><span class="g-coarse">One finger pans. Two fingers zoom and rotate.</span></p>
     <p class="banner" id="banner" hidden></p>
     <div class="bar" id="timeBar">
@@ -147,6 +148,16 @@ h3.sec{font:700 17px "Barlow Semi Condensed",sans-serif;margin:0 0 8px}
 .meter i{display:block;height:100%;border-radius:5px;background:var(--teal)}
 .mlab{display:flex;justify-content:space-between;gap:8px;font-size:14px;color:var(--mute)}
 .danger{background:var(--acc);border-color:var(--acc);color:#fff;width:100%;margin-top:6px}
+.restore{width:100%;margin-top:6px;border-color:var(--teal);color:var(--teal);font-weight:700}
+.hcard{position:absolute;z-index:6;pointer-events:none;min-width:208px;max-width:260px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;box-shadow:0 6px 22px rgba(0,0,0,.18);font-size:13px;line-height:1.35}
+.hcard[hidden]{display:none}
+.hcard h5{margin:0;font:700 16px/1.2 "Barlow Semi Condensed",Barlow,sans-serif}
+.hcard .kv{color:var(--mute);font-size:12px;margin:0 0 5px}
+.hcard dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1px 10px;margin:0}
+.hcard dt{color:var(--mute);white-space:nowrap}
+.hcard dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.hcard .fin{color:var(--mute);font-size:12px;margin:5px 0 0;border-top:1px solid var(--line);padding-top:4px}
+@media (pointer:coarse){.hcard{display:none}}
 #det h4{font:700 20px/1.15 "Barlow Semi Condensed",sans-serif;margin:0}
 #det .sub{color:var(--mute);font-size:14px;margin:2px 0 6px}
 #det ul{margin:4px 0 8px;padding-left:18px;font-size:15px}
