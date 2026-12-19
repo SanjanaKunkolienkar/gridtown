@@ -19,6 +19,10 @@ A 10-step guided lesson for ECE undergraduates on line outages and cascading fai
 
 The map can be rotated, tilted and switched to a top-down view.
 
+The lesson teaches the power system; a separate six-stop tour teaches the page itself. It dims
+everything, cuts a hole over one control at a time and puts a card beside it. It runs itself once on
+a first visit and from the **How to use** button after that.
+
 ## `town/`: GridTown, a fictional 16-substation town
 
 The first version: a made-up town with a DC power flow, island frequency dynamics (inertia, droop governors, AGC), thermal and distance-relay trips, under-frequency load shedding, and an operator who redispatches with PTDFs. Four scenarios: calm afternoon, heat wave, big plant trip, storm at the nuclear plant.

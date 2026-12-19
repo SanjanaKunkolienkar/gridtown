@@ -92,10 +92,18 @@ no third-party package either. Delete that cache to refetch.
 ## Lesson and UI state (oahu/ui.js)
 - The lesson is the `STEPS` array: each step carries a `set` config, `body`, a `task` with its `done()` predicate, and optional `help`. `goStep(i)` rebuilds the sim from that step's config, so a step's text may assume only what its own config produces.
 - Progress is kept in `localStorage['gridtown-oahu-step']`, and mirrored through `window.claude.hot.snapshot/ready` so the page survives a hot reload as an artifact.
+- The `TOUR` array is a separate thing from the lesson: six stops on how to drive the page, not on power
+  systems. `tourPlace()` dims the viewport with one SVG path (outer rect plus a rounded hole per target,
+  `fill-rule:evenodd`) and parks the card outside the holes, or low **inside** them when a target is too
+  big to stand beside, as the map is. Targets are element ids; one that is off (the legend below 900 px)
+  drops out by itself. It opens once, guarded by `localStorage['gridtown-oahu-tour']`, and only when the
+  reader is starting at step 1. Finishing it also calls `learnt()`, which retires the gesture hint.
 
 ## Testing
 - Browser checks use Playwright driving the Chrome that is already installed. Keep Playwright **out of the repo** (no package.json here): `npm i playwright` in a scratch folder, then `chromium.launch({ channel: 'chrome' })` so it drives that Chrome and downloads no browser of its own.
-- Build with `DEBUG=1` to expose `window.__gt` (S, LP, LINES, SITES, toScr, iso, cam, sel, cur, goStep, PCW), then load `file:///.../oahu/index.html`.
+- Build with `DEBUG=1` to expose `window.__gt` (S, LP, LINES, SITES, toScr, iso, cam, sel, cur, goStep, PCW, tourOpen, tourGo, tcur), then load `file:///.../oahu/index.html`.
+- The tour opens by itself on a fresh profile and swallows every click on the page. Any browser test that
+  is not about the tour has to dismiss it first: `document.getElementById('tourSkip').click()`.
 - Switch theme with `document.documentElement.dataset.theme = 'dark'`; a MutationObserver repaints. Check light and dark and a 420 px wide phone layout.
 - To select something on the map, click the canvas: `page.mouse.click` at `toScr(iso(x, y))` plus the canvas origin. Selection happens on pointerup and only if the pointer moved 4 px or less. `hit()` tries lines before substations, so a click at a substation centre usually lands on a line that terminates there; to select the substation, try a ring of offsets around it.
 - Run the step 7 cascade to the end, not just a few seconds. It goes quiet for 25 s in the middle and then resumes, and that lull is what hid a crash in the event log: every `logEv` category must have an entry in `CAT` in ui.js.

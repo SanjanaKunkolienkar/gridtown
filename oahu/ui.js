@@ -807,7 +807,7 @@ $('north').onclick = () => { const n = Math.round((VW.ty - Math.PI / 4) / (2 * M
 $('aboutBtn').onclick = () => $('about').showModal();
 $('aboutClose').onclick = () => $('about').close();
 addEventListener('keydown', e => {
-  if (e.target.closest('input,button,dialog')) return;
+  if (tourOn() || e.target.closest('input,button,dialog')) return;
   if (e.key === ' ') { e.preventDefault(); $('runBtn').click(); }
   else if (e.key === 'q' || e.key === 'Q') $('rotL').click();
   else if (e.key === 'e' || e.key === 'E') $('rotR').click();
@@ -815,6 +815,102 @@ addEventListener('keydown', e => {
   else if (e.key === 'r' || e.key === 'R') $('dragBtn').click();
 });
 const snap = () => { try { window.claude?.hot?.snapshot?.(() => ({ step: cur, free1, quizAns, done })); } catch (e) {} };
+
+// ===== Tour of the controls =====
+// What the lesson does not cover: how to drive the page. It runs itself once on
+// a first visit, and from the How to use button after that. Each stop dims the
+// page, cuts a hole over the control it is talking about, and puts a card by it.
+const TKEY = 'gridtown-oahu-tour';
+const TOUR = [
+  { t: 'The island and the grid', at: ['map', 'legend'],
+    p: `Real Oahu, with a synthetic model of its high-voltage grid laid on top: 31 substations and 89 branches. The moving dashes are power flowing, and a line's color is how much of its limit it is using.` },
+  { t: 'Move around, and click things', at: ['map'],
+    p: `<span class="g-fine">Drag to pan, scroll to zoom, and shift-drag or right-drag to turn and tilt the island.</span><span class="g-coarse">One finger pans. Two fingers zoom, turn and tilt the island.</span> Click any line or substation to see its numbers in the side panel.` },
+  { t: 'Turn it, or flatten it', at: ['viewBtns', 'zoomBtns'],
+    p: `Rotate the view, face north again, or switch to a straight-down map. Rotate makes dragging turn the island instead of moving it. Below those, zoom in and out, or press Fit to put the whole island back in view.`,
+    k: 'Keys: Q and E turn, T is top view, R is rotate mode.' },
+  { t: 'Time', at: ['timeBar'],
+    p: `The model runs while you watch. Pause it, change the speed, or press Step to next event to run until the next thing happens and stop there. Reset step puts the lesson step back the way it started.`,
+    k: 'Keys: space pauses and resumes.' },
+  { t: 'The lesson', at: ['lesson'],
+    p: `Ten steps, each with a Try it box holding something to do on the map. It ticks over to Done on its own when you have done it. Details of whatever you select, and the log of what has happened, appear underneath.` },
+  { t: 'The live numbers', at: ['hud'],
+    p: `The state of the grid right now: whether anything is wrong, the share of customers who still have power, and how many of the 89 branches are out.` },
+];
+let tcur = -1;
+const tourOn = () => !$('tour').hidden;
+const rrect = (x, y, w, h, r) => {
+  r = Math.min(r, w / 2, h / 2);
+  return `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${2 * r - w}a${r} ${r} 0 0 1 ${-r} ${-r}v${2 * r - h}a${r} ${r} 0 0 1 ${r} ${-r}z`;
+};
+function tourPlace() {
+  if (tcur < 0) return;
+  const els = (TOUR[tcur].at || []).map($).filter(e => e && e.getClientRects().length);
+  // On the phone layout the panel sits below the map, so bring the target into view first.
+  if (els.length) { const b = els[0].getBoundingClientRect(); if (b.top < 0 || b.bottom > innerHeight) els[0].scrollIntoView({ block: 'center' }); }
+  const VW_ = innerWidth, VH = innerHeight, pad = 7, g = 12;
+  let d = `M0 0H${VW_}V${VH}H0Z`, x0 = VW_, y0 = VH, x1 = 0, y1 = 0;
+  els.forEach(e => {
+    const b = e.getBoundingClientRect();
+    const x = Math.max(2, b.left - pad), y = Math.max(2, b.top - pad);
+    const w = Math.min(VW_ - 2, b.right + pad) - x, h = Math.min(VH - 2, b.bottom + pad) - y;
+    if (w <= 0 || h <= 0) return;
+    d += rrect(x, y, w, h, 12);
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h);
+  });
+  $('tourMask').firstElementChild.setAttribute('d', d);
+  if (x1 <= x0) { x0 = 0; x1 = VW_; y0 = 0; y1 = VH; }   // nothing on screen to point at: just center the card
+  const c = $('tourCard'), cw = c.offsetWidth, ch = c.offsetHeight;
+  // A big target, the map say, leaves nowhere outside it to stand: sit low inside
+  // it instead of dead center, so the island above stays visible.
+  const big = (x1 - x0) * (y1 - y0) > .45 * VW_ * VH, inside = y1 - ch - 62;
+  const top = big && inside > y0 + 10 ? inside
+    : VH - y1 - g - ch >= 10 ? y1 + g
+    : y0 - g - ch >= 10 ? y0 - g - ch
+    : clamp((VH - ch) / 2, 10, Math.max(10, VH - ch - 10));
+  c.style.top = Math.round(top) + 'px';
+  c.style.left = Math.round(clamp((x0 + x1) / 2 - cw / 2, 10, Math.max(10, VW_ - cw - 10))) + 'px';
+}
+function tourGo(i) {
+  tcur = clamp(i, 0, TOUR.length - 1);
+  const T = TOUR[tcur], last = tcur === TOUR.length - 1;
+  $('tourNo').textContent = `${tcur + 1} of ${TOUR.length}`;
+  $('tourH').textContent = T.t;
+  $('tourP').innerHTML = `<p>${T.p}</p>${T.k ? `<p class="keys">${T.k}</p>` : ''}`;
+  $('tourDots').innerHTML = TOUR.map((_, k) => `<i class="${k === tcur ? 'on' : ''}"></i>`).join('');
+  $('tourBack').hidden = !tcur;
+  $('tourNext').textContent = last ? 'Start the lesson' : 'Next';
+  tourPlace();
+}
+function tourOpen() {
+  if (tourOn()) return;
+  try { localStorage.setItem(TKEY, '1'); } catch (e) {}
+  $('tour').hidden = false;
+  tourGo(0);
+  $('tourNext').focus();
+  addEventListener('resize', tourPlace);
+}
+function tourClose(finished) {
+  if (!tourOn()) return;
+  $('tour').hidden = true; tcur = -1;
+  removeEventListener('resize', tourPlace);
+  if (finished) learnt();   // they have just been told the gestures, so retire the hint
+  $('tourBtn').focus();
+}
+$('tourBtn').onclick = () => tourOpen();
+$('tourSkip').onclick = () => tourClose(0);
+$('tourBack').onclick = () => tourGo(tcur - 1);
+$('tourNext').onclick = () => tcur === TOUR.length - 1 ? tourClose(1) : tourGo(tcur + 1);
+$('tour').addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); tourClose(0); }
+  else if (e.key === 'ArrowRight') $('tourNext').click();
+  else if (e.key === 'ArrowLeft' && tcur > 0) $('tourBack').click();
+  else if (e.key === 'Tab') {
+    const f = [...$('tourCard').querySelectorAll('button:not([hidden])')];
+    e.preventDefault();
+    f[(f.indexOf(document.activeElement) + (e.shiftKey ? f.length - 1 : 1) + f.length) % f.length].focus();
+  }
+});
 
 // ===== Loop =====
 let lastT = performance.now();
@@ -859,5 +955,7 @@ function start(saved) {
   S = newSim({ load: 1 }); compass(); resize();
   goStep(s0 || 0);
   requestAnimationFrame(frame);
+  let seen = 0; try { seen = localStorage.getItem(TKEY); } catch (e) {}
+  if (!seen && !s0) setTimeout(tourOpen, 500);
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
