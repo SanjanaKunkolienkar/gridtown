@@ -90,7 +90,15 @@ no third-party package either. Delete that cache to refetch.
 - `box`, `windows` and `house` draw only the faces turned toward the camera.
 
 ## Lesson and UI state (oahu/ui.js)
-- The lesson is the `STEPS` array: each step carries a `set` config, `body`, a `task` with its `done()` predicate, and optional `help`. `goStep(i)` rebuilds the sim from that step's config, so a step's text may assume only what its own config produces.
+- The lesson is the `STEPS` array: each step carries a `set` config, `body`, a `task` with its `done()` predicate, and optional `help` and `names`. `goStep(i)` rebuilds the sim from that step's config, so a step's text may assume only what its own config produces.
+- Site labels thin out on their own. `SITE_ORDER` ranks by `siteRank` (load, plant, and 24 MW a branch
+  for how many meet there, which is what keeps the Pearl City hub on the map), and `tag()` keeps `LABGAP`
+  of clear screen around each one, so crowded names drop and zooming in brings them all back: 13 of 31 at
+  the fitted view, all 31 by about 1.6x. A step's `names` pin the ones its task asks the reader to find,
+  and they are drawn first so they claim their room. Without that, step 2 can send you hunting for a
+  Pearl City label that is not there.
+- The controls standing on the map are translucent and muted until hover or focus. Orange on `#runBtn`
+  means the model is **stopped**, not that the button matters: `ui()` toggles `.go` on it.
 - Progress is kept in `localStorage['gridtown-oahu-step']`, and mirrored through `window.claude.hot.snapshot/ready` so the page survives a hot reload as an artifact.
 - The `TOUR` array is a separate thing from the lesson: six stops on how to drive the page, not on power
   systems. `tourPlace()` dims the viewport with one SVG path (outer rect plus a rounded hole per target,
@@ -101,7 +109,7 @@ no third-party package either. Delete that cache to refetch.
 
 ## Testing
 - Browser checks use Playwright driving the Chrome that is already installed. Keep Playwright **out of the repo** (no package.json here): `npm i playwright` in a scratch folder, then `chromium.launch({ channel: 'chrome' })` so it drives that Chrome and downloads no browser of its own.
-- Build with `DEBUG=1` to expose `window.__gt` (S, LP, LINES, SITES, toScr, iso, cam, sel, cur, goStep, PCW, tourOpen, tourGo, tcur), then load `file:///.../oahu/index.html`.
+- Build with `DEBUG=1` to expose `window.__gt` (S, LP, LINES, SITES, toScr, iso, cam, sel, cur, goStep, PCW, tourOpen, tourGo, tcur, labN, shown), then load `file:///.../oahu/index.html`.
 - The tour opens by itself on a fresh profile and swallows every click on the page. Any browser test that
   is not about the tour has to dismiss it first: `document.getElementById('tourSkip').click()`.
 - Switch theme with `document.documentElement.dataset.theme = 'dark'`; a MutationObserver repaints. Check light and dark and a 420 px wide phone layout.

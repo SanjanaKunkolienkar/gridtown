@@ -33,13 +33,18 @@ aside>section[hidden]{display:none}
 #map.drag{cursor:grabbing}
 .banner{position:absolute;left:50%;top:12px;transform:translateX(-50%);margin:0;max-width:calc(100% - 28px);font:600 15px/1.3 "Barlow Semi Condensed",sans-serif;background:#5b3fb5;color:#fff;padding:8px 14px;border-radius:10px;display:flex;gap:12px;align-items:center}
 .banner[hidden]{display:none}.banner button{white-space:nowrap;min-height:32px;padding:0 10px;background:#fff;color:#5b3fb5;border:0}
-.legend{position:absolute;left:14px;top:12px;display:grid;gap:4px;margin:0;font-size:13px;background:color-mix(in srgb,var(--bg) 86%,transparent);padding:8px 10px;border-radius:10px}
-.ramp{width:170px;height:10px;border-radius:5px;background:linear-gradient(90deg,#2fa6a0 0%,#40aa96 43%,#e9be32 61%,#ff781e 72%,#de2228 100%)}
+.legend{position:absolute;left:14px;top:12px;display:grid;gap:3px;margin:0;font-size:12.5px;color:var(--mute);background:color-mix(in srgb,var(--bg) 70%,transparent);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);padding:7px 9px;border-radius:10px}
+.ramp{width:160px;height:9px;border-radius:5px;background:linear-gradient(90deg,#2fa6a0 0%,#40aa96 43%,#e9be32 61%,#ff781e 72%,#de2228 100%)}
 .ramp+div{display:flex;justify-content:space-between;color:var(--mute)}
 .legend .hint{color:var(--mute);max-width:190px;margin-top:2px}
 .bar{position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding:0 70px 0 14px;pointer-events:none}
 .bar>*{pointer-events:auto}
-#runBtn{background:var(--acc);border-color:var(--acc);color:#fff;min-width:96px}
+#runBtn{min-width:96px}
+/* The controls stand around the map, so they stay quiet until you reach for one.
+   Orange on Run is a signal that the model is stopped, not decoration. */
+.bar button,.view button,.zoom button{background:color-mix(in srgb,var(--bg) 58%,transparent);border-color:transparent;color:var(--mute);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.bar button:hover,.view button:hover,.zoom button:hover,.bar button:focus-visible,.view button:focus-visible,.zoom button:focus-visible{background:var(--bg);color:var(--ink);border-color:var(--teal)}
+.bar #runBtn.go{background:var(--acc);border-color:var(--acc);color:#fff}
 .zoom{position:absolute;right:14px;bottom:14px;display:grid;gap:6px}
 .view{position:absolute;right:14px;top:12px;display:flex;gap:6px}
 .view button{min-width:44px;padding:0 10px;display:grid;place-items:center}
@@ -67,9 +72,7 @@ aside>section[hidden]{display:none}
       <button id="resetBtn" type="button">Reset step</button>
     </div>
     <div class="view" id="viewBtns">
-      <button id="rotL" type="button" aria-label="Rotate left" title="Rotate left (Q)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v5h5"/></svg></button>
       <button id="north" type="button" aria-label="Face north and reset the tilt" title="Face north"><svg viewBox="0 0 24 24" width="26" height="26"><g id="needle" style="transform-origin:12px 12px"><path d="M12 2l4 10h-8z" fill="#ff5a1f"/><path d="M12 22l-4-10h8z" fill="currentColor" opacity=".45"/></g></svg></button>
-      <button id="rotR" type="button" aria-label="Rotate right" title="Rotate right (E)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 4v5h-5"/></svg></button>
       <button id="dragBtn" type="button" aria-pressed="false" title="Make dragging turn and tilt the island instead of moving it (R)">Rotate</button>
       <button id="topBtn" type="button" title="Switch between a 3D view and a straight-down map (T)">Top view</button>
     </div>
