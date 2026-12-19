@@ -638,14 +638,10 @@ function details() {
     const [fr, to] = f >= 0 ? [l.a, l.b] : [l.b, l.a];
     h = `<h4>${esc(l.n)}${l.xf ? '' : ' line'}</h4><p class="sub">${l.xf ? `Steps ${BUSES[l.a].kv} kV down to ${BUSES[l.b].kv} kV` : `${l.kv} kV`} · limit ${fmt(l.rate)} MVA</p>`;
     if (s.on && !S.bus[l.a].dead) {
-      const dth = S.th[l.a] - S.th[l.b];
       const end = b => l.xf ? `${BUSES[b].kv} kV` : esc(BUSES[b].n);
       h += `<p class="sub">Carrying ${fmt(Math.abs(f))} MW and ${fmt(Math.abs(s.q))} MVAr from ${end(fr)} toward ${end(to)}${l.xf ? ` at ${esc(BUSES[l.a].n)}` : ''}, so ${fmt(s.mva)} MVA in all</p>`;
       h += meter('Loading', L, 1.4, loadColor(L), `${pct(L)} of its limit`);
       h += meter('Heat', s.heat, 1, s.heat > .85 ? '#ff5a1f' : 'var(--teal)', L > 1 ? `heating: ${pct(clamp(s.heat, 0, 1))} of the way to tripping` : `${pct(clamp(s.heat, 0, 1))} of the trip point`);
-      h += `<div class="calc">|V| ${S.vm[fr].toFixed(4)} at ${end(fr)}, ${S.vm[to].toFixed(4)} at ${end(to)}, ${(Math.abs(dth) * 180 / Math.PI).toFixed(2)}° apart.<br>`
-        + `Real power still follows the angle: V₁V₂·sin θ ÷ X = ${(S.vm[l.a] * S.vm[l.b] * Math.abs(Math.sin(dth)) / l.x * 100).toFixed(1)} MW, against ${fmt(Math.abs(f))} MW actual.<br>`
-        + `The gap is resistance: this span is R ${l.r.toFixed(4)}, X ${l.x.toFixed(4)}, R/X ${(l.r / l.x).toFixed(2)}.</div>`;
       const o = outage(S, i);
       h += o.split ? `<p class="note">This is the only link to ${esc(siteBeyond(i))}: losing it would cut that area off.</p>`
         : `<p class="note" style="margin-bottom:2px">If it trips, its flow moves mostly to:</p><ul>${o.top.map(t => { const r = LINES[t.i].rate; return `<li>${esc(LINES[t.i].n)}: ${pct(t.fromS / r)} → <b style="color:${loadColor(t.toS / r)}">${pct(t.toS / r)}</b></li>`; }).join('')}</ul>`;
