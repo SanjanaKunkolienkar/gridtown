@@ -649,7 +649,16 @@ function details() {
       h += meter('Voltage', (v - .9) / .2, 1, vc, `${v.toFixed(3)} per unit, ${fmt(v * s.kv[0])} kV of ${fmt(s.kv[0])} kV`);
     }
     if (dem > .5) h += meter('Customers with power', f, 1, f > .995 ? 'var(--teal)' : f > 0 ? 'var(--warn)' : 'var(--bad)', `${fmt(dem * f)} of ${fmt(dem)} MW`);
-    if (s.pmax || s.renCap) h += meter('Generating', g, s.pmax + s.renCap, 'var(--teal)', `${fmt(g)} of ${fmt(s.pmax + s.renCap)} MW (${[fuel, ren].filter(Boolean).join(' + ')})`);
+    if (s.pmax) {
+      const set = s.buses.reduce((a, i) => a + (S.bus[i].dead ? 0 : S.gset[i]), 0), sp = Math.max(0, s.pmax - set);
+      const f2 = clamp(set / s.pmax, 0, 1);
+      h += meter('Generating', set, s.pmax, f2 > .98 ? 'var(--bad)' : f2 > .9 ? 'var(--warn)' : 'var(--teal)',
+        `${fmt(set)} of ${fmt(s.pmax)} MW${fuel ? ` (${fuel})` : ''}, ${fmt(sp)} MW spare`);
+    }
+    if (s.renCap) {
+      const rg = s.buses.reduce((a, i) => a + (S.bus[i].dead ? 0 : S.ren[i]), 0);
+      h += meter('Wind and solar', rg, s.renCap, '#5aaa3c', `${fmt(rg)} of ${fmt(s.renCap)} MW${ren ? ` (${ren})` : ''}, whatever the weather gives`);
+    }
     h += `<p class="note" style="margin-bottom:2px">Lines landing here:</p><ul>${ls.map(k => `<li>${esc(LINES[k].n)}: ${S.line[k].on ? `${fmt(Math.abs(S.line[k].flow))} MW (${pct(S.line[k].mva / LINES[k].rate)})` : 'out'}</li>`).join('')}</ul>`;
   }
   setHTML(el, `<h3 class="sec">Selected</h3>` + h);
@@ -723,7 +732,8 @@ const STEPS = [
     body: () => `<p>After the first trip the other circuits take about 18 seconds to overheat here (several minutes in real life). That is the operator's window.</p>
       <p>The fix is to send less power through that corridor. Waipahu's plants push power east right through it; Kalaeloa's power reaches Honolulu a different way, over the 138 kV lines. So raise Kalaeloa and lower Waipahu by the same amount.</p>
       <div class="row"><label for="shift">Shift output from Waipahu to Kalaeloa</label><output id="shiftV">0 MW</output><input id="shift" type="range" min="0" max="160" cur="10" value="0"></div>
-      <div class="btns"><button id="replay" type="button">Replay the outage</button><button id="opRun" type="button">Let the operator do it</button></div>`,
+      <div class="btns"><button id="replay" type="button">Replay the outage</button><button id="opRun" type="button">Let the operator do it</button></div>
+      <div id="gen"></div>`,
     task: 'Once the circuit trips, drag the slider until the other three drop below 100%, before they overheat.', done: () => S.shift > 0 && !S.cfg.op && S.t > 32 && S.line.filter(s => !s.on).length <= 2 && served(S) > TOTAL * st.load * .995 && !S.line.some((s, i) => s.on && s.mva / LINES[i].rate > 1),
     ok: () => `You held it: ${S.line.filter(s => !s.on).length === 1 ? 'one line out' : 'only a little damage'} and every customer keeps power. Anywhere from about 70 to 105 MW works. Push it much further and the extra flow overloads the Turtle transformer instead. Real control rooms make this kind of move ahead of time (security-constrained dispatch), so the grid is N-1 secure again before anything trips.` },
   { t: 'Check yourself', set: { load: 1 },
@@ -734,6 +744,7 @@ const STEPS = [
       <div class="row"><label for="dem">Demand</label><output id="demV"></output><input id="dem" type="range" min="80" max="125" cur="1"></div>
       <label class="sw"><input id="opT" type="checkbox"> Operator steps in to relieve overloads</label>
       <div class="btns"><button class="go" id="n1Btn" type="button">Run the N-1 check</button></div><div id="n1Out"></div>
+      <div id="gen"></div>
       <p class="note">Things to try: find a single outage that splits the grid in two. Find the demand at which the grid overloads with nothing out at all. Trip the Turtle transformer at 110% and see who it affects.</p>` },
 ];
 let cur = 0; const done = STEPS.map(() => 0);
@@ -782,6 +793,26 @@ function wire() {
   if ($('dem')) { $('dem').value = Math.round(st.load * 100); $('demV').textContent = $('dem').value + '%'; $('dem').oninput = () => { st.load = free1.load = +$('dem').value / 100; $('demV').textContent = $('dem').value + '%'; n1 = null; $('n1Out').innerHTML = ''; reset(); snap(); }; }
   if ($('opT')) { $('opT').checked = !!st.op; $('opT').onchange = () => { st.op = free1.op = S.cfg.op = $('opT').checked ? 1 : 0; S.opT = 0; snap(); }; }
   $('lesson').querySelectorAll('[data-q]').forEach(b => b.onclick = () => { quizAns[+b.dataset.q] = +b.dataset.o; renderLesson(); });
+}
+// Which plant has room left. S.G carries renewable output too, so the headroom
+// question is about S.gset against pmax: wind and solar are not yours to turn up.
+const PLANTS = BUSES.map((b, i) => i).filter(i => BUSES[i].pmax > 0).sort((a, b) => BUSES[b].pmax - BUSES[a].pmax);
+function genRows() {
+  return `<p class="note" style="margin:0 0 6px">Output against its limit, and the spare room on the right, in MW. Wind and solar are left out: you cannot turn them up.</p><ul class="res">${PLANTS.map(i => {
+    const b = BUSES[i], dead = S.bus[i].dead, p = dead ? 0 : S.gset[i], sp = Math.max(0, b.pmax - p), f = clamp(p / b.pmax, 0, 1);
+    const c = dead ? 'var(--mute)' : f > .98 ? 'var(--bad)' : f > .9 ? 'var(--warn)' : 'var(--teal)';
+    return `<li data-g="${i}" title="${esc(b.n)}: ${fmt(p)} MW out of a ${fmt(b.pmax)} MW limit">`
+      + `<div>${esc(b.n)} <span style="color:var(--mute)">${fmt(p)} of ${fmt(b.pmax)} MW</span>`
+      + `<div class="rb"><i style="width:${f * 100}%;background:${c}"></i></div></div>`
+      + `<em style="color:${sp < 1 ? 'var(--bad)' : 'inherit'}">${dead ? 'dark' : fmt(sp)}</em></li>`;
+  }).join('')}</ul>`;
+}
+function genView() {
+  const out = $('gen'); if (!out) return;
+  setHTML(out, `<h3 class="sec" style="margin-top:4px">Plants, and how much room each has left</h3>` + genRows());
+  out.querySelectorAll('li[data-g]').forEach(li => li.onclick = () => {
+    const st = siteOf(+li.dataset.g); sel = { site: st.n }; flyToW([st.x, st.y], Math.max(cam.z, 1)); autoFit = false; ui(true);
+  });
 }
 function n1View() {
   const out = $('n1Out'); if (!out || !n1) return;
@@ -843,7 +874,7 @@ function ui(force) {
   if (sweep) { const k = sweep.res[Math.min(sweep.res.length - 1, Math.floor(sweep.t / .035))]; bn.hidden = false; bn.textContent = `Checking outage ${sweep.res.indexOf(k) + 1} of ${sweep.res.length}: ${LINES[k.k].n}`; }
   else if (view) { bn.hidden = false; bn.innerHTML = `<span>Preview: ${esc(LINES[view.k].n)} out. A planning study: nothing has tripped.</span><button type="button" id="live">Back to live</button>`; $('live').onclick = () => { view = null; ui(true); }; }
   else bn.hidden = true;
-  details(); logView();
+  details(); logView(); genView();
   const L = STEPS[cur];
   if (L.done && !done[cur] && L.done()) { done[cur] = 1; renderLesson(); }
 }
