@@ -8,26 +8,21 @@ Two browser-only explainers of power grid behavior, drawn as isometric dioramas.
 
 ## Keeping the log
 
+`CHANGELOG.md` is the repo record of what changed and why, newest first, under a
+version heading. Say what changed and, when it is not obvious, what was wrong
+before. Skip refactors and test-only changes. Its **Known gaps** list holds
+problems found but not fixed; take an item out when it is fixed and move it into
+the entry that fixed it. It is a developer's file: the page itself carries no
+change log, only a version number.
+
 `VERSION` in `oahu/ui.js` is what the About box reports, filled into `#ver` at
 start. Bump it with anything a reader would notice, and name the version in
 `CHANGELOG.md`.
 
 The About dialog opens as **one line and the version**, everything else behind a
-`<summary>`: the case notes, what the model leaves out, the island, and the
-change log. Keep it that way; it was a long scroll before, and a reader who has
-to scroll to the first paragraph does not read it.
-
-The log lives in **two places, and a change a reader would notice goes in both**:
-
-- `CHANGELOG.md`, the repo record, newest first, with an **Unreleased** section at
-  the top. Say what changed and, when it is not obvious, what was wrong before.
-  Skip refactors and test-only changes.
-- `#changes` in `oahu/body.html`, a `<details>` in the About dialog, which is the
-  same log written for the reader of the page: no file names, no function names,
-  what they would see. Dated headings, newest first.
-
-Both carry a **Known gaps** list of problems found but not fixed. Take an item
-out when it is fixed, and move it into the entry that fixed it.
+`<summary>`: the case notes, what the model leaves out, and the island. Keep it
+that way; it was a long scroll before, and a reader who has to scroll to the
+first paragraph does not read it.
 
 ## Commands
 

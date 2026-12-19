@@ -7,13 +7,17 @@ Each entry says what changed and, where it is not obvious, why.
 
 What the page reports as its version, in the About box. The dated sections below
 are how it got there. `VERSION` lives in `oahu/ui.js`; bump it with anything a
-reader would notice, and add the entry here and to `#changes` in `body.html`.
+reader would notice, and add the entry here. This file is for whoever works on
+the page; the page itself carries a version number and no change log.
 
 ### Page
 - **The About box opens as one line and a version**, with the case notes, the
-  omissions, the island and the change log each behind a summary. It had grown
-  to a long scroll of everything anyone might want to know, which meant nobody
-  read the first paragraph. 403 px tall now against a dialog you had to scroll.
+  omissions and the island each behind a summary. It had grown to a long scroll
+  of everything anyone might want to know, which meant nobody read the first
+  paragraph.
+- **Took the change log back out of the page.** A reader of a lesson does not
+  want the page's release notes; a version number is enough to say which build
+  they are looking at. The log stays here, where whoever works on it will look.
 
 ### Doing things
 - **Pinned both logs to the bottom of the side panel.** Step 7 tells you to follow
