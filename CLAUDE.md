@@ -8,12 +8,17 @@ Two browser-only explainers of power grid behavior, drawn as isometric dioramas.
 
 ## Keeping the log
 
-`CHANGELOG.md` is the running record of what changed and why, newest first, with
-an **Unreleased** section at the top. Add an entry there with any change a reader
-of the page would notice: a feature, a fix they would see, a lesson rewrite. Say
-what it does and, when it is not obvious, what was wrong before. Skip refactors
-and test-only changes. Its **Known gaps** list holds problems found but not
-fixed; take an item out when it is fixed, and move it into the entry.
+The log lives in **two places, and a change a reader would notice goes in both**:
+
+- `CHANGELOG.md`, the repo record, newest first, with an **Unreleased** section at
+  the top. Say what changed and, when it is not obvious, what was wrong before.
+  Skip refactors and test-only changes.
+- `#changes` in `oahu/body.html`, a `<details>` in the About dialog, which is the
+  same log written for the reader of the page: no file names, no function names,
+  what they would see. Dated headings, newest first.
+
+Both carry a **Known gaps** list of problems found but not fixed. Take an item
+out when it is fixed, and move it into the entry that fixed it.
 
 ## Commands
 

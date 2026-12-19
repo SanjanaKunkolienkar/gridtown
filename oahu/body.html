@@ -184,6 +184,9 @@ h3.sec{font:700 17px "Barlow Semi Condensed",sans-serif;margin:0 0 8px}
 </div>
 
 <style>
+#changes summary{cursor:pointer;color:var(--teal);font-weight:600;margin-bottom:4px}
+#changes summary:hover{text-decoration:underline}
+#changes h4{font-size:15px;margin:14px 0 4px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
 dialog{max-width:min(720px,calc(100% - 32px));border:1px solid var(--line);border-radius:14px;padding:24px 26px;background:var(--bg);color:var(--ink)}
 dialog::backdrop{background:rgba(5,20,25,.55)}
 dialog h2{font-size:26px;margin:0 0 6px}
@@ -214,5 +217,27 @@ dialog .close{float:right}
     <li>Substation locations are approximate. Buses named after Oahu towns sit near those towns; the fictional names (Aloha, Turtle, Coconut and others) were placed in the Honolulu area to match how they connect.</li>
   </ul>
   <p>The island under the grid is real. Its shape and relief are sampled at about 330 m from <a href="https://registry.opendata.aws/terrain-tiles/">open elevation tiles</a>, so the Koolau and Waianae ranges, the plateau between them and every bay are where they actually are, and a substation at Wahiawa really does sit 286 m up. Pearl Harbour is the one piece drawn by hand: those tiles carry true depths for open ocean but flatten sheltered water to a few metres above sea level, which leaves the harbour indistinguishable from the plain around it.</p>
+  <h3>What has changed</h3>
+  <details id="changes">
+    <summary>The log of changes to this page</summary>
+    <h4>18 December 2026</h4>
+    <ul>
+      <li>The whole page runs a full AC power flow now, in place of the simplified one it started with. That is where the voltages, the reactive flows and the MVA limits come from, and it is why a line can fail by voltage collapse and not only by overheating.</li>
+      <li>The island is real terrain, sampled from open elevation tiles and exaggerated 2.4 times the way a relief model is.</li>
+      <li>The towers stand under their own wires again. They were counting the ground height twice, so every tower on high land floated a hillside above its conductor.</li>
+      <li>Undo, and Ctrl+Z. One press after the cascade puts all sixteen branches, the event log and the shed load back the way they were.</li>
+      <li>Right-click a line on the map to trip it, without going through the panel.</li>
+      <li>Every plant carries its output as a share of its limit, on the end of its name, and the step on stopping the cascade lists how much room each one has left.</li>
+      <li>A tripped line no longer shows moving dashes, so it cannot be mistaken for one still carrying power.</li>
+      <li>The controls on the map stay out of the way until you reach for them, and crowded place names thin out and come back as you zoom in.</li>
+      <li>A tour of the controls, under How to use.</li>
+      <li>The side panel dropped the algebra it used to print for every line. Step 2 teaches that equation with a widget built for it.</li>
+      <li>Nine steps rather than ten. The quiz is gone: all four of its correct answers were the second option, so it was possible to score full marks without reading a question.</li>
+    </ul>
+    <h4>17 December 2026</h4>
+    <ul><li>First version.</li></ul>
+    <h4>Known gaps</h4>
+    <p class="note">Found, not yet fixed. Per unit is never introduced, so the 1.0 in a voltage reading is 1.0 of nothing stated. Step 2 drops resistance from the flow equation without saying why (on transmission lines X is several times R, so R sets the losses but barely moves the split). The panel's MVA figure is the magnitude of the real and reactive flows together, which the page never spells out. And voltage collapse turns up in the event log as a failure mode the lesson itself never teaches.</p>
+  </details>
   <p class="note">The look follows <a href="https://laurentiugabriel.github.io/token-town/">TokenTown</a>, which lays out a language model as a city.</p>
 </dialog>
