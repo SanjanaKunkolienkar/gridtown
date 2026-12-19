@@ -82,14 +82,31 @@ const segD = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = cla
 // otherwise (metres / step) + 1. A metre is 1/(1000*sqrt 2) world units, which
 // puts Kaala at about 0.85, roughly where the old hand-drawn ridges topped out.
 
+const EXAG = 2.4;                       // vertical exaggeration, as any relief model has
+const W2M = 1000 / (2 ** .5 * EXAG);    // world height back to metres, for the color bands
 const TG = (() => {
   const raw = atob(TERRAIN.d), n = raw.length;
   const h = new Float32Array(n), wet = new Uint8Array(n);
-  const vs = TERRAIN.step * (2 ** .5 / 1000);
+  const vs = TERRAIN.step * (2 ** .5 / 1000) * EXAG;
   for (let i = 0; i < n; i++) { const v = raw.charCodeAt(i); wet[i] = v ? 0 : 1; h[i] = v ? (v - 1) * vs : 0; }
+  const { nx, ny } = TERRAIN;
+  // A smoothed copy, for the shading and the color bands only: the mesh keeps the
+  // real heights. What this takes out is the cell-to-cell jitter that 330 m
+  // sampling puts in the slope, which flat shading turns into speckle.
+  const hs = Float32Array.from(h), tmp = new Float32Array(n);
+  for (let pass = 0; pass < 2; pass++) {
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      tmp[k] = ((i ? hs[k - 1] : hs[k]) + 2 * hs[k] + (i < nx - 1 ? hs[k + 1] : hs[k])) / 4;
+    }
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      hs[k] = ((j ? tmp[k - nx] : tmp[k]) + 2 * tmp[k] + (j < ny - 1 ? tmp[k + nx] : tmp[k])) / 4;
+    }
+  }
   // Water touching the edge of the grid is open sea; anything else is a harbour
   // or a reservoir, and gets drawn as water rather than left as a hole.
-  const { nx, ny } = TERRAIN, sea = new Uint8Array(n), q = [];
+  const sea = new Uint8Array(n), q = [];
   for (let i = 0; i < nx; i++) { for (const j of [0, ny - 1]) { const k = j * nx + i; if (wet[k] && !sea[k]) { sea[k] = 1; q.push(k); } } }
   for (let j = 0; j < ny; j++) { for (const i of [0, nx - 1]) { const k = j * nx + i; if (wet[k] && !sea[k]) { sea[k] = 1; q.push(k); } } }
   for (let t = 0; t < q.length; t++) {
@@ -99,7 +116,7 @@ const TG = (() => {
       const m = b * nx + a; if (wet[m] && !sea[m]) { sea[m] = 1; q.push(m); }
     }
   }
-  return { h, wet, sea };
+  return { h, hs, wet, sea };
 })();
 // leftmost and rightmost land in every row: a tight outline to frame the view
 const OUTLINE = (() => {
@@ -127,8 +144,8 @@ const tAt = (x, y) => { const i = Math.round(tI(x)), j = Math.round(tJ(y));
 const land = (x, y) => { const k = tAt(x, y); return k >= 0 && !TG.wet[k]; };
 // Keep clutter off anything steep: half a cell of rise over a cell is plenty.
 const onHill = (x, y) => {
-  const d = TERRAIN.dx;
-  return Math.abs(gz(x + d, y) - gz(x - d, y)) > .085 || Math.abs(gz(x, y + d) - gz(x, y - d)) > .085;
+  const d = TERRAIN.dx, lim = .085 * EXAG;   // the same real slope, whatever the exaggeration
+  return Math.abs(gz(x + d, y) - gz(x - d, y)) > lim || Math.abs(gz(x, y + d) - gz(x, y - d)) > lim;
 };
 // Flat shading: a few elevation bands, each lit in a few steps.
 const BANDS = [10, 80, 200, 400, 700];
@@ -312,7 +329,7 @@ function tcols() {
 }
 const SEAK = -1, WATK = -2, SKIRT = -1.2;
 function terrain() {
-  const T = TERRAIN, nx = T.nx, ny = T.ny, Hh = TG.h, wet = TG.wet, sea = TG.sea, col = tcols();
+  const T = TERRAIN, nx = T.nx, ny = T.ny, Hh = TG.h, Hs = TG.hs, wet = TG.wet, sea = TG.sea, col = tcols();
   const xs = sY > 0 ? 1 : -1, ys = cY > 0 ? 1 : -1;
   const iA = xs > 0 ? 0 : nx - 2, iB = xs > 0 ? nx - 1 : -1;
   const jA = ys > 0 ? 0 : ny - 2, jB = ys > 0 ? ny - 1 : -1;
@@ -337,12 +354,12 @@ function terrain() {
       const k = j * nx + i;
       let c;
       if (dry(i, j)) {
-        const h00 = Hh[k], h10 = Hh[k + 1], h01 = Hh[k + nx], h11 = Hh[k + nx + 1];
-        const gx = (h10 + h11 - h00 - h01) / (2 * T.dx), gy = (h01 + h11 - h00 - h10) / (2 * T.dy);
+        const s00 = Hs[k], s10 = Hs[k + 1], s01 = Hs[k + nx], s11 = Hs[k + nx + 1];
+        const gx = (s10 + s11 - s00 - s01) / (2 * T.dx), gy = (s01 + s11 - s00 - s10) / (2 * T.dy);
         const m = Math.sqrt(gx * gx + gy * gy + 1);
         const lit = (-gx * Lx - gy * Ly + Lz) / m;
         const q = clamp(Math.round((.70 + .48 * lit - .58) / .62 * (LITE - 1)), 0, LITE - 1);
-        c = bandOf((h00 + h10 + h01 + h11) / 4 / (2 ** .5 / 1000)) * LITE + q;
+        c = bandOf((s00 + s10 + s01 + s11) / 4 * W2M) * LITE + q;
         // the island sits on a slab, so drop a wall where it meets open water
         if (open(i + xs, j)) { const t = xs > 0 ? i + 1 : i; skirts.push([t, j, t, j + 1, lightOf(xs, 0)]); }
         if (open(i, j + ys)) { const u = ys > 0 ? j + 1 : j; skirts.push([i, u, i + 1, u, lightOf(0, ys)]); }

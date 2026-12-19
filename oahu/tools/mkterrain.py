@@ -14,6 +14,7 @@ Z = 11                      # ~71 m a pixel at this latitude
 BBOX = (-158.32, 21.22, -157.60, 21.75)
 CELLS = 32000               # about 43 KB once base64'd
 STEP = 5                    # metres a level
+RIDGE = .45                 # how far a cell leans from its mean toward its tallest pixel
 URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/%d/%d/%d.png'
 HERE = os.path.dirname(__file__)
 CACHE = os.path.join(HERE, '.tiles')
@@ -141,6 +142,7 @@ def cell(x, y):
     Taking a single bilinear sample averages Pearl Harbour's lochs against the
     land around them until the harbour fills in. Counting wet pixels instead
     keeps anything that is mostly water wet."""
+    hi = 0.0
     us, vs = [], []
     for dx, dy in ((-.5, -.5), (.5, -.5), (.5, .5), (-.5, .5)):
         lon, lat = w2ll(x + dx * DX, y + dy * DY)
@@ -155,9 +157,17 @@ def cell(x, y):
         for i in range(i0, i1 + 1):
             h = el[row + i]
             tot += 1
-            if h > 0: dry += 1; acc += h
+            if h > 0:
+                dry += 1; acc += h
+                if h > hi: hi = h
     if not tot: return True, 0.0
-    return dry * 2 <= tot, (acc / dry if dry else 0.0)
+    if not dry: return True, 0.0
+    mean = acc / dry
+    # A cell is 330 m across and a ridge crest is narrower than that, so a plain
+    # mean planes the Koolau and Waianae crests off: Kaala came out 45 m short.
+    # Leaning part way toward the tallest pixel in the cell puts the ridge lines
+    # back. On flat ground the two are the same, so nothing else moves.
+    return dry * 2 <= tot, mean + RIDGE * (hi - mean)
 
 buf = bytearray(NX * NY)
 hi = 0

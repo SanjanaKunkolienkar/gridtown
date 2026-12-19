@@ -66,8 +66,21 @@ no third-party package either. Delete that cache to refetch.
   each (0 is sea, else metres/5 + 1), base64 in the page. It costs about 43 KB of the 160 KB build.
   - Built by `tools/mkterrain.py` from AWS Terrain Tiles ("terrarium" PNGs, no key needed). Do not hand-edit.
   - The grid is laid out in `ui.js` world space (`toT`), so a grid row is a screen row and `terrain()` can
-    paint back to front without sorting. One metre is `sqrt(2)/1000` world units, true scale: Kaala lands at
-    about 0.84, right where the old hand-drawn ridges topped out.
+    paint back to front without sorting. One metre is `sqrt(2)/1000` world units times `EXAG`, the vertical
+    exaggeration, which is 2.4: at true scale the island is 50 wide to 1 tall and reads as a pancake. Kaala
+    lands at about 2.0. `EXAG` goes through `gz()`, so sites, props and conductors all lift with it; the two
+    places that have to know about it are `W2M`, which turns a world height back into metres for the color
+    bands, and `onHill`'s threshold, which is a real slope.
+  - `TG.hs` is a blurred copy of the heights, used for the shading and the bands and nothing else. The mesh
+    keeps `TG.h`. Lighting a 330 m DEM cell by cell puts speckle all over the slopes, because the sampling
+    noise in the gradient is as big as the landform; blurring the normals and not the geometry is what makes
+    the flat shading read as landform.
+  - `tools/mkterrain.py` leans each cell `RIDGE` of the way from its mean toward its tallest pixel. A crest
+    is narrower than 330 m, so a plain mean planes it off: Kaala came out 45 m short, now 23 m. Flat ground
+    is unaffected, the wet/dry test is separate, and the file does not grow.
+  - Resolution is capped by frame time, not by bytes. At 32,000 cells `terrain()` is about 8 ms of a 27 ms
+    frame; 64,000 cells costs 19 ms and 128,000 costs 38 ms, against 43 KB, 86 KB and 171 KB of page. The
+    tiles are z11, so about 71 m a cell is available if that ever becomes affordable.
   - **Pearl Harbour is carved in by hand** in `mkterrain.py`. The tiles carry real bathymetry for open ocean
     but flatten sheltered water to a few metres above sea level, so the harbour reads 0 to 10 m, no lower
     than the plain around it. No threshold can separate them. Nothing else about the island is hand-drawn.

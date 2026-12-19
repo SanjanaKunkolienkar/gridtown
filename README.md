@@ -19,6 +19,9 @@ A 10-step guided lesson for ECE undergraduates on line outages and cascading fai
 
 The map can be rotated, tilted and switched to a top-down view.
 
+Relief is exaggerated 2.4 times, as on any relief model, and the shading is computed from a blurred
+copy of the heights so the slopes read as landform rather than sampling noise.
+
 The lesson teaches the power system; a separate six-stop tour teaches the page itself. It dims
 everything, cuts a hole over one control at a time and puts a card beside it. It runs itself once on
 a first visit and from the **How to use** button after that.
