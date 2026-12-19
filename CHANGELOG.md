@@ -3,6 +3,23 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## 1.1
+
+### Page
+- **A new reader is met by one card, not a tour.** It says what the page is, that
+  it is nine steps and about fifteen minutes, and what they will actually do,
+  with **Start the lesson** and **Show me the controls first**. Opening with six
+  stops on how to tilt the island put mechanics before motivation, and left
+  three calls to action on screen at once: the tour's Next, the step's task and
+  the lesson's Next. The tour is unchanged and still a click away, from the card
+  or from How to use.
+- **Next is quiet until the step's task is done.** It was the darkest thing on
+  screen while the task sat in a dashed outline beside it, so the loudest
+  control advanced past the work. Now the task is loudest until it is finished,
+  and then Next lights up.
+- The tour's first stop no longer repeats what the welcome and step 1 both say;
+  it is about reading the map.
+
 ## 1.0
 
 What the page reports as its version, in the About box. The dated sections below

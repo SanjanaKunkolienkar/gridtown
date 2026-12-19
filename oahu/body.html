@@ -113,7 +113,16 @@ aside section{padding:16px 20px;border-bottom:1px solid var(--line)}
 .task.done b{color:var(--good)}
 .task p{margin:4px 0 0!important}
 .nav{display:flex;gap:8px;justify-content:space-between;margin-top:12px}
-.nav .next{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+/* The loudest control on the page is always the next thing to do. Until the
+   step's task is done, that is the task, so Next waits its turn. */
+.nav .next{color:var(--mute)}
+.nav .next.ready{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#hello{max-width:min(480px,calc(100% - 32px))}
+#hello h2{font:700 30px/1.08 "Barlow Semi Condensed",sans-serif;margin:0 0 12px}
+#hello p{margin:0 0 12px}
+.helloBtns{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.helloBtns button{min-height:44px;padding:0 18px;font:600 16px/1 Barlow,sans-serif}
+.helloBtns .go{background:var(--acc);border-color:var(--acc);color:#fff}
 .go{background:var(--acc);border-color:var(--acc);color:#fff}
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .res{list-style:none;padding:0;margin:8px 0;display:grid;gap:4px}
@@ -225,6 +234,17 @@ dialog ul{padding-left:20px;margin:0}
 dialog li{margin:5px 0}
 dialog .close{float:right}
 </style>
+<dialog id="hello">
+  <h2>One tripped line, one blackout</h2>
+  <p>A guided lesson on why power grids fail the way they do, run on a working model of Oahu's grid: a real power flow, not an animation. Nine steps, about fifteen minutes.</p>
+  <p>You will see how power divides itself between parallel paths, trip a line and watch the failure spread across the island, and then try to stop it before the lights go out.</p>
+  <p class="note">It assumes you know KCL and Ohm's law, and nothing about power systems.</p>
+  <div class="helloBtns">
+    <button id="helloGo" type="button" class="go">Start the lesson</button>
+    <button id="helloTour" type="button">Show me the controls first</button>
+  </div>
+</dialog>
+
 <dialog id="about">
   <button class="close" id="aboutClose" type="button">Close</button>
   <h2>About the model</h2>

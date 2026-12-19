@@ -184,14 +184,20 @@ no third-party package either. Delete that cache to refetch.
   systems. `tourPlace()` dims the viewport with one SVG path (outer rect plus a rounded hole per target,
   `fill-rule:evenodd`) and parks the card outside the holes, or low **inside** them when a target is too
   big to stand beside, as the map is. Targets are element ids; one that is off (the legend below 900 px)
-  drops out by itself. It opens once, guarded by `localStorage['gridtown-oahu-tour']`, and only when the
-  reader is starting at step 1. Finishing it also calls `learnt()`, which retires the gesture hint.
+  drops out by itself. Finishing it calls `learnt()`, which retires the gesture hint.
+- **A new reader meets `#hello` first**, not the tour: one card saying what the page is, how long it
+  takes and what they will do, with **Start the lesson** and **Show me the controls first**. Guarded by
+  `localStorage['gridtown-oahu-hello']`. Opening with six stops on how to tilt the island put mechanics
+  before motivation, and left three calls to action on screen at once: the tour's Next, the step's task
+  and the lesson's Next. For the same reason `.nav .next` is quiet until the step's task is done and only
+  then gets `.ready`: the loudest control on the page is always the next thing to do.
 
 ## Testing
 - Browser checks use Playwright driving the Chrome that is already installed. Keep Playwright **out of the repo** (no package.json here): `npm i playwright` in a scratch folder, then `chromium.launch({ channel: 'chrome' })` so it drives that Chrome and downloads no browser of its own.
 - Build with `DEBUG=1` to expose `window.__gt` (S, LP, LINES, SITES, toScr, iso, `gzw` which is `gz`, cam, sel, cur, goStep, PCW, tourOpen, tourGo, tcur, labN, shown, terrain, ground, draw, TG, TERRAIN, OBJ, UNDO, undo), then load `file:///.../oahu/index.html`.
-- The tour opens by itself on a fresh profile and swallows every click on the page. Any browser test that
-  is not about the tour has to dismiss it first: `document.getElementById('tourSkip').click()`.
+- **The welcome dialog opens by itself on a fresh profile** and is modal, so every browser test has to
+  shut it first: `const h = document.getElementById('hello'); if (h && h.open) h.close();`. A test that
+  wants the tour clicks `#helloTour` instead; the tour no longer opens on its own.
 - Switch theme with `document.documentElement.dataset.theme = 'dark'`; a MutationObserver repaints. Check light and dark and a 420 px wide phone layout.
 - To select something on the map, click the canvas: `page.mouse.click` at `toScr(iso(x, y))` plus the canvas origin. Selection happens on pointerup and only if the pointer moved 4 px or less. `hit()` tries lines before substations, so a click at a substation centre usually lands on a line that terminates there; to select the substation, try a ring of offsets around it.
 - Run the step 7 cascade to the end, not just a few seconds. It goes quiet for 25 s in the middle and then resumes, and that lull is what hid a crash in the event log: every `logEv` category must have an entry in `CAT` in ui.js.

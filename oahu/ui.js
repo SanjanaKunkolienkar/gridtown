@@ -746,7 +746,7 @@ $('det').addEventListener('click', e => {
 
 // The page's own version. Bump it with anything a reader would notice, and add
 // the matching entry to CHANGELOG.md and to #changes in body.html.
-const VERSION = '1.0';
+const VERSION = '1.1';
 
 // ===== Lesson =====
 const STEPS = [
@@ -842,7 +842,7 @@ function renderLesson() {
   $('lesson').innerHTML = `<div class="prog">${STEPS.map((_, k) => `<i class="${k === cur ? 'now' : done[k] ? 'on' : ''}"></i>`).join('')}</div>
     <p class="stepno">Step ${cur + 1} of ${STEPS.length}</p><h2>${esc(L.t)}</h2>${L.body()}
     ${L.task ? `<div class="task${d ? ' done' : ''}" id="task"><b>${d ? 'Done' : 'Try it'}</b><p>${d ? L.ok() : esc(L.task)}</p>${!d && L.help ? `<div class="btns"><button type="button" id="help">${esc(L.help[0])}</button></div>` : ''}</div>` : ''}
-    <div class="nav"><button type="button" id="prev" ${cur ? '' : 'disabled'}>Back</button>${cur < STEPS.length - 1 ? `<button type="button" class="next" id="next">Next: ${esc(STEPS[cur + 1].t)}</button>` : ''}</div>`;
+    <div class="nav"><button type="button" id="prev" ${cur ? '' : 'disabled'}>Back</button>${cur < STEPS.length - 1 ? `<button type="button" class="next${!L.task || d ? ' ready' : ''}" id="next">Next: ${esc(STEPS[cur + 1].t)}</button>` : ''}</div>`;
   wire();
 }
 function wire() {
@@ -969,6 +969,11 @@ $('dragBtn').onclick = () => {
 };
 $('north').onclick = () => { const n = Math.round((VW.ty - Math.PI / 4) / (2 * Math.PI)); aimView(Math.PI / 4 + n * 2 * Math.PI, P0); };
 $('aboutBtn').onclick = () => $('about').showModal();
+const HKEY = 'gridtown-oahu-hello';
+const helloShut = () => { try { localStorage.setItem(HKEY, '1'); } catch (e) {} $('hello').close(); };
+$('helloGo').onclick = helloShut;
+$('helloTour').onclick = () => { helloShut(); tourOpen(); };
+$('hello').addEventListener('close', () => { try { localStorage.setItem(HKEY, '1'); } catch (e) {} });
 $('aboutClose').onclick = () => $('about').close();
 addEventListener('keydown', e => {
   if (tourOn() || e.target.closest('input,button,dialog')) return;
@@ -988,7 +993,7 @@ const snap = () => { try { window.claude?.hot?.snapshot?.(() => ({ step: cur, fr
 const TKEY = 'gridtown-oahu-tour';
 const TOUR = [
   { t: 'The island and the grid', at: ['map', 'legend'],
-    p: `Real Oahu, with a synthetic model of its high-voltage grid laid on top: 31 substations and 89 branches. The moving dashes are power flowing. A line's color is how much of its limit it is using, and each power plant carries the same figure for its own output.` },
+    p: `How to read the island. The moving dashes are power flowing, and which way they move is which way it goes. A line's color is how much of its limit it is using, from cool to hot, and each power plant carries the same figure for its own output on the end of its name.` },
   { t: 'Move around, and click things', at: ['map'],
     p: `<span class="g-fine">Drag to pan, scroll to zoom, and shift-drag or right-drag to turn and tilt the island.</span><span class="g-coarse">One finger pans. Two fingers zoom, turn and tilt the island.</span> Click any line or substation to see its numbers in the side panel.<span class="g-fine"> Right-click a line to trip it.</span>` },
   { t: 'Turn it, or flatten it', at: ['viewBtns', 'zoomBtns'],
@@ -1121,7 +1126,9 @@ function start(saved) {
   $('ver').textContent = VERSION;
   goStep(s0 || 0);
   requestAnimationFrame(frame);
-  let seen = 0; try { seen = localStorage.getItem(TKEY); } catch (e) {}
-  if (!seen && !s0) setTimeout(tourOpen, 500);
+  // What is this and what do I do: that, before any lesson in how to rotate the
+  // island. The tour is still a click away, from here or from How to use.
+  let met = 0; try { met = localStorage.getItem(HKEY); } catch (e) {}
+  if (!met && !s0) setTimeout(() => $('hello').showModal(), 450);
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
