@@ -6,6 +6,15 @@ Each entry says what changed and, where it is not obvious, why.
 ## Unreleased
 
 ### Doing things
+- **Pinned both logs to the bottom of the side panel.** Step 7 tells you to follow
+  the cascade in the event log, and at 1440x900 the log started 183 px below the
+  bottom of the window, behind 545 px of panel scroll: it was never on screen
+  while the thing it narrates was happening. The panel is now two parts, a
+  scrolling one for the lesson and the line details and a pinned one, up to 52%
+  tall, for the logs. It takes no room at all until there is something in it.
+  Below 900px the panel sits under the map and the page scrolls as one, so there
+  is nothing to pin against; a phone still cannot show the island and the log at
+  the same time.
 - **A record of what you did**, in the side panel above the event log. The event
   log is the model's: it is wiped whenever the sim is rebuilt, which a demand
   change does, and in the step 7 cascade your one trip is three lines among

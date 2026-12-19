@@ -941,6 +941,8 @@ function ui(force) {
   else if (view) { bn.hidden = false; bn.innerHTML = `<span>Preview: ${esc(LINES[view.k].n)} out. A planning study: nothing has tripped.</span><button type="button" id="live">Back to live</button>`; $('live').onclick = () => { view = null; ui(true); }; }
   else bn.hidden = true;
   details(); actView(); logView(); genView();
+  const bot = $('actSec').hidden && $('logSec').hidden;
+  if ($('sideBot').hidden !== bot) $('sideBot').hidden = bot;
   const L = STEPS[cur];
   if (L.done && !done[cur] && L.done()) { done[cur] = 1; renderLesson(); }
 }

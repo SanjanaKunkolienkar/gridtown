@@ -113,7 +113,19 @@ aside>section[hidden]{display:none}
 
 <style>
 aside{overflow:auto;border-left:1px solid var(--line);background:var(--bg)}
-aside>section{padding:16px 20px;border-bottom:1px solid var(--line)}
+aside section{padding:16px 20px;border-bottom:1px solid var(--line)}
+/* The logs are what you watch while the cascade runs, so they do not scroll away
+   with the lesson text above them. The panel splits into a scrolling half and a
+   pinned one. Below 900px the panel sits under the map and the page scrolls as
+   one, so there is nothing to pin it to. */
+@media (min-width:901px){
+  aside{display:flex;flex-direction:column;overflow:hidden}
+  #sideTop{flex:1 1 auto;min-height:0;overflow:auto}
+  #sideBot{flex:0 0 auto;max-height:52%;overflow:auto;box-shadow:0 -6px 16px -12px rgba(0,0,0,.5)}
+  #sideBot>section:first-child{border-top:2px solid var(--line)}
+  #sideBot #acts,#sideBot #log{max-height:none;overflow:visible}
+}
+#sideBot[hidden]{display:none}
 .prog{display:flex;gap:4px;margin-bottom:10px}
 .prog i{flex:1;height:5px;border-radius:3px;background:var(--soft)}
 .prog i.on{background:var(--teal)}
@@ -171,8 +183,11 @@ h3.sec{font:700 17px "Barlow Semi Condensed",sans-serif;margin:0 0 8px}
 .note{color:var(--mute);font-size:15px;margin:6px 0 0}
 </style>
   <aside id="side">
-    <section id="lesson" aria-live="polite"></section>
-    <section id="det"></section>
+    <div id="sideTop">
+      <section id="lesson" aria-live="polite"></section>
+      <section id="det"></section>
+    </div>
+    <div id="sideBot" hidden>
     <section id="actSec" hidden>
       <h3 class="sec">What you did <button id="actClear" type="button">Clear</button></h3>
       <ol id="acts"></ol>
@@ -181,6 +196,7 @@ h3.sec{font:700 17px "Barlow Semi Condensed",sans-serif;margin:0 0 8px}
       <h3 class="sec">What happened</h3>
       <ol id="log"></ol>
     </section>
+    </div>
   </aside>
 </main>
 
@@ -263,6 +279,7 @@ dialog .close{float:right}
       <li>The whole page runs a full AC power flow now, in place of the simplified one it started with. That is where the voltages, the reactive flows and the MVA limits come from, and it is why a line can fail by voltage collapse and not only by overheating.</li>
       <li>The island is real terrain, sampled from open elevation tiles and exaggerated 2.4 times the way a relief model is.</li>
       <li>The towers stand under their own wires again. They were counting the ground height twice, so every tower on high land floated a hillside above its conductor.</li>
+      <li>The logs stay at the bottom of the side panel instead of scrolling away with the lesson, so you can watch the cascade on the island and read it in words at the same time.</li>
       <li>The side panel keeps a record of what you did to the grid, apart from the log of what the grid did about it. A move you undo is struck through rather than removed.</li>
       <li>Undo, and Ctrl+Z. One press after the cascade puts all sixteen branches, the event log and the shed load back the way they were.</li>
       <li>Right-click a line on the map to trip it, without going through the panel.</li>
@@ -1751,6 +1768,8 @@ function ui(force) {
   else if (view) { bn.hidden = false; bn.innerHTML = `<span>Preview: ${esc(LINES[view.k].n)} out. A planning study: nothing has tripped.</span><button type="button" id="live">Back to live</button>`; $('live').onclick = () => { view = null; ui(true); }; }
   else bn.hidden = true;
   details(); actView(); logView(); genView();
+  const bot = $('actSec').hidden && $('logSec').hidden;
+  if ($('sideBot').hidden !== bot) $('sideBot').hidden = bot;
   const L = STEPS[cur];
   if (L.done && !done[cur] && L.done()) { done[cur] = 1; renderLesson(); }
 }

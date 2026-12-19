@@ -123,6 +123,13 @@ no third-party package either. Delete that cache to refetch.
   the log redraws and `seen = S.events.length` so restored events do not fire their bursts again.
   `reset()` empties the stack. Ctrl+Z is wired to it. Slider changes are not on the stack: they are
   reversible by dragging back, and demand already rebuilds the sim.
+- The side panel is **two parts above 900px**: `#sideTop` scrolls (lesson, line
+  details) and `#sideBot` is pinned at the bottom (both logs), capped at 52% and
+  hidden by `ui()` when both its sections are. Step 7 asks the reader to follow
+  the cascade in the event log, and stacked in one scroller the log sat 183 px
+  below the fold behind 545 px of scroll, so it was never on screen while the
+  cascade ran. Below 900px the panel is under the map and the page scrolls as
+  one, so the split is off and a phone still cannot show both.
 - Two logs, and they are not the same thing. `#log` (**What happened**) renders
   `S.events`: the model's, wiped whenever the sim is rebuilt. `#acts` (**What you
   did**) is `ACTS`, the reader's own moves, numbered, newest first, and it
