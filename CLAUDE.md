@@ -144,6 +144,7 @@ no third-party package either. Delete that cache to refetch.
   and the entry, holding a reference so `undo()` can set `undone` and have it
   struck through rather than deleted. `goStep` empties it, so Reset step does
   too. Only user actions go in: a scheduled outage is the model's.
+- A step's `set.run` no longer exists; nothing starts paused.
 - Right-clicking a branch on the map trips it, the same call the panel's **Trip this line** makes, with
   the same guard: in service, energized, no planning preview up. It fires on pointerup only if the
   pointer moved 4 px or less, which is what keeps it clear of right-drag-to-rotate. Right-clicking a
@@ -198,8 +199,17 @@ no third-party package either. Delete that cache to refetch.
   disagree, and it is hidden entirely on a coarse pointer. Power factor is 1.00 by construction at a
   load-only site, because the case has unity power factor loads, and the card says so rather than
   printing it as if it were measured.
-- The controls standing on the map are translucent and muted until hover or focus. Orange on `#runBtn`
-  means the model is **stopped**, not that the button matters: `ui()` toggles `.go` on it.
+- The controls standing on the map are translucent and muted until hover or focus.
+- **The model always runs, in real time, and there is no way to stop it.** Run/Pause, Step to next event
+  and Speed are gone: Step to next event pauses on an event, and in a model where almost every second is
+  uneventful it mostly just stopped the clock, while Pause and Speed were two more things to understand
+  before anything could be learned. `#timeBar` holds Undo and Reset step and nothing else. There is no
+  `running`, `stepping` or `SPEEDS`; the frame loop advances whenever an N-1 sweep is not running and no
+  pinned preview is up. Nothing may reintroduce a paused state, because no control exists to resume it:
+  `undo()` used to pause and must not.
+  - This makes the step 7 cascade about 80 seconds of real time to watch, with a 25 second lull in the
+    middle. Step 7's text now says so, because a reader with no speed control needs to know the pause is
+    the model and not the page.
 - Progress is kept in `localStorage['gridtown-oahu-step']`, and mirrored through `window.claude.hot.snapshot/ready` so the page survives a hot reload as an artifact.
 - The `TOUR` array is a separate thing from the lesson: six stops on how to drive the page, not on power
   systems. `tourPlace()` dims the viewport with one SVG path (outer rect plus a rounded hole per target,

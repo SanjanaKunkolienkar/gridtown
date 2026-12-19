@@ -39,12 +39,10 @@ aside>section[hidden]{display:none}
 .legend .hint{color:var(--mute);max-width:190px;margin-top:2px}
 .bar{position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding:0 70px 0 14px;pointer-events:none}
 .bar>*{pointer-events:auto}
-#runBtn{min-width:96px}
 /* The controls stand around the map, so they stay quiet until you reach for one.
    Orange on Run is a signal that the model is stopped, not decoration. */
 .bar button,.view button,.zoom button{background:color-mix(in srgb,var(--bg) 58%,transparent);border-color:transparent;color:var(--mute);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
 .bar button:hover,.view button:hover,.zoom button:hover,.bar button:focus-visible,.view button:focus-visible,.zoom button:focus-visible{background:var(--bg);color:var(--ink);border-color:var(--teal)}
-.bar #runBtn.go{background:var(--acc);border-color:var(--acc);color:#fff}
 .zoom{position:absolute;right:14px;bottom:14px;display:grid;gap:6px}
 .view{position:absolute;right:14px;top:12px;display:flex;gap:6px}
 .view button{min-width:44px;padding:0 10px;display:grid;place-items:center}
@@ -67,9 +65,6 @@ aside>section[hidden]{display:none}
     <p class="gesture"><span class="g-fine">Drag to pan. Shift-drag or right-drag to rotate, or switch on Rotate.</span><span class="g-coarse">One finger pans. Two fingers zoom and rotate.</span></p>
     <p class="banner" id="banner" hidden></p>
     <div class="bar" id="timeBar">
-      <button id="runBtn" type="button">Pause</button>
-      <button id="stepBtn" type="button" title="Run until the next event, then pause">Step to next event</button>
-      <button id="speedBtn" type="button" title="Simulation speed">Speed 1×</button>
       <button id="undoBtn" type="button" title="Put the grid back the way it was before your last action">Undo</button>
       <button id="resetBtn" type="button" title="Put this step back the way it started">Reset step</button>
     </div>

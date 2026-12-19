@@ -395,9 +395,8 @@ function ground() {
 }
 
 // ===== Simulation driver =====
-const SPEEDS = [1, 2, 4];
-const st = { load: 1, op: 0, sched: [], sp: 0 };
-let S, running = true, stepping = 0, stepFrom = 0, acc = 0, sel = null, logN = -1, seen = 0, view = null, sweep = null, n1 = null;
+const st = { load: 1, op: 0, sched: [] };
+let S, acc = 0, sel = null, logN = -1, seen = 0, view = null, sweep = null, n1 = null;
 const lp = LINES.map(() => 0), bursts = [];
 const KAL = BUSES.findIndex(b => b.n === 'Kalaeloa'), WAI = BUSES.findIndex(b => b.n === 'Waipahu' && b.kv === 69);
 const PCW = LINES.map((l, i) => l.n.startsWith('Pearl City–Waipahu') ? i : -1).filter(i => i >= 0);
@@ -440,8 +439,7 @@ function undo() {
   const u = UNDO.pop();
   S = u.S;
   if (u.a) { u.a.undone = 1; actDirty = 1; }
-  running = false; stepping = 0; acc = 0;
-  view = null; sweep = null; bursts.length = 0;
+  acc = 0; view = null; sweep = null; bursts.length = 0;
   logN = -1; seen = S.events.length;   // restored events must not fire their bursts again
   ui(true);
 }
@@ -641,8 +639,8 @@ const up = e => {
     // energized, and not while a planning preview is up.
     if (downBtn === 2 && sel && sel.line != null && !view) {
       const l = LINES[sel.line], i = sel.line;
-      if (S.line[i].on && !S.bus[l.a].dead) { mark('Tripped ' + LINES[i].n); tripLine(S, i, 'was opened by you', 'you'); running = true; stepping = 0; }
-      else if (!S.line[i].on) { mark('Put ' + LINES[i].n + ' back in service'); closeLine(S, i); running = true; stepping = 0; }
+      if (S.line[i].on && !S.bus[l.a].dead) { mark('Tripped ' + LINES[i].n); tripLine(S, i, 'was opened by you', 'you'); }
+      else if (!S.line[i].on) { mark('Put ' + LINES[i].n + ' back in service'); closeLine(S, i); }
     }
     ui(true);
   }
@@ -817,16 +815,16 @@ $('det').addEventListener('click', e => {
   const t = e.target.closest('[data-trip]');
   if (t) {
     mark('Tripped ' + LINES[+t.dataset.trip].n);
-    tripLine(S, +t.dataset.trip, 'was opened by you', 'you'); running = true; stepping = 0; ui(true); return;
+    tripLine(S, +t.dataset.trip, 'was opened by you', 'you'); ui(true); return;
   }
   const c = e.target.closest('[data-close]'); if (!c) return;
   mark('Put ' + LINES[+c.dataset.close].n + ' back in service');
-  closeLine(S, +c.dataset.close); running = true; stepping = 0; ui(true);
+  closeLine(S, +c.dataset.close); ui(true);
 });
 
 // The page's own version. Bump it with anything a reader would notice, and add
 // the matching entry to CHANGELOG.md and to #changes in body.html.
-const VERSION = '1.3';
+const VERSION = '1.4';
 
 // ===== Lesson =====
 const STEPS = [
@@ -869,9 +867,9 @@ const STEPS = [
       <div class="btns"><button class="go" id="n1Btn" type="button">Run the N-1 check</button></div><div id="n1Out"></div>`,
     task: 'Run the N-1 check at 110% demand.', done: () => n1 && n1.load === 1.1,
     ok: () => n1Sum(n1, true) + ' Click a row to preview that outage on the map.' },
-  { t: 'Watch the cascade', set: { load: 1.1, run: 0, view: [-157.93, 21.36] },
+  { t: 'Watch the cascade', set: { load: 1.1, view: [-157.93, 21.36] },
     body: () => `<p>Here is what one of those violations looks like when it happens for real. Trip Pearl City–Waipahu #1: the other three jump to 105%, just over their limit, and start to heat.</p>
-      <p>Then use <b>Step to next event</b> to go one failure at a time, and follow along in the event log.</p>
+      <p>Then watch it go, and follow along in the event log below. It takes about a minute and a half, and it goes quiet for a good while in the middle before the next failure.</p>
       <div class="btns"><button class="go" id="tripPC" type="button">Trip Pearl City–Waipahu #1</button></div>`,
     // The cascade is over when it has gone quiet AND nothing is still over its
     // limit. Under AC it pauses for 25 s mid-way, so a lull alone is not the end.
@@ -912,8 +910,8 @@ function goStep(i) {
   const c = STEPS[cur].set;
   Object.assign(st, { load: c.load, op: 0, sched: c.sched || [] });
   if (cur === STEPS.length - 1) st.load = free1.load, st.op = free1.op;
-  n1 = null; sel = null; running = c.run !== 0; stepping = 0; st.sp = 0;
-  reset(); renderLesson(); syncSpeed();
+  n1 = null; sel = null;
+  reset(); renderLesson();
   if (c.view) { autoFit = false; flyToW(LL(c.view), clamp(W / 1150, .5, 1.05)); } else if (!autoFit && cur < 2) { autoFit = true; fit(false); }
   try { localStorage.setItem('gridtown-oahu-step', cur); } catch (e) {}
   snap();
@@ -935,12 +933,12 @@ function wire() {
   if ($('help')) $('help').onclick = () => { L.help[1](); ui(true); };
   if ($('xr')) { const f = () => divider(+$('xr').value); $('xr').oninput = f; f(); }
   if ($('n1Btn')) { $('n1Btn').onclick = () => { view = null; sweep = { t: 0, res: nMinus1(S), load: st.load }; act(`Ran the N-1 check at ${Math.round(st.load * 100)}% demand`, 'n1'); }; if (n1 && n1.load === st.load) n1View(); }
-  if ($('tripPC')) $('tripPC').onclick = () => { sel = { line: PCW[0] }; mark('Tripped ' + LINES[PCW[0]].n); tripLine(S, PCW[0], 'was opened by you', 'start'); running = true; ui(true); };
+  if ($('tripPC')) $('tripPC').onclick = () => { sel = { line: PCW[0] }; mark('Tripped ' + LINES[PCW[0]].n); tripLine(S, PCW[0], 'was opened by you', 'start'); ui(true); };
   if ($('shift')) $('shift').oninput = () => { const v = +$('shift').value, d = v - S.shift; S.gset[KAL] += d; S.gset[WAI] -= d; S.shift = v; $('shiftV').textContent = v + ' MW'; network(S); };
   if ($('shift')) $('shift').onchange = () => { const v = +$('shift').value;
     act(v ? `Shifted ${v} MW from ${BUSES[WAI].n} to ${BUSES[KAL].n}` : 'Put the shift back to zero', 'shift'); ui(true); };
-  if ($('replay')) $('replay').onclick = () => { st.op = 0; reset(); act('Replayed the outage'); running = true; $('shift').value = 0; $('shiftV').textContent = '0 MW'; };
-  if ($('opRun')) $('opRun').onclick = () => { st.op = 1; reset(); act('Handed it to the operator'); running = true; $('shift').value = 0; $('shiftV').textContent = '0 MW'; };
+  if ($('replay')) $('replay').onclick = () => { st.op = 0; reset(); act('Replayed the outage'); $('shift').value = 0; $('shiftV').textContent = '0 MW'; };
+  if ($('opRun')) $('opRun').onclick = () => { st.op = 1; reset(); act('Handed it to the operator'); $('shift').value = 0; $('shiftV').textContent = '0 MW'; };
   if ($('dem')) { $('dem').value = Math.round(st.load * 100); $('demV').textContent = $('dem').value + '%'; $('dem').oninput = () => { st.load = free1.load = +$('dem').value / 100; $('demV').textContent = $('dem').value + '%'; n1 = null; $('n1Out').innerHTML = ''; reset(); snap(); };
     $('dem').onchange = () => { act(`Set demand to ${$('dem').value}%`, 'dem'); ui(true); }; }
   if ($('opT')) { $('opT').checked = !!st.op; $('opT').onchange = () => { st.op = free1.op = S.cfg.op = $('opT').checked ? 1 : 0; S.opT = 0;
@@ -1027,9 +1025,7 @@ function ui(force) {
   $('hStat').textContent = s; $('hStat').style.setProperty('--c', c);
   $('hLoad').textContent = pct(sv / tot); $('hLoad').title = `${fmt(sv)} of ${fmt(tot)} MW`;
   $('hOut').textContent = `${S.line.filter(x => !x.on).length} of ${LINES.length}`;
-  $('runBtn').textContent = running ? 'Pause' : 'Run';
   $('undoBtn').disabled = !UNDO.length;
-  $('runBtn').classList.toggle('go', !running);   // accent only while it is stopped
   const bn = $('banner');
   if (sweep) { const k = sweep.res[Math.min(sweep.res.length - 1, Math.floor(sweep.t / .035))]; bn.hidden = false; bn.textContent = `Checking outage ${sweep.res.indexOf(k) + 1} of ${sweep.res.length}: ${LINES[k.k].n}`; }
   else if (view) { bn.hidden = false; bn.innerHTML = `<span>Preview: ${esc(LINES[view.k].n)} out. A planning study: nothing has tripped.</span><button type="button" id="live">Back to live</button>`; $('live').onclick = () => { view = null; ui(true); }; }
@@ -1040,10 +1036,6 @@ function ui(force) {
   const L = STEPS[cur];
   if (L.done && !done[cur] && L.done()) { done[cur] = 1; renderLesson(); }
 }
-function syncSpeed() { $('speedBtn').textContent = `Speed ${SPEEDS[st.sp]}×`; }
-$('runBtn').onclick = () => { running = !running; stepping = 0; ui(true); };
-$('stepBtn').onclick = () => { running = true; stepping = 1; stepFrom = S.t; ui(true); };
-$('speedBtn').onclick = () => { st.sp = (st.sp + 1) % SPEEDS.length; syncSpeed(); };
 $('undoBtn').onclick = undo;
 $('actClear').onclick = () => { ACTS.length = 0; actDirty = 1; ui(true); };
 $('resetBtn').onclick = () => goStep(cur);
@@ -1067,8 +1059,7 @@ $('hello').addEventListener('close', () => { try { localStorage.setItem(HKEY, '1
 $('aboutClose').onclick = () => $('about').close();
 addEventListener('keydown', e => {
   if (tourOn() || e.target.closest('input,button,dialog')) return;
-  if (e.key === ' ') { e.preventDefault(); $('runBtn').click(); }
-  else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); undo(); }
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); undo(); }
   else if (e.key === 'q' || e.key === 'Q') turnBy(-Math.PI / 4);
   else if (e.key === 'e' || e.key === 'E') turnBy(Math.PI / 4);
   else if (e.key === 't' || e.key === 'T') $('topBtn').click();
@@ -1089,11 +1080,11 @@ const TOUR = [
   { t: 'Turn it, or flatten it', at: ['viewBtns', 'zoomBtns'],
     p: `Face north again, or switch to a straight-down map. Rotate makes dragging turn the island instead of moving it. Below those, zoom in and out, or press Fit to put the whole island back in view.`,
     k: 'Keys: Q and E turn, T is top view, R is rotate mode.' },
-  { t: 'Time', at: ['timeBar'],
-    p: `The model runs while you watch. Pause it, change the speed, or press Step to next event to run until the next thing happens and stop there. Undo puts the grid back the way it was before your last trip, cascade and all. Reset step puts the whole step back.`,
-    k: 'Keys: space pauses and resumes.' },
+  { t: 'Taking it back', at: ['timeBar'],
+    p: `The model runs the whole time, in real time. Undo puts the grid back the way it was before your last move, cascade and all, and you can press it more than once. Reset step puts the whole step back to how it started.`,
+    k: 'Keys: Ctrl+Z undoes.' },
   { t: 'The lesson', at: ['lesson'],
-    p: `Ten steps, each with a Try it box holding something to do on the map. It ticks over to Done on its own when you have done it. Details of whatever you select, and the log of what has happened, appear underneath.` },
+    p: `Nine steps, each with a Try it box holding something to do on the map. It ticks over to Done on its own when you have done it. Details of whatever you select, and the log of what has happened, appear underneath.` },
   { t: 'The live numbers', at: ['hud'],
     p: `The state of the grid right now: whether anything is wrong, the share of customers who still have power, and how many of the 89 branches are out.` },
 ];
@@ -1180,13 +1171,10 @@ function frame(now) {
     sweep.t += dt; const k = Math.floor(sweep.t / .035);
     if (k >= sweep.res.length) { n1 = { load: sweep.load, res: sweep.res }; sweep = null; view = null; n1View(); ui(true); }
     else view = { k: sweep.res[k].k, f: contFlows(S, sweep.res[k].k) };
-  } else if (running && !(view && view.pin)) {
-    acc += dt * SPEEDS[st.sp];
+  } else if (!(view && view.pin)) {
+    acc += dt;
     let n = 0;
-    while (acc >= DT && n < 400) {
-      const ne = S.nEv; step_(); acc -= DT; n++;
-      if (stepping && (S.nEv > ne || S.t - stepFrom > 60)) { running = false; stepping = 0; acc = 0; break; }
-    }
+    while (acc >= DT && n < 400) { step_(); acc -= DT; n++; }
     onEvents();
   }
   LINES.forEach((l, i) => { const f = flowOf(i); if (!isOut(i)) lp[i] += Math.sign(f) * (12 + 36 * Math.min(1.5, Math.abs(f) / l.rate)) * dt; });

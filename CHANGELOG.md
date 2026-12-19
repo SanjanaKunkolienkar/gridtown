@@ -3,6 +3,23 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## 1.4
+
+### Doing things
+- **The model just runs now.** Run/Pause, Step to next event and Speed are gone,
+  and the bar under the map holds Undo and Reset step. Step to next event ran until
+  the next event and stopped, which in a model where almost every second is
+  uneventful mostly meant stopping the clock; Pause and Speed were two more controls
+  to work out before any power systems could be learned. The clock runs in real
+  time, the whole time.
+- Step 7 now says how long its cascade takes, about a minute and a half, and that it
+  goes quiet in the middle. With no speed control a reader needs to know the pause is
+  the model thinking and not the page hanging.
+- Undo no longer pauses the model, because nothing could start it again.
+
+### Page
+- The tour said the lesson was ten steps. It has been nine since the quiz went.
+
 ## 1.3
 
 ### Doing things
