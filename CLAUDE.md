@@ -94,6 +94,14 @@ no third-party package either. Delete that cache to refetch.
   nothing but that offset. Every branch that carries no power has to clear both, or it inherits them
   from whichever live branch was drawn before it and a tripped line appears to be flowing. A tripped
   branch is a static dash, a de-energized but intact one is solid.
+- **Undo** keeps whole snapshots of `S`, not a list of things to put back, because a trip starts a
+  cascade and there is no undoing one branch in isolation: one undo after the step 7 cascade has to
+  return all 16 branches, the 23 events and the load that was shed. `S` holds nothing but plain objects
+  and arrays, so a structured clone is the whole state. `mark()` is called by each of the three ways a
+  person can trip a branch; `undo()` pops, pauses, clears `view`/`sweep`/`bursts`, sets `logN = -1` so
+  the log redraws and `seen = S.events.length` so restored events do not fire their bursts again.
+  `reset()` empties the stack. Ctrl+Z is wired to it. Slider changes are not on the stack: they are
+  reversible by dragging back, and demand already rebuilds the sim.
 - Right-clicking a branch on the map trips it, the same call the panel's **Trip this line** makes, with
   the same guard: in service, energized, no planning preview up. It fires on pointerup only if the
   pointer moved 4 px or less, which is what keeps it clear of right-drag-to-rotate.

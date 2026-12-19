@@ -393,9 +393,26 @@ const lp = LINES.map(() => 0), bursts = [];
 const KAL = BUSES.findIndex(b => b.n === 'Kalaeloa'), WAI = BUSES.findIndex(b => b.n === 'Waipahu' && b.kv === 69);
 const PCW = LINES.map((l, i) => l.n.startsWith('Pearl City–Waipahu') ? i : -1).filter(i => i >= 0);
 
+// Undo keeps whole snapshots of the sim, not a list of things to put back. A trip
+// starts a cascade, so there is no undoing one line in isolation: one undo after
+// the step 7 cascade has to return all sixteen branches and the load they carried.
+// S holds nothing but plain objects and arrays, so a structured clone is the state.
+const UNDO = [], UNDOMAX = 24;
+function mark() {
+  UNDO.push(self.structuredClone ? structuredClone(S) : JSON.parse(JSON.stringify(S)));
+  if (UNDO.length > UNDOMAX) UNDO.shift();
+}
+function undo() {
+  if (!UNDO.length) return;
+  S = UNDO.pop();
+  running = false; stepping = 0; acc = 0;
+  view = null; sweep = null; bursts.length = 0;
+  logN = -1; seen = S.events.length;   // restored events must not fire their bursts again
+  ui(true);
+}
 function reset() {
   S = newSim({ load: st.load, op: st.op, sched: st.sched }); S.shift = 0;
-  acc = 0; logN = -1; seen = 0; bursts.length = 0; view = null; sweep = null;
+  acc = 0; logN = -1; seen = 0; bursts.length = 0; view = null; sweep = null; UNDO.length = 0;
   ui(true);
 }
 function onEvents() {
@@ -584,7 +601,7 @@ const up = e => {
     // energized, and not while a planning preview is up.
     if (downBtn === 2 && sel && sel.line != null && !view) {
       const l = LINES[sel.line];
-      if (S.line[sel.line].on && !S.bus[l.a].dead) { tripLine(S, sel.line, 'was opened by you', 'you'); running = true; stepping = 0; }
+      if (S.line[sel.line].on && !S.bus[l.a].dead) { mark(); tripLine(S, sel.line, 'was opened by you', 'you'); running = true; stepping = 0; }
     }
     ui(true);
   }
@@ -688,6 +705,7 @@ function siteBeyond(i) {
 }
 $('det').addEventListener('click', e => {
   const t = e.target.closest('[data-trip]'); if (!t) return;
+  mark();
   tripLine(S, +t.dataset.trip, 'was opened by you', 'you'); running = true; stepping = 0; ui(true);
 });
 
@@ -726,7 +744,7 @@ const STEPS = [
     body: () => `<p>When a line opens, its power doesn't disappear. KCL still has to hold at every substation, so the flow instantly spreads over the paths that are left. Paths running parallel to the lost line pick up the most.</p>`,
     task: 'Select a Pearl City–Waipahu circuit, press Trip this line, and watch the other three.', help: ['Select one for me', () => { sel = { line: PCW[0] }; focusLine(PCW[0], 1.6); }],
     done: () => S.events.some(e => e.cat === 'you'),
-    ok: () => { const k = PCW.find(i => !S.line[i].on); if (k == null) return 'Each of the others picked up part of the lost flow.'; const o = PCW.filter(i => i !== k)[0]; const b = S.line[k].before; return `Each of the other three went from ${fmt(Math.abs(b[o]))} MW to ${fmt(Math.abs(S.line[o].flow))} MW: ${pct(S.line[o].mva / LINES[o].rate)} of its 100 MVA limit. Close, but still inside it, so nothing else happens. Press Reset step to put the line back.`; } },
+    ok: () => { const k = PCW.find(i => !S.line[i].on); if (k == null) return 'Each of the others picked up part of the lost flow.'; const o = PCW.filter(i => i !== k)[0]; const b = S.line[k].before; return `Each of the other three went from ${fmt(Math.abs(b[o]))} MW to ${fmt(Math.abs(S.line[o].flow))} MW: ${pct(S.line[o].mva / LINES[o].rate)} of its 100 MVA limit. Close, but still inside it, so nothing else happens. Press Undo to put the line back.`; } },
   { t: 'N-1: check every outage before it happens', set: { load: 1 },
     body: () => `<p>Operators don't wait for an outage to learn what it would do. Many times an hour they run a contingency analysis: take out each branch one at a time on paper, solve the flows, and check every other branch against its limit.</p>
       <p>A grid that stays within limits after losing any one element is called <b>N-1 secure</b>.</p>
@@ -804,7 +822,7 @@ function wire() {
   if ($('help')) $('help').onclick = () => { L.help[1](); ui(true); };
   if ($('xr')) { const f = () => divider(+$('xr').value); $('xr').oninput = f; f(); }
   if ($('n1Btn')) { $('n1Btn').onclick = () => { view = null; sweep = { t: 0, res: nMinus1(S), load: st.load }; }; if (n1 && n1.load === st.load) n1View(); }
-  if ($('tripPC')) $('tripPC').onclick = () => { sel = { line: PCW[0] }; tripLine(S, PCW[0], 'was opened by you', 'start'); running = true; ui(true); };
+  if ($('tripPC')) $('tripPC').onclick = () => { sel = { line: PCW[0] }; mark(); tripLine(S, PCW[0], 'was opened by you', 'start'); running = true; ui(true); };
   if ($('shift')) $('shift').oninput = () => { const v = +$('shift').value, d = v - S.shift; S.gset[KAL] += d; S.gset[WAI] -= d; S.shift = v; $('shiftV').textContent = v + ' MW'; network(S); };
   if ($('replay')) $('replay').onclick = () => { st.op = 0; reset(); running = true; $('shift').value = 0; $('shiftV').textContent = '0 MW'; };
   if ($('opRun')) $('opRun').onclick = () => { st.op = 1; reset(); running = true; $('shift').value = 0; $('shiftV').textContent = '0 MW'; };
@@ -887,6 +905,7 @@ function ui(force) {
   $('hLoad').textContent = pct(sv / tot); $('hLoad').title = `${fmt(sv)} of ${fmt(tot)} MW`;
   $('hOut').textContent = `${S.line.filter(x => !x.on).length} of ${LINES.length}`;
   $('runBtn').textContent = running ? 'Pause' : 'Run';
+  $('undoBtn').disabled = !UNDO.length;
   $('runBtn').classList.toggle('go', !running);   // accent only while it is stopped
   const bn = $('banner');
   if (sweep) { const k = sweep.res[Math.min(sweep.res.length - 1, Math.floor(sweep.t / .035))]; bn.hidden = false; bn.textContent = `Checking outage ${sweep.res.indexOf(k) + 1} of ${sweep.res.length}: ${LINES[k.k].n}`; }
@@ -900,6 +919,7 @@ function syncSpeed() { $('speedBtn').textContent = `Speed ${SPEEDS[st.sp]}×`; }
 $('runBtn').onclick = () => { running = !running; stepping = 0; ui(true); };
 $('stepBtn').onclick = () => { running = true; stepping = 1; stepFrom = S.t; ui(true); };
 $('speedBtn').onclick = () => { st.sp = (st.sp + 1) % SPEEDS.length; syncSpeed(); };
+$('undoBtn').onclick = undo;
 $('resetBtn').onclick = () => goStep(cur);
 $('zIn').onclick = () => zoomAt(W / 2, H / 2, 1.3);
 $('zOut').onclick = () => zoomAt(W / 2, H / 2, 1 / 1.3);
@@ -917,6 +937,7 @@ $('aboutClose').onclick = () => $('about').close();
 addEventListener('keydown', e => {
   if (tourOn() || e.target.closest('input,button,dialog')) return;
   if (e.key === ' ') { e.preventDefault(); $('runBtn').click(); }
+  else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); undo(); }
   else if (e.key === 'q' || e.key === 'Q') turnBy(-Math.PI / 4);
   else if (e.key === 'e' || e.key === 'E') turnBy(Math.PI / 4);
   else if (e.key === 't' || e.key === 'T') $('topBtn').click();
@@ -938,7 +959,7 @@ const TOUR = [
     p: `Face north again, or switch to a straight-down map. Rotate makes dragging turn the island instead of moving it. Below those, zoom in and out, or press Fit to put the whole island back in view.`,
     k: 'Keys: Q and E turn, T is top view, R is rotate mode.' },
   { t: 'Time', at: ['timeBar'],
-    p: `The model runs while you watch. Pause it, change the speed, or press Step to next event to run until the next thing happens and stop there. Reset step puts the lesson step back the way it started.`,
+    p: `The model runs while you watch. Pause it, change the speed, or press Step to next event to run until the next thing happens and stop there. Undo puts the grid back the way it was before your last trip, cascade and all. Reset step puts the whole step back.`,
     k: 'Keys: space pauses and resumes.' },
   { t: 'The lesson', at: ['lesson'],
     p: `Ten steps, each with a Try it box holding something to do on the map. It ticks over to Done on its own when you have done it. Details of whatever you select, and the log of what has happened, appear underneath.` },

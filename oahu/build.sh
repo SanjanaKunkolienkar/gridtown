@@ -1,5 +1,5 @@
 #!/bin/sh
 # Assemble index.html from the parts. DEBUG=1 adds a window.__gt test hook.
 cd "$(dirname "$0")"
-{ cat head.html body.html; printf '<script>\n{\n'; cat data.js terrain.js engine.js ui.js; [ -n "$DEBUG" ] && echo 'window.__gt={get S(){return S},get LP(){return LP},LINES,SITES,toScr,iso,cam,get sel(){return sel},get cur(){return cur},goStep,PCW,tourOpen,tourGo,get tcur(){return tcur},get labN(){return shown.length},get shown(){return shown},terrain,ground,draw,get TG(){return TG},get TERRAIN(){return TERRAIN},get OBJ(){return OBJ}};'; printf '}\n</script>\n</body>\n</html>\n'; } > index.html
+{ cat head.html body.html; printf '<script>\n{\n'; cat data.js terrain.js engine.js ui.js; [ -n "$DEBUG" ] && echo 'window.__gt={get S(){return S},get LP(){return LP},LINES,SITES,toScr,iso,cam,get sel(){return sel},get cur(){return cur},goStep,PCW,tourOpen,tourGo,get tcur(){return tcur},get labN(){return shown.length},get shown(){return shown},terrain,ground,draw,get TG(){return TG},get TERRAIN(){return TERRAIN},get OBJ(){return OBJ},get UNDO(){return UNDO},undo};'; printf '}\n</script>\n</body>\n</html>\n'; } > index.html
 wc -c index.html
