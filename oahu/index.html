@@ -1316,9 +1316,9 @@ function tag(x, y0, text, dot, bold, heat, force, gap = 0) {
 }
 
 // ===== Interaction =====
-const ptr = new Map(); let downAt = null, moved = 0, pinch = null, orbit = false, orbitMode = false;
+const ptr = new Map(); let downAt = null, downBtn = 0, moved = 0, pinch = null, orbit = false, orbitMode = false;
 cv.addEventListener('contextmenu', e => e.preventDefault());
-cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.offsetX, e.offsetY]); downAt = [e.offsetX, e.offsetY]; moved = 0; orbit = e.button === 2 || e.shiftKey || orbitMode; cv.classList.add('drag'); if (ptr.size === 2) pinch = two(); });
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.offsetX, e.offsetY]); downAt = [e.offsetX, e.offsetY]; downBtn = e.button; moved = 0; orbit = e.button === 2 || e.shiftKey || orbitMode; cv.classList.add('drag'); if (ptr.size === 2) pinch = two(); });
 cv.addEventListener('pointermove', e => {
   if (!ptr.has(e.pointerId)) { cv.style.cursor = hit(e.offsetX, e.offsetY) ? 'pointer' : ''; return; }
   const [px, py] = ptr.get(e.pointerId); ptr.set(e.pointerId, [e.offsetX, e.offsetY]);
@@ -1332,7 +1332,21 @@ cv.addEventListener('pointermove', e => {
   if (moved > 4 && (orbit || e.shiftKey)) { turn(dx * .008, -dy * .006); autoFit = false; }
   else if (moved > 4) { const c = C(); [cam.wx, cam.wy] = groundAt(c[0] - dx / cam.z, c[1] - dy / cam.z); cam.tw = null; autoFit = false; }
 });
-const up = e => { ptr.delete(e.pointerId); if (ptr.size < 2) pinch = null; cv.classList.remove('drag'); if (moved <= 4 && downAt && !ptr.size) { sel = hit(...downAt); ui(true); } downAt = null; };
+const up = e => {
+  ptr.delete(e.pointerId); if (ptr.size < 2) pinch = null; cv.classList.remove('drag');
+  if (moved <= 4 && downAt && !ptr.size) {
+    sel = hit(...downAt);
+    // A right click that did not turn into a rotate drag is Trip this line, on
+    // whatever line it landed on. The same guard as the panel button: in service,
+    // energized, and not while a planning preview is up.
+    if (downBtn === 2 && sel && sel.line != null && !view) {
+      const l = LINES[sel.line];
+      if (S.line[sel.line].on && !S.bus[l.a].dead) { tripLine(S, sel.line, 'was opened by you', 'you'); running = true; stepping = 0; }
+    }
+    ui(true);
+  }
+  downAt = null;
+};
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.offsetX, e.offsetY, Math.exp(-e.deltaY * .0015)); }, { passive: false });
 function two() { const [a, b] = [...ptr.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), a: Math.atan2(b[1] - a[1], b[0] - a[0]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; }
@@ -1392,7 +1406,7 @@ function details() {
       const o = outage(S, i);
       h += o.split ? `<p class="note">This is the only link to ${esc(siteBeyond(i))}: losing it would cut that area off.</p>`
         : `<p class="note" style="margin-bottom:2px">If it trips, its flow moves mostly to:</p><ul>${o.top.map(t => { const r = LINES[t.i].rate; return `<li>${esc(LINES[t.i].n)}: ${pct(t.fromS / r)} → <b style="color:${loadColor(t.toS / r)}">${pct(t.toS / r)}</b></li>`; }).join('')}</ul>`;
-      if (!view) h += `<button class="danger" data-trip="${i}" type="button">Trip this line</button>`;
+      if (!view) h += `<button class="danger" data-trip="${i}" type="button" title="Or right-click the line on the map">Trip this line</button>`;
     } else if (!s.on) {
       h += `<p class="sub">Out of service: it ${esc(s.why)}.</p>`;
       if (s.before) {
@@ -1649,7 +1663,7 @@ const TOUR = [
   { t: 'The island and the grid', at: ['map', 'legend'],
     p: `Real Oahu, with a synthetic model of its high-voltage grid laid on top: 31 substations and 89 branches. The moving dashes are power flowing, and a line's color is how much of its limit it is using.` },
   { t: 'Move around, and click things', at: ['map'],
-    p: `<span class="g-fine">Drag to pan, scroll to zoom, and shift-drag or right-drag to turn and tilt the island.</span><span class="g-coarse">One finger pans. Two fingers zoom, turn and tilt the island.</span> Click any line or substation to see its numbers in the side panel.` },
+    p: `<span class="g-fine">Drag to pan, scroll to zoom, and shift-drag or right-drag to turn and tilt the island.</span><span class="g-coarse">One finger pans. Two fingers zoom, turn and tilt the island.</span> Click any line or substation to see its numbers in the side panel.<span class="g-fine"> Right-click a line to trip it.</span>` },
   { t: 'Turn it, or flatten it', at: ['viewBtns', 'zoomBtns'],
     p: `Face north again, or switch to a straight-down map. Rotate makes dragging turn the island instead of moving it. Below those, zoom in and out, or press Fit to put the whole island back in view.`,
     k: 'Keys: Q and E turn, T is top view, R is rotate mode.' },

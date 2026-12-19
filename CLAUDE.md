@@ -94,6 +94,9 @@ no third-party package either. Delete that cache to refetch.
   nothing but that offset. Every branch that carries no power has to clear both, or it inherits them
   from whichever live branch was drawn before it and a tripped line appears to be flowing. A tripped
   branch is a static dash, a de-energized but intact one is solid.
+- Right-clicking a branch on the map trips it, the same call the panel's **Trip this line** makes, with
+  the same guard: in service, energized, no planning preview up. It fires on pointerup only if the
+  pointer moved 4 px or less, which is what keeps it clear of right-drag-to-rotate.
 - Line heating: heat → L² with per-span time constant (TAU = 11 s × 0.8 to 1.2), trip at heat ≥ 1, one trip per step.
 - When Newton-Raphson finds no solution, that is voltage collapse, not a bug. `network()` sheds 8% of the island and retries up to 6 times (an under-voltage relay), logging a `uvls` event; if it still will not solve, the island goes dark with a `collapse` event.
 - Islands rebalance instantly (no frequency model): dispatchable plants absorb the mismatch by headroom; shortfall sheds load; an island with no dispatchable plant goes dark.
