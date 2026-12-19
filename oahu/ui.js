@@ -736,15 +736,17 @@ function n1View() {
 function divider(v) {
   const r = 2 ** v, s1 = r / (1 + r), s2 = 1 / (1 + r), svg = $('div'), w = svg.clientWidth || 340, h = 150;
   $('xrV').textContent = `${r >= 1 ? r.toFixed(r % 1 ? 2 : 0) : '1/' + (1 / r).toFixed(0)}×`;
-  const col = getComputedStyle(svg).color, mid = w / 2;
+  const mid = w / 2;
+  // Colors stay as currentColor and CSS vars: this is only redrawn when the slider moves,
+  // so a baked-in color would survive a theme switch and go invisible.
   svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
   svg.innerHTML = `<path d="M40 75 Q ${mid} 0 ${w - 40} 75" fill="none" stroke="#2fa6a0" stroke-width="${2 + 18 * s1}" stroke-linecap="round"/>
     <path d="M40 75 Q ${mid} 150 ${w - 40} 75" fill="none" stroke="#2fa6a0" stroke-width="${2 + 18 * s2}" stroke-linecap="round"/>
-    <circle cx="40" cy="75" r="14" fill="${col}"/><circle cx="${w - 40}" cy="75" r="14" fill="${col}"/>
+    <circle cx="40" cy="75" r="14" fill="currentColor"/><circle cx="${w - 40}" cy="75" r="14" fill="currentColor"/>
     <text x="40" y="80" text-anchor="middle" fill="var(--bg)" font-size="13" font-weight="700">A</text><text x="${w - 40}" y="80" text-anchor="middle" fill="var(--bg)" font-size="13" font-weight="700">B</text>
-    <text x="${mid}" y="30" text-anchor="middle" fill="${col}" font-size="15" font-weight="600">X = 1 · ${Math.round(100 * s1)} MW</text>
-    <text x="${mid}" y="132" text-anchor="middle" fill="${col}" font-size="15" font-weight="600">X = ${$('xrV').textContent.replace('×', '')} · ${Math.round(100 * s2)} MW</text>
-    <text x="40" y="112" text-anchor="middle" fill="${col}" font-size="13">100 MW in</text>`;
+    <text x="${mid}" y="30" text-anchor="middle" fill="currentColor" font-size="15" font-weight="600">P = ${Math.round(100 * s1)} MW<tspan dx="15" fill="var(--mute)" font-size="13" font-weight="500">X = 1</tspan></text>
+    <text x="${mid}" y="132" text-anchor="middle" fill="currentColor" font-size="15" font-weight="600">P = ${Math.round(100 * s2)} MW<tspan dx="15" fill="var(--mute)" font-size="13" font-weight="500">X = ${$('xrV').textContent.replace('×', '')}</tspan></text>
+    <text x="40" y="112" text-anchor="middle" fill="currentColor" font-size="13">100 MW in</text>`;
 }
 
 // ===== HUD, log, controls =====
