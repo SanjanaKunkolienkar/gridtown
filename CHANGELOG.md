@@ -14,6 +14,16 @@ Each entry says what changed and, where it is not obvious, why.
   colours for a plant, where warm means nothing left to give, and green for wind and
   solar, whose output is the weather's and not yours to turn up.
 
+### Repository
+- **`ARCHITECTURE.md`**, a full account of `oahu/` written for someone who has
+  never programmed: the power system ideas it rests on, every file, where the grid
+  and the island data came from, how the AC solve works, how the picture is drawn,
+  the lesson and the page, what the tests prove, and the rules that are easy to
+  break. The code's own comments say why a given line is the way it is, but there
+  was nowhere that said what the whole thing is or how the pieces fit, so anyone new
+  had to read 110 KB of JavaScript to find out. Its numbers are measured, not
+  recalled, so they go stale if a change moves them.
+
 ## 1.4
 
 ### Doing things

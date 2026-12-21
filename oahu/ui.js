@@ -831,8 +831,9 @@ $('det').addEventListener('click', e => {
   closeLine(S, +c.dataset.close); ui(true);
 });
 
-// The page's own version. Bump it with anything a reader would notice, and add
-// the matching entry to CHANGELOG.md and to #changes in body.html.
+// The page's own version, reported by the About box. Bump it with anything a reader
+// would notice, and name that version in CHANGELOG.md. The page itself carries no
+// change log: it was taken back out, so there is nothing else to keep in step.
 const VERSION = '1.5';
 
 // ===== Lesson =====

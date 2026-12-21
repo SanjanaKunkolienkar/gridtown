@@ -6,6 +6,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Two browser-only explainers of power grid behavior, drawn as isometric dioramas. No package.json, no bundler, no dependencies: each one builds into a single self-contained `index.html`.
 
+`ARCHITECTURE.md` is the long-form account of `oahu/`, written for a reader who has
+never programmed: the power system ideas, every file, where the data came from, the AC
+solver, the renderer, the lesson, the tests and the rules that are easy to break. It
+quotes measured numbers (file sizes, test output, calibration), so a change that moves
+any of those has to move them there too. It does not cover `town/`.
+
 ## Keeping the log
 
 `CHANGELOG.md` is the repo record of what changed and why, newest first, under a
@@ -81,7 +87,7 @@ no third-party package either. Delete that cache to refetch.
   - Operator on, or a 70 to 105 MW shift from Waipahu to Kalaeloa, stops it. Past about 110 MW the Turtle transformer overloads instead. 110 MW itself is a knife edge that still cascades.
   - That cascade settles at t = 78 s, after a 25 s pause at t = 34 s. The step 7 `done()` waits for the lull **and** for nothing to be over its limit, so the lesson's closing text matches the header.
 - Terrain is real, in `oahu/terrain.js`: a 221 x 145 height grid of Oahu, about 330 m a cell, one byte
-  each (0 is sea, else metres/5 + 1), base64 in the page. It costs about 43 KB of the 160 KB build.
+  each (0 is sea, else metres/5 + 1), base64 in the page. It costs about 43 KB of the 188 KB build.
   - Built by `tools/mkterrain.py` from AWS Terrain Tiles ("terrarium" PNGs, no key needed). Do not hand-edit.
   - The grid is laid out in `ui.js` world space (`toT`), so a grid row is a screen row and `terrain()` can
     paint back to front without sorting. One metre is `sqrt(2)/1000` world units times `EXAG`, the vertical
