@@ -11,8 +11,8 @@ A 9-step guided lesson for ECE undergraduates on line outages and cascading fail
 3. Every line has a limit
 4. Trip a line: the flow has to go somewhere
 5. N-1: check every outage before it happens (animated contingency sweep)
-6. A hot evening (110% demand breaks N-1 security)
-7. Watch the cascade (Pearl City–Waipahu, 1 outage becomes 16, about 1,040 MW lost)
+6. A hot evening (102% demand breaks N-1 security)
+7. Watch the cascade (Pearl City–Waipahu, 1 outage becomes 16, 947 MW lost)
 8. Stop it in time (shift generation from Waipahu to Kalaeloa)
 9. Explore on your own
 
@@ -54,37 +54,49 @@ Model checks (Node):
 ```sh
 node oahu/tests/acref.js              # AC solve against the case's own solved state
 node oahu/tests/cascade.js 1.0        # N-1 scan at 100% demand
-node oahu/tests/cascade.js 1.1        # N-1 scan at 110% and the cascade each violation causes
-node oahu/tests/cascade.js 1.1 55 0   # the lesson's cascade: Pearl City–Waipahu #1, no operator
-node oahu/tests/cascade.js 1.1 55 1   # same, with the operator
+node oahu/tests/cascade.js 1.02       # N-1 scan at 102% and the cascade each violation causes
+node oahu/tests/cascade.js 1.02 55 0  # the lesson's cascade: Pearl City–Waipahu #1, no operator
+node oahu/tests/cascade.js 1.02 55 1  # same, with the operator
 node town/tests/t_kcl.js              # Kirchhoff check on the town model
 ```
 
-`acref.js` is the one with a right answer. `oahu/data.js` is derived from GridKit's solved voltage state,
-so a correct Newton-Raphson has to land back on it: it agrees to 5e-5 per unit on voltage and 0.06 MW on
+`acref.js` is the one with a right answer. `oahu/data.js` carries the case's own solved voltage state,
+so a correct Newton-Raphson has to land back on it: it agrees to 5.3e-5 per unit on voltage and 0.06 MW on
 branch flows, and reproduces the case's 18.4 MW of losses.
 
 ## Data
 
-`oahu/data.js` is generated from the GridKit copy of the case (`cases/OptimalPowerFlow/Hawaii` and `cases/PhasorDynamics/Hawaii` in [ORNL/GridKit](https://github.com/ORNL/GridKit)):
+`oahu/data.js` is generated from a PowerWorld AUX export of the case:
 
 ```sh
-python3 oahu/tools/prep.py     # fetches the case and solved state -> tools/case.json
-python3 oahu/tools/mkdata.py   # -> oahu/data.js
+python3 oahu/tools/prep_pw.py data/Hawaii_20261130/Hawaii_20261130.AUX   # -> tools/case.json
+python3 oahu/tools/mkdata.py                                            # -> oahu/data.js
 ```
 
-`prep.py` needs only the standard library. It downloads the two source files from a pinned GridKit commit;
-set `GRIDKIT_CASES` to the `cases/` folder of a local clone to work offline. `tools/dc.py` is the old
-DC-against-AC comparison and still needs numpy, but nothing depends on it now that the engine solves AC.
+Get the AUX by opening the case's `.pwb` in PowerWorld and choosing File > Save Case As > PowerWorld
+Auxiliary File. The free educational edition handles a case this size. `prep_pw.py` needs only the standard
+library.
 
-What the extraction recovers that the case file alone does not: the case carries no reactive load, so every
-load is unity power factor, but the solved state holds a 32 MVAr shunt capacitor at Palm that GridKit's
-device list has no class for. `prep.py` recovers it from the network equations, the same way it recovers
-generator output.
+There is a second path. `oahu/tools/prep.py` writes the same `tools/case.json` from the
+[ORNL/GridKit](https://github.com/ORNL/GridKit) copy of the case
+(`cases/OptimalPowerFlow/Hawaii` and `cases/PhasorDynamics/Hawaii`), downloading from a pinned commit;
+set `GRIDKIT_CASES` to the `cases/` folder of a local clone to work offline. It was the original source and
+is kept as a cross-check. The two agree exactly on load, generation, reactive output, the shunt, voltages,
+angles, renewable capacity, bus names and every branch's r, x, b and rating. They differ in two places,
+both of them GridKit lacking information it was never given: six generators are out of service in the case
+and GridKit carries no status field, and five buses are PV in the case but sit at their var limit, which
+`prep.py` reads as PQ.
+
+Fuel type is in neither. `FuelTypeCode` is "UN" on all 45 units, so the six fuels in `mkdata.py` are an
+editorial mapping onto the real Oahu fleet. Renewable against synchronous *is* settled by the case: the
+PSCAD model shipped with it puts inverter models on exactly the nine units the pipeline calls renewable.
+
+`tools/dc.py` is the old DC-against-AC comparison and still needs numpy and networkx, but nothing depends
+on it now that the engine solves AC.
 
 ### Terrain
 
-The island is real. `oahu/terrain.js` holds a 221 x 145 height grid of Oahu, about 330 m a cell, one byte
+The island is real. `oahu/terrain.js` holds a 221 x 145 height grid of Oahu, 327 m a cell, one byte
 each, base64 in the page: roughly 43 KB, and the renderer paints it as a lit heightfield.
 
 ```sh
@@ -95,12 +107,13 @@ node oahu/tests/terrain.js        # land share, peak, and that no substation sit
 Elevation comes from [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), which need no key
 and encode metres in the RGB channels of a PNG. `mkterrain.py` needs only the standard library: it decodes
 the PNGs with `zlib`. Tiles are cached in `oahu/tools/.tiles`; delete it to refetch. The grid is laid out in
-the renderer's own world space so it can be painted back to front without sorting, and heights are true
-scale, which puts Kaala at about 0.84 world units.
+the renderer's own world space so it can be painted back to front without sorting. Heights are exaggerated
+2.4 times, which puts Kaala's 1,195 m at about 4.1 world units against the island's 48.8 of width. At true
+scale it would be 1.7, and the island reads as a pancake.
 
 Pearl Harbour is the one feature drawn by hand, and `mkterrain.py` says why: the tiles carry real bathymetry
 for open ocean, but sheltered and inland water is flattened to a few metres **above** sea level, so the
 harbour reads 0 to 10 m, no lower than the coastal plain around it. No threshold separates them, so a
 polygon of its lochs is subtracted after sampling. Everything else about the coast and the relief is data.
 
-Original case: [Hawaii Synthetic Grid, 37 Buses](https://electricgrids.engr.tamu.edu/hawaii40/), Texas A&M University Electric Grid Test Case Repository. The case is synthetic and does not represent the actual grid. Substation coordinates are approximate: buses named after Oahu towns sit near those towns, and the fictional names were placed in the Honolulu area by connectivity.
+Original case: [Hawaii Synthetic Grid, 37 Buses](https://electricgrids.engr.tamu.edu/hawaii40/), Texas A&M University Electric Grid Test Case Repository. The case is synthetic and does not represent the actual grid. Substation coordinates are the case's own latitude and longitude. Buses sharing a substation are spread 450 m around its centre so the transformers between voltage levels have length to draw.

@@ -305,10 +305,10 @@ is now even weaker. Each failure loads the survivors more heavily than the last,
 one comes sooner than the last. This is a **cascading failure**, and it is how essentially
 every large blackout in history has happened.
 
-In the lesson's step 7, at 10% above normal demand, tripping one of the four Pearl
-City-Waipahu circuits ends with **16 branches out and about 1,040 MW of customers
-without power, which is 83% of the island's demand.** It takes about 80 seconds of real
-time to watch.
+In the lesson's step 7, at 2% above normal demand, tripping one of the four Pearl
+City-Waipahu circuits ends with **16 branches out and 947 MW of customers without
+power, which is 82% of the island's demand.** It takes about 85 seconds of real time to
+watch, and the first half minute of that is nothing happening at all.
 
 ## 2.10 Voltage collapse
 
@@ -342,13 +342,14 @@ characters of text, roughly a third of a page.
 | `build.sh` | 694 B | the five-line recipe that makes `index.html` out of the pieces below |
 | `head.html` | 2.4 KB | the opening of the page, and most of the styling |
 | `body.html` | 22.6 KB | the page's furniture: header, panels, buttons, dialogs, and more styling |
-| `data.js` | 11.6 KB | **the grid.** 37 buses and 89 branches as numbers. Generated. |
-| `terrain.js` | 42.8 KB | **the island.** A height map of Oahu. Generated. |
-| `engine.js` | 23.1 KB | **the model.** The physics. Touches nothing on screen. |
-| `ui.js` | 86.4 KB | **everything else.** Drawing, camera, panels, lesson, clicks. |
-| `tools/prep.py` | 4.8 KB | fetches the published grid case and reduces it |
-| `tools/mkdata.py` | 3.3 KB | writes `data.js` from what `prep.py` produced |
-| `tools/mkterrain.py` | 9.1 KB | fetches elevation data and writes `terrain.js` |
+| `data.js` | 11.3 KB | **the grid.** 37 buses and 89 branches as numbers. Generated. |
+| `terrain.js` | 41.8 KB | **the island.** A height map of Oahu. Generated. |
+| `engine.js` | 22.5 KB | **the model.** The physics. Touches nothing on screen. |
+| `ui.js` | 84.7 KB | **everything else.** Drawing, camera, panels, lesson, clicks. |
+| `tools/prep_pw.py` | 9.5 KB | reads the PowerWorld AUX export of the case |
+| `tools/prep.py` | 4.7 KB | the older path: fetches the same case from GridKit, as a cross-check |
+| `tools/mkdata.py` | 4.2 KB | writes `data.js` from what either of those produced |
+| `tools/mkterrain.py` | 8.9 KB | fetches elevation data and writes `terrain.js` |
 | `tools/case.json` | | the intermediate file between those two |
 | `tools/dc.py` | 2.5 KB | an old comparison tool, now unused by anything |
 | `tests/acref.js` | 2.5 KB | checks the solver against the published answer |
@@ -454,27 +455,49 @@ Electric Grid Test Case Repository. It is laid over Oahu's real footprint, with 
 sizes, limits and structure, but it is not the actual Hawaiian Electric grid. The page's
 About box says so plainly, as it should.
 
-The copy used here comes from **GridKit**, a project at Oak Ridge National Laboratory
-that republishes such cases in a consistent format. Two files are taken from it:
+The case is distributed as a **PowerWorld** file, `.pwb`, which is a proprietary binary
+format with no published description. It cannot responsibly be parsed by guesswork: a
+misread reactance still solves, it just solves the wrong network. So the case is opened
+in PowerWorld once and saved out as an **AUX** file, which is PowerWorld's own text
+format and says everything in readable lines. The free educational edition of PowerWorld
+is large enough for a 37-bus case. `tools/prep_pw.py` reads that AUX.
 
-- `Hawaii.case.json`, the network itself: every bus, every branch, every piece of
-  equipment and its ratings.
-- `Hawaii.state.json`, a **solved state**: a complete set of voltages that satisfies the
-  equations for this network at this demand. In other words, the published right answer.
+The AUX carries, stated rather than inferred: every bus with its type and its **solved
+voltage and angle**, every generator with its set point, limits and whether it is in
+service, every load, every branch with its impedance and ratings, the one shunt
+capacitor, and every substation's real latitude and longitude.
 
-That second file is worth pausing on. It means we do not merely have a network to solve;
-we have somebody else's correct solution to compare against. That is what makes it
+The solved voltages are worth pausing on. It means we do not merely have a network to
+solve; we have the case's own correct solution to compare against. That is what makes it
 possible to prove this page's solver is right rather than merely plausible. Part 8
 returns to it.
 
-Both files are fetched from one **pinned commit** of GridKit, meaning one exact frozen
-version identified by the code `208abde1`, rather than from whatever is there today. If
-GridKit changes its data tomorrow, this page does not silently change with it.
+**There is a second, older path, kept as a cross-check.** The same case is republished by
+**GridKit**, a project at Oak Ridge National Laboratory, as two JSON files:
+`Hawaii.case.json` for the network and `Hawaii.state.json` for the solved state.
+`tools/prep.py` reads those and writes the same `tools/case.json`, fetching them from one
+**pinned commit** identified by the code `208abde1`, so GridKit changing its data
+tomorrow does not silently change this page.
+
+Running both and comparing is a better check than either alone, and it found two real
+errors. On load, generation, reactive output, the shunt, voltages, angles, renewable
+capacity, bus names, and the impedance and rating of all 89 branches, the two agree
+**exactly**. They differ in two places, and in both the AUX is right because GridKit was
+never given the information:
+
+- **Six generators are out of service**, 681.8 MW of plant at Kalaeloa and Kahe. GridKit's
+  equipment list has no in-service field, so `prep.py` counted their capacity as spare
+  room that could be called on. It cannot be. Part 8 explains what that cost.
+- **Five buses are voltage-controlled** in the case but sit at their reactive limit in the
+  solved state, so `prep.py`, which identifies them by looking for buses holding exactly
+  1.00, reads them as ordinary load buses. Giving the solver the true types lets its own
+  limit logic find the limit, which it does, in eight iterations instead of five.
 
 ## 4.2 `prep.py`, and the capacitor nobody listed
 
-`prep.py` downloads those two files and boils them down into `tools/case.json`. Three
-things it does are worth understanding.
+The older GridKit path has to work harder, and what it does is worth understanding
+because it shows what the AUX is giving us for free. `prep.py` downloads those two files
+and boils them down into `tools/case.json`. Three things it does stand out.
 
 **It builds the admittance matrix.** For a network of 37 buses, you can write down a
 37-by-37 table describing how every bus is electrically connected to every other. It is
@@ -506,6 +529,10 @@ from the equations and writes it into the data.
 
 Without that recovery the solver would be trying to solve a subtly different network
 from the one that was published, and would land in the wrong place.
+
+The AUX, for its part, simply lists it: one `Shunt` record at bus 16, Palm, fixed, 32.00
+MVAr. That the two routes arrive at the same number from opposite directions, one by
+reading it and one by deducing it, is a good sign about both.
 
 **One honest limitation, which is the source's and not this project's.** Every load in
 this case draws real power only. There is no reactive load anywhere in it, which is to
@@ -1049,8 +1076,8 @@ which keeps everyone connected always wins a close call.
 
 And it only acts if its chosen move actually improves on doing nothing.
 
-At 110% demand with the first Pearl City-Waipahu circuit out, it raises Kalaeloa and
-lowers Waipahu by 80 MW three seconds in, and the cascade never happens.
+At 102% demand with the first Pearl City-Waipahu circuit out, it raises Kalaeloa and
+lowers Waipahu by 40 MW three seconds in, and the cascade never happens.
 
 ## 5.13 Asking what-if without doing it
 
@@ -1175,11 +1202,12 @@ grids, each with one entry per cell.
 **`TG.h`** is the real height of each cell, converted from the stored 5-metre steps into
 world units. The conversion includes `EXAG`, the **vertical exaggeration**, which is 2.4.
 
-The exaggeration deserves explaining, because it is a deliberate lie. Oahu is about 50
-times wider than it is tall. Drawn at true scale it looks like a pancake, and the
+The exaggeration deserves explaining, because it is a deliberate lie. The island as drawn
+is 48.8 world units across, and at true scale Mount Kaala's 1,195 metres would be 1.7 of
+them: about thirty times wider than tall. Drawn that way it looks like a pancake, and the
 mountains that give the island its character are invisible. Every physical relief model
-ever made exaggerates height for the same reason. At 2.4 times, Mount Kaala stands about
-2.0 world units high, which reads as a mountain.
+ever made exaggerates height for the same reason. At 2.4 times, Kaala stands 4.1 world
+units high, which reads as a mountain.
 
 The exaggeration is applied inside the function that reports ground height, so sites,
 props and conductors all rise with the terrain automatically. Only two places in the
@@ -1441,7 +1469,7 @@ condition makes sure the closing text, which talks about what was lost, is not s
 something is still heating up.
 
 The nine steps are: meet the grid, power splits like current, every line has a limit, trip
-a line, run the N-1 check, a hot evening at 110% demand, watch the cascade, stop it in
+a line, run the N-1 check, a hot evening at 102% demand, watch the cascade, stop it in
 time, and explore freely.
 
 The **Next** button is deliberately quiet until the step's task is done, and only then
@@ -1611,11 +1639,11 @@ Measured on the current code:
 
 | | Result | Expected |
 |---|---|---|
-| converged | yes, in 5 iterations, slack bus Waipahu | |
-| largest voltage error | 0.0000508 per unit, at Kahuku | about 5e-5 |
-| largest angle error | 0.00377 degrees, at Kahuku | |
-| largest branch error | 0.0575 MW, on Laie-Wahiawa | under 0.06 MW |
-| largest reactive error | 0.0191 MVAr | |
+| converged | yes, in 8 iterations, slack bus Waipahu | |
+| largest voltage error | 0.0000530 per unit, at Kahuku | about 5e-5 |
+| largest angle error | 0.00390 degrees, at Kahuku | |
+| largest branch error | 0.0574 MW, on Laie-Wahiawa | under 0.06 MW |
+| largest reactive error | 0.0398 MVAr | |
 | slack generation | 373.98 MW, the case says 374.00 | |
 | total losses | 18.38 MW, the case says 18.39 | |
 | voltage range | 0.9749 to 1.0034 per unit | |
@@ -1631,9 +1659,9 @@ ever meaningful as differences.
 
 ```sh
 node oahu/tests/cascade.js 1.0        # contingency scan at normal demand
-node oahu/tests/cascade.js 1.1        # at 110%, plus the cascade each violation causes
-node oahu/tests/cascade.js 1.1 55 0   # one run: 110% demand, branch 55, operator off
-node oahu/tests/cascade.js 1.1 55 1   # the same, operator on
+node oahu/tests/cascade.js 1.02       # at 102%, plus the cascade each violation causes
+node oahu/tests/cascade.js 1.02 55 0  # one run: 102% demand, branch 55, operator off
+node oahu/tests/cascade.js 1.02 55 1  # the same, operator on
 ```
 
 These print what actually happens. The values below are the calibration the lesson depends
@@ -1649,26 +1677,34 @@ Mililani-Waipahu line is the one lost. The Pearl City-Waipahu circuits go from 7
 
 So the grid is N-1 secure at normal demand, with nothing whatever to spare.
 
-**At 110% demand.** Eleven outages now cause a violation. The grid is not N-1 secure, and
+**At 102% demand.** Eight outages now cause a violation. The grid is not N-1 secure, and
 nothing has failed yet. This is the content of lesson step 6, and the reason it is called
-"a hot evening".
+"a hot evening". Two per cent is a deliberately small number: the point is not that the
+grid breaks under extraordinary load, but that it stops being secure barely above the
+demand it was planned for.
 
-**The cascade.** Tripping Pearl City-Waipahu #1, which is branch index 55, at 110%
+**The cascade.** Tripping Pearl City-Waipahu #1, which is branch index 55, at 102%
 demand:
 
 - 16 branches end up out of service.
-- 23 events are logged.
-- 16.9% of demand is still served, so about 1,040 MW is lost.
-- The three surviving parallel circuits go 83%, then 105%, then 144%, then 230% as they
-  fail one after another.
-- The last event is at 72.4 seconds, and the step's completion test fires six seconds
-  later at 78.4.
+- 23 events are logged, 15 of them trips.
+- 18.3% of demand is still served, so 947 MW of 1,159 is lost.
+- The three surviving parallel circuits all land on 101% and all three trip within a
+  tenth of a second of each other, at 35.3 seconds. One per cent over a limit is a slow
+  overload, and that half minute of apparently nothing happening is the model being
+  honest about thermal time constants rather than the page having stalled.
+- The last event is at 84.1 seconds, and the step's completion test fires six seconds
+  later at 90.2.
+- There are two lulls, not one: 15.8 seconds after the island splits at 50.1, and
+  17.2 seconds from 65.9. Neither is the end, which is why the completion test asks for
+  quiet **and** for nothing still over its limit.
 
 **Stopping it.** With the automatic operator on, it raises Kalaeloa and lowers Waipahu by
-80 MW at 3 seconds, and the run finishes with **100% of customers served and one branch
-out**. By hand, any shift between about 70 and 105 MW works. Past about 110 MW the
-corridor is fine but the extra flow overloads the Turtle transformer instead, so the dial
-runs out at both ends. 110 MW itself is a knife edge that still cascades.
+40 MW at 3 seconds, and the run finishes with **100% of customers served and one branch
+out**. By hand, any shift of about 15 MW or more works, and there is no upper edge: the
+slider stops at 65 MW because that is every megawatt of spare capacity Kalaeloa has, and
+a reader can see the figure in the plant list on the same screen. You cannot move more
+power to a plant than it is able to make.
 
 ## 8.4 The terrain test
 
@@ -1676,12 +1712,16 @@ runs out at both ends. 110 MW itself is a knife edge that still cascades.
 node oahu/tests/terrain.js
 ```
 
-Checks the height map is sane: 221 by 145 cells at 327 metres, 32,045 bytes, 48.1% of them
+Checks the height map is sane: 221 by 145 cells at 327 metres, 32,045 bytes, 48.2% of them
 land, highest cell 1,195 metres against Mount Kaala's real 1,220, all 31 substations on
 dry land, and the middle of Pearl Harbour reading as water.
 
-That last check exists because the harbour is hand-carved and a mistake in the outline
-would be easy to make and hard to spot.
+Those last two checks exist because the harbour is hand-carved and a mistake in the
+outline would be easy to make and hard to spot, and they have already earned their keep.
+When the hand-estimated substation coordinates were replaced with the case's own, the
+substation check failed at once: the real Ewa Beach sits about a kilometre inside where
+the hand-drawn harbour outline had put water. The coordinate was data and the outline was
+somebody's approximation, so the outline moved.
 
 ## 8.5 Checking it in a real browser
 
@@ -1700,10 +1740,10 @@ Three things reliably catch people out:
 - **Clicking a substation usually selects a line**, because the hit test answers lines
   first and any click at a substation's centre is also on top of the branches terminating
   there. Tests have to try a ring of offsets around it.
-- **The cascade must be run all the way to the end.** It goes quiet for 25 seconds in the
-  middle and then resumes, and that silence once hid a crash in the event log. The lesson
-  learned: every category of event must have a matching label defined, or rendering the
-  log throws.
+- **The cascade must be run all the way to the end.** It does nothing at all for its
+  first 34 seconds, then goes quiet twice more, for 16 and 17 seconds, before resuming,
+  and that silence once hid a crash in the event log. The lesson learned: every category
+  of event must have a matching label defined, or rendering the log throws.
 
 Light theme, dark theme and a 420-pixel-wide phone layout should all be checked.
 

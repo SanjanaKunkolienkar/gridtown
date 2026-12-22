@@ -163,7 +163,7 @@ def cell(x, y):
     if not tot: return True, 0.0
     if not dry: return True, 0.0
     mean = acc / dry
-    # A cell is 330 m across and a ridge crest is narrower than that, so a plain
+    # A cell is 327 m across and a ridge crest is narrower than that, so a plain
     # mean planes the Koolau and Waianae crests off: Kaala came out 45 m short.
     # Leaning part way toward the tallest pixel in the cell puts the ridge lines
     # back. On flat ground the two are the same, so nothing else moves.
@@ -181,11 +181,11 @@ for j in range(NY):
 # bathymetry for open ocean, but inland and sheltered water is flattened to a
 # small positive height: the harbour reads as 0 to 10 m, no lower than the plain
 # around it, so no threshold can separate them. These points trace its lochs.
-HARBOUR = [(-158.030, 21.345), (-158.020, 21.368), (-158.000, 21.378),
+HARBOUR = [(-158.018, 21.347), (-158.014, 21.366), (-158.000, 21.378),
            (-157.988, 21.366), (-157.976, 21.380), (-157.960, 21.383),
            (-157.944, 21.374), (-157.934, 21.358), (-157.946, 21.344),
            (-157.966, 21.337), (-157.974, 21.323), (-157.988, 21.325),
-           (-157.990, 21.340), (-158.012, 21.337)]
+           (-157.990, 21.340), (-158.008, 21.340)]
 
 def inside(lon, lat, poly):
     c = False

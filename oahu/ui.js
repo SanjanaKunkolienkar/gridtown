@@ -834,7 +834,7 @@ $('det').addEventListener('click', e => {
 // The page's own version, reported by the About box. Bump it with anything a reader
 // would notice, and name that version in CHANGELOG.md. The page itself carries no
 // change log: it was taken back out, so there is nothing else to keep in step.
-const VERSION = '1.6';
+const VERSION = '1.7';
 
 // ===== Lesson =====
 const STEPS = [
@@ -872,29 +872,30 @@ const STEPS = [
       <div class="btns"><button class="go" id="n1Btn" type="button">Run the N-1 check</button></div><div id="n1Out"></div>`,
     task: 'Run the N-1 check on today\'s grid.', done: () => n1 && n1.load === 1,
     ok: () => n1Sum(n1, true) },
-  { t: 'A hot evening', set: { load: 1.1 },
-    body: () => `<p>Now a heat wave pushes demand 10% above this case's peak, to ${fmt(TOTAL * 1.1)} MW. The plants cover it and nothing is overloaded: the busiest branch is at ${pct(busiest()[1])}. Everything looks fine.</p><p>Run the N-1 check again.</p>
+  { t: 'A hot evening', set: { load: 1.02 },
+    body: () => `<p>Now an evening heat wave pushes demand just 2% above this case's peak, to ${fmt(TOTAL * 1.02)} MW. The plants cover it and nothing is overloaded: the busiest branch is at ${pct(busiest()[1])}. Everything looks fine.</p><p>Run the N-1 check again.</p>
       <div class="btns"><button class="go" id="n1Btn" type="button">Run the N-1 check</button></div><div id="n1Out"></div>`,
-    task: 'Run the N-1 check at 110% demand.', done: () => n1 && n1.load === 1.1,
+    task: 'Run the N-1 check at 102% demand.', done: () => n1 && n1.load === 1.02,
     ok: () => n1Sum(n1, true) + ' Click a row to preview that outage on the map.' },
-  { t: 'Watch the cascade', set: { load: 1.1, view: [-157.93, 21.36] },
-    body: () => `<p>Here is what one of those violations looks like when it happens for real. Trip Pearl City–Waipahu #1: the other three jump to 105%, just over their limit, and start to heat.</p>
-      <p>Then watch it go, and follow along in the event log below. It takes about a minute and a half, and it goes quiet for a good while in the middle before the next failure.</p>
+  { t: 'Watch the cascade', set: { load: 1.02, view: [-157.93, 21.36] },
+    body: () => `<p>Here is what one of those violations looks like when it happens for real. Trip Pearl City–Waipahu #1: the other three jump to 101%, just over their limit, and start to heat.</p>
+      <p>Then watch it go, and follow along in the event log below. Nothing happens at all for the first half minute: 1% over a limit takes that long to overheat a conductor. Once it starts it goes quickly, pauses again part way through, and is over about a minute and a half in.</p>
       <div class="btns"><button class="go" id="tripPC" type="button">Trip Pearl City–Waipahu #1</button></div>`,
     // The cascade is over when it has gone quiet AND nothing is still over its
-    // limit. Under AC it pauses for 25 s mid-way, so a lull alone is not the end.
+    // limit. It waits 34 s before the first trip and pauses again mid-way, so a
+    // lull on its own is not the end.
     task: 'Trip the line and follow the cascade to the end.', done: () => S.events.filter(e => e.cat === 'trip').length >= 6 && S.t - S.lastEv > 6 && !S.line.some((s, i) => s.on && s.mva / LINES[i].rate > 1),
     ok: () => { const lost = TOTAL * st.load - served(S), n = S.line.filter(s => !s.on).length; return `One outage became ${n}. Each failure forced the same power onto fewer paths, so the next one came sooner. When the last links into Honolulu went, ${fmt(lost)} MW (${pct(lost / TOTAL / st.load)} of demand) lost power: the east side had no plant left that could follow its demand.`; } },
-  { t: 'Stop it in time', set: { load: 1.1, view: [-157.93, 21.36], sched: [{ t: 2, line: 55, why: 'faulted and tripped' }] },
-    body: () => `<p>After the first trip the other circuits take about 18 seconds to overheat (several minutes in real life). That is the operator's window, and the only thing you can change inside it is the plants.</p>
+  { t: 'Stop it in time', set: { load: 1.02, view: [-157.93, 21.36], sched: [{ t: 2, line: 55, why: 'faulted and tripped' }] },
+    body: () => `<p>After the first trip the other circuits take about 34 seconds to overheat (several minutes in real life). That is the operator's window, and the only thing you can change inside it is the plants.</p>
       <p>Every plant runs at a set point somebody chooses, from zero up to its limit, and the set points have to add up to what customers are drawing that second, because a grid stores nothing. So you cannot just turn Waipahu down. One plant comes down only if another goes up by the same amount, which is what the slider does, two at once. Operators call it redispatch.</p>
       <p>It helps because moving the source moves the flow: every angle across the island shifts with it, so step 2's divider comes out differently. Waipahu sits west of the Pearl City corridor and pushes its output straight through it, while Kalaeloa reaches Honolulu over the 138 kV lines instead.</p>
-      <div class="row"><label for="shift">Move output from Waipahu to Kalaeloa</label><output id="shiftV">0 MW</output><input id="shift" type="range" min="0" max="160" cur="10" value="0"></div>
+      <div class="row"><label for="shift">Move output from Waipahu to Kalaeloa</label><output id="shiftV">0 MW</output><input id="shift" type="range" min="0" max="65" cur="5" value="0"></div>
       <p class="note" id="shiftNow"></p>
       <div class="btns"><button id="replay" type="button">Replay the outage</button><button id="opRun" type="button">Let the operator do it</button></div>
       <div id="gen"></div>`,
-    task: 'Once the circuit trips, drag the slider until the other three drop below 100%, before they overheat.', done: () => S.shift > 0 && !S.cfg.op && S.t > 32 && S.line.filter(s => !s.on).length <= 2 && served(S) > TOTAL * st.load * .995 && !S.line.some((s, i) => s.on && s.mva / LINES[i].rate > 1),
-    ok: () => `You held it: ${S.line.filter(s => !s.on).length === 1 ? 'one line out' : 'only a little damage'} and every customer keeps power. Anywhere from about 70 to 105 MW works, and past about 110 MW the corridor is fine but the extra flow overloads the Turtle transformer instead, so the dial runs out at both ends.</p><p>Real control rooms do not do this in the 18 seconds after a trip. They work out the redispatch in advance and run that way all day, so that losing any one line would hurt nothing. That is called security-constrained dispatch, and it is not free: the cheapest set of plants to run is hardly ever the set that is safe to run, and the difference is on everybody's bill.` },
+    task: 'Once the circuit trips, drag the slider until the other three drop below 100%, before they overheat.', done: () => S.shift > 0 && !S.cfg.op && S.t > 40 && S.line.filter(s => !s.on).length <= 2 && served(S) > TOTAL * st.load * .995 && !S.line.some((s, i) => s.on && s.mva / LINES[i].rate > 1),
+    ok: () => `You held it: ${S.line.filter(s => !s.on).length === 1 ? 'one line out' : 'only a little damage'} and every customer keeps power. Anywhere from about 15 MW up works. The dial stops at 65 MW because that is every megawatt of spare capacity Kalaeloa has: you cannot move more power to a plant than it is able to make.</p><p>Real control rooms do not do this in the 18 seconds after a trip. They work out the redispatch in advance and run that way all day, so that losing any one line would hurt nothing. That is called security-constrained dispatch, and it is not free: the cheapest set of plants to run is hardly ever the set that is safe to run, and the difference is on everybody's bill.` },
   { t: 'Explore on your own', set: { load: 1 },
     body: () => `<p>Everything is unlocked. Change demand, trip any line, and switch the operator on or off.</p>
       <div class="row"><label for="dem">Demand</label><output id="demV"></output><input id="dem" type="range" min="80" max="125" cur="1"></div>

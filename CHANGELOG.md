@@ -3,6 +3,71 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## 1.7
+
+### The case now comes from PowerWorld, not GridKit
+- **`oahu/tools/prep_pw.py` reads a PowerWorld AUX export of the Hawaii case and writes
+  the same `tools/case.json` that `prep.py` wrote from ORNL/GridKit.** Nothing downstream
+  changed: `mkdata.py`, `data.js`, the engine and the tests are the same files. `prep.py`
+  stays, as a cross-check. Export the AUX from PowerWorld with File > Save Case As; the
+  free educational edition handles a case this size.
+- The two sources agree **exactly** on every field: load, generation, reactive output,
+  the shunt, bus voltages and angles, renewable capacity, bus names, branch endpoints,
+  and r, x, b and rating on all 89 branches. Two things differ, and both are GridKit
+  losing information it was never given.
+- **Six generators are out of service in the case** and GridKit's device list carries no
+  status, so `prep.py` counted their 681.8 MW as available headroom. Kalaeloa looked like
+  it had 340 MW of spare capacity and has 75; the fleet looked like 870 MW and has 188.
+  Dispatch is identical either way, so the power flow does not move, but every redispatch
+  answer did. This is what forced the lesson change below.
+- **Five buses are PV in the case and were being read as PQ**: Aloha, Ewa Beach, Kahuku,
+  Waianae and Cogen. `prep.py` infers a PV bus from sitting at exactly 1.0 pu, and those
+  five sit at their var limit instead. Feeding the true types lets the engine's own
+  Q-limit loop find the limit, which costs 8 Newton iterations instead of 5 and lands in
+  the same place.
+- The AUX lists lines and transformers in two blocks with different field names, and in a
+  different order from GridKit. `prep_pw.py` sorts to GridKit's order, because the lesson
+  and the tests address branches by index and line 55 has to stay Pearl City–Waipahu #1.
+  All 12 transformers are at nominal tap with no phase shift; the script raises rather
+  than quietly mismodelling if that ever stops being true.
+- Fuel type is **not in the case**. `FuelTypeCode` is "UN" on all 45 units and no fuel
+  string appears anywhere in the `.pwb`, so SimAuto would return "UN" too. The six fuels
+  stay hand-written in `mkdata.py`, now labelled as the editorial guess they are. What the
+  case does settle is renewable against synchronous: the PSCAD model shipped alongside it
+  puts REGCA/REECA/REPCA inverter models on exactly the nine units the pipeline calls
+  renewable.
+
+### Substations are where the case says they are
+- **The 37 hand-estimated coordinates are gone**, replaced by the case's own substation
+  latitude and longitude. The guesses were a median of 2.7 km out, a mean of 3.2, and
+  9.0 km at Wahiawa, which is 27 terrain cells.
+- Every bus of a substation shares one coordinate, so the transformer between two voltage
+  levels would have had zero length and drawn as a dot. A substation's buses now sit on a
+  450 m circle around its real centre, highest voltage first, and the centre itself is
+  exactly where the case puts it.
+- **Pearl Harbour had to be retraced.** The hand-drawn polygon in `mkterrain.py` reached
+  about 1.2 km too far west and swallowed the real Ewa Beach substation, which the terrain
+  test caught at once. The coordinate is data and the polygon is an approximation, so the
+  polygon moved. Land is 15,444 cells now against 15,406, and all 31 substations are dry.
+
+### Steps 6, 7 and 8 run at 102% demand, not 110%
+- With the real headroom there is nothing to redispatch at 110%: Kalaeloa has 29 MW of
+  room left once the extra demand is covered, and **no shift at any value saves the grid**.
+  The lesson's central exercise simply stopped working.
+- At 102% it works again, and better. One outage still cascades to 16 branches and 947 MW
+  of 1,159 lost. Anything from about **15 MW up** stops it, against the old 70 to 105 MW
+  window with a hole in the middle of it at 110 MW. The slider now stops at 65 MW, which is
+  every megawatt Kalaeloa has spare, so the dial runs out for a reason a reader can see in
+  the plant list. The automatic operator picks 40 MW and agrees with the reader, which at
+  110% it no longer did: it shed load instead.
+- The timing changed and the text says so. The three surviving circuits sit at 101%, not
+  105%, and 1% over a limit takes **34 seconds** to overheat rather than 18. Step 7 now
+  warns that nothing at all happens for the first half minute. The cascade's last event is
+  at t = 84 s and step 7's `done()` fires at t = 90 s, so it is still about a minute and a
+  half to watch.
+- A grid cascading from one outage at 2% over its planning peak is a sharper lesson than
+  one at 10% over, not a weaker one.
+
 ## 1.6
 
 ### Map
