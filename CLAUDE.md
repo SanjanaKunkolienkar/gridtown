@@ -87,7 +87,7 @@ no third-party package either. Delete that cache to refetch.
   - Operator on, or a 70 to 105 MW shift from Waipahu to Kalaeloa, stops it. Past about 110 MW the Turtle transformer overloads instead. 110 MW itself is a knife edge that still cascades.
   - That cascade settles at t = 78 s, after a 25 s pause at t = 34 s. The step 7 `done()` waits for the lull **and** for nothing to be over its limit, so the lesson's closing text matches the header.
 - Terrain is real, in `oahu/terrain.js`: a 221 x 145 height grid of Oahu, about 330 m a cell, one byte
-  each (0 is sea, else metres/5 + 1), base64 in the page. It costs about 43 KB of the 188 KB build.
+  each (0 is sea, else metres/5 + 1), base64 in the page. It costs about 43 KB of the 189 KB build.
   - Built by `tools/mkterrain.py` from AWS Terrain Tiles ("terrarium" PNGs, no key needed). Do not hand-edit.
   - The grid is laid out in `ui.js` world space (`toT`), so a grid row is a screen row and `terrain()` can
     paint back to front without sorting. One metre is `sqrt(2)/1000` world units times `EXAG`, the vertical
@@ -121,6 +121,13 @@ no third-party package either. Delete that cache to refetch.
     a tower height. The wire flies, the legs stretch down to meet the ground.
   - Terrain is repainted every frame (about 19,000 fills) and still holds the display's refresh rate. No
     caching, and nothing to invalidate on a camera move.
+- **The legend has to track `loadColor` by hand.** Its stops are not evenly spaced, so on
+  a 0 to 125% bar they sit at 0, 48, 68, 80 and 100 per cent of the width, and both the
+  CSS gradient's stops and the tick labels are placed at those figures. The bar and the
+  tick row must stay the same width: the bar was once pinned to 160px inside a box the
+  title makes 236px wide, while the ticks stretched the full box with `space-between`, so
+  the 125% label sat 58px past the end of the colour and the red fell under the 100% mark.
+  The ticks carry no % sign, because the title does, and 100 and 125 collide with them.
 - The canvas keeps `lineDashOffset` and the dash array between strokes, and the moving dashes are
   nothing but that offset. Every branch that carries no power has to clear both, or it inherits them
   from whichever live branch was drawn before it and a tripped line appears to be flowing. A tripped

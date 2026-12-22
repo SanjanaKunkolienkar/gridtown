@@ -61,8 +61,21 @@ aside>section[hidden]{display:none}
 .banner{position:absolute;left:50%;top:12px;transform:translateX(-50%);margin:0;max-width:calc(100% - 28px);font:600 15px/1.3 "Barlow Semi Condensed",sans-serif;background:#5b3fb5;color:#fff;padding:8px 14px;border-radius:10px;display:flex;gap:12px;align-items:center}
 .banner[hidden]{display:none}.banner button{white-space:nowrap;min-height:32px;padding:0 10px;background:#fff;color:#5b3fb5;border:0}
 .legend{position:absolute;left:14px;top:12px;display:grid;gap:3px;margin:0;font-size:12.5px;color:var(--mute);background:color-mix(in srgb,var(--bg) 70%,transparent);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);padding:7px 9px;border-radius:10px}
-.ramp{width:160px;height:9px;border-radius:5px;background:linear-gradient(90deg,#2fa6a0 0%,#40aa96 43%,#e9be32 61%,#ff781e 72%,#de2228 100%)}
-.ramp+div{display:flex;justify-content:space-between;color:var(--mute)}
+/* The bar is the whole width of the legend, and the stops sit at their own share
+   of the 0 to 125% scale, which is not an even one: 60% of the limit is 48% of the
+   way along, 85% is 68%, the limit itself is 80%. The ticks are placed the same way
+   rather than spread evenly. The bar used to be pinned to 160px inside a box the
+   title makes about 236px wide, while the ticks stretched the full box, so the
+   labels ran off the end of the colour: red sat under the 100% mark and the 125%
+   mark pointed at blank space past the end of the bar. The ticks carry no % sign,
+   because the title does: 100 and 125 are only 20% of the bar apart and the signs
+   made the two labels collide. 125+ because the colour saturates there, while a
+   cascade takes lines well past it. */
+.ramp{height:9px;border-radius:5px;background:linear-gradient(90deg,#2fa6a0 0%,#40aa96 48%,#e9be32 68%,#ff781e 80%,#de2228 100%)}
+.ramp+div{position:relative;height:1.3em;font-size:11px;color:var(--mute)}
+.ramp+div span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.ramp+div span:first-child{left:0;transform:none}
+.ramp+div span:last-child{left:auto;right:0;transform:none}
 .legend .hint{color:var(--mute);max-width:190px;margin-top:2px}
 .bar{position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding:0 70px 0 14px;pointer-events:none}
 .bar>*{pointer-events:auto}
@@ -88,7 +101,7 @@ aside>section[hidden]{display:none}
   <section class="stage" aria-label="Map of the grid">
     <canvas id="map" role="img" aria-label="Isometric map of Oahu's synthetic transmission grid. The lesson panel and event log describe what happens in text."></canvas>
     <div class="hcard" id="hcard" hidden aria-hidden="true"></div>
-    <div class="legend" id="legend"><span>Line and plant loading (share of the limit)</span><div class="ramp"></div><div><span>0%</span><span>60%</span><span>100%</span><span>125%</span></div><span class="hint"><span class="g-fine">Drag to pan. Shift-drag or right-drag to rotate and tilt, or switch on Rotate.</span><span class="g-coarse">One finger pans. Two fingers zoom, rotate and tilt, or switch on Rotate.</span></span></div>
+    <div class="legend" id="legend"><span>Line and plant loading (% of the limit)</span><div class="ramp"></div><div><span>0</span><span style="left:48%">60</span><span style="left:80%">100</span><span>125+</span></div><span class="hint"><span class="g-fine">Drag to pan. Shift-drag or right-drag to rotate and tilt, or switch on Rotate.</span><span class="g-coarse">One finger pans. Two fingers zoom, rotate and tilt, or switch on Rotate.</span></span></div>
     <p class="gesture"><span class="g-fine">Drag to pan. Shift-drag or right-drag to rotate, or switch on Rotate.</span><span class="g-coarse">One finger pans. Two fingers zoom and rotate.</span></p>
     <p class="banner" id="banner" hidden></p>
     <div class="bar" id="timeBar">
@@ -1693,7 +1706,7 @@ $('det').addEventListener('click', e => {
 // The page's own version, reported by the About box. Bump it with anything a reader
 // would notice, and name that version in CHANGELOG.md. The page itself carries no
 // change log: it was taken back out, so there is nothing else to keep in step.
-const VERSION = '1.5';
+const VERSION = '1.6';
 
 // ===== Lesson =====
 const STEPS = [

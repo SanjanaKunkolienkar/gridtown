@@ -338,10 +338,10 @@ characters of text, roughly a third of a page.
 
 | File | Size | What it is |
 |---|---|---|
-| `index.html` | 188 KB | **the finished page.** Generated, not written. Open this in a browser. |
+| `index.html` | 189 KB | **the finished page.** Generated, not written. Open this in a browser. |
 | `build.sh` | 694 B | the five-line recipe that makes `index.html` out of the pieces below |
 | `head.html` | 2.4 KB | the opening of the page, and most of the styling |
-| `body.html` | 21.6 KB | the page's furniture: header, panels, buttons, dialogs, and more styling |
+| `body.html` | 22.6 KB | the page's furniture: header, panels, buttons, dialogs, and more styling |
 | `data.js` | 11.6 KB | **the grid.** 37 buses and 89 branches as numbers. Generated. |
 | `terrain.js` | 42.8 KB | **the island.** A height map of Oahu. Generated. |
 | `engine.js` | 23.1 KB | **the model.** The physics. Touches nothing on screen. |
@@ -1308,6 +1308,15 @@ to click one of four.
 Each branch is stroked in a colour taken from its loading, running teal at nothing,
 through yellow at 85%, orange at its limit, to red at 125% and above. Branches over their
 limit also get a soft red halo that pulses.
+
+**The legend in the corner of the map is the key to that scale**, and it has to agree with
+it exactly, which is fiddlier than it sounds. The breakpoints are not evenly spaced, so on
+a bar running from 0 to 125% they fall at 0, 48, 68, 80 and 100 per cent of the width, and
+both the gradient's colour stops and the tick labels have to be put there by hand. The
+labels carry no per cent sign, because the title does: 100 and 125 are only a fifth of the
+bar apart, and with signs the two labels collided. The top one reads 125+ rather than 125,
+because the colour stops changing there while a cascade takes branches to twice their
+limit and beyond, and a scale that ends in a bare 125 implies nothing exists above it.
 
 The crawling dashes that make power look like it is moving are not an animation in any
 real sense. The canvas can stroke a line as a dashed pattern with an **offset** saying

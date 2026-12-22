@@ -3,6 +3,25 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## 1.6
+
+### Map
+- **The loading legend now shows the colour it is labelling.** The coloured bar was
+  pinned to 160px inside a box the title makes 236px wide, while the row of ticks
+  under it stretched the full box and spread itself evenly. So the ticks drifted
+  right of the colour they named: the 125% label ended up 58px past the end of the
+  bar with nothing under it at all, and the red that means a line is well over its
+  limit sat under the mark reading 100%. Reading the legend told you there was no
+  colour for an overload. The bar is the width of the ticks now, and both the
+  gradient's stops and the ticks are placed at their own share of the scale, which
+  is not an even one: 60% of the limit is 48% of the way along, 85% is 68%, the
+  limit itself is 80%. Checked against the colours the map actually draws, at every
+  stop, to within one part in 255.
+- The top of the scale reads **125+**, not 125. The colour stops changing at 125%,
+  but a cascade takes branches to 230%, and a scale ending in a bare 125 says that
+  nothing exists above it. The ticks dropped their % signs so the two at the crowded
+  right-hand end would fit; the title carries the sign for all of them.
+
 ## 1.5
 
 ### Map
