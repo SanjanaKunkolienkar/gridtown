@@ -3,6 +3,49 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Carolina 1.1
+
+The first build showed everything at once. Step 1 put four header numbers, two
+sliders, a dispatch stack and a money panel on screen before any of them meant
+anything, over a map of 208 identical dots and 295 identical lines. Reported as
+overwhelming, and it was.
+
+### The page now starts nearly bare and grows
+- Each step declares what it shows. Step 1 is the system price, the map and two
+  sentences. The dispatch stack arrives at step 2 with the demand slider, the
+  count of full lines at step 3, the price spread at step 4, the money panel and
+  the congestion rent at step 6, the weather at step 7.
+- An element with its own `display` rule ignores the `hidden` attribute, because
+  the browser's `[hidden]{display:none}` loses on specificity. Every panel being
+  revealed had one, so none of them actually hid until `[hidden]` was given
+  `!important`.
+
+### The map was a hairball
+- 345 kV is the backbone and now carries the weight of the drawing; the 138 kV
+  mesh sits behind it at low opacity and comes forward as it loads. A line that
+  is full is still drawn at full strength whatever its voltage, which matters
+  because the congested one is 138 kV.
+- Substation markers are sized by how much happens there, so the 70 sites under
+  10 MW stay small, and only a site that generates or sits away from the system
+  price gets an outline. Outlining all 208 doubled the weight of the map for no
+  information.
+
+### Less to read
+- Every step is two or three short sentences. What was cut is folded into a
+  `<details>` on the step that wanted it, so the depth is there for a reader who
+  asks and absent for one who does not.
+
+### Two things that were wrong rather than merely busy
+- **The legend invented a price range when there was none.** The colour scale is
+  floored at a dollar so the solve never divides by zero, and step 1 printed that
+  floor as if it were real: a blue-to-red ramp from $5 to $7 across a state where
+  every bus paid $5.87. It now says "one price everywhere" and goes flat.
+- **The no-solution state said "no feasible dispatch".** That is the solver
+  talking. It now says which of the two things happened, not enough generation or
+  demand below what the fleet can turn down to, and what to change. The weather
+  slider starts at 50% rather than 0%, because below that almost none of its
+  travel had an answer.
+
 ## Carolina 1.0
 
 A third explainer, `carolina/`, on locational marginal prices and congestion. It is a

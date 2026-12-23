@@ -137,10 +137,14 @@ function draw() {
     const p = toScr(a.x, a.y), q = toScr(b.x, b.y);
     const l = inf ? 0 : loading(S, k);
     const bind = !inf && S.binding.indexOf(k) >= 0;
+    const big = a.kv >= 300;
     ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
-    ctx.lineWidth = (a.kv >= 300 ? 2.6 : 1.4) * (bind ? 2.1 : 1);
+    ctx.lineWidth = (big ? 2.2 : 1) * (bind ? 2.4 : 1);
     ctx.strokeStyle = bind ? css('--bad') : loadColor(l);
-    ctx.globalAlpha = bind ? 1 : 0.55 + 0.45 * l;
+    // 295 lines at one weight is a hairball. The 345 kV backbone carries the
+    // shape of the state; the 138 kV mesh is texture behind it, until one of
+    // its lines starts to matter, and then loading brings it forward.
+    ctx.globalAlpha = bind ? 1 : (big ? 0.5 + 0.5 * l : 0.16 + 0.64 * l * l);
     ctx.stroke();
     ctx.globalAlpha = 1;
     if (bind) {                                     // a full line gets a halo
@@ -164,22 +168,30 @@ function draw() {
   // substations
   for (const s of SITE) {
     const p = toScr(s.x, s.y);
-    const r = Math.max(3.4, Math.min(13, 3.2 + Math.sqrt(s.load + s.cap * 0.35) * 0.5));
     const off = inf ? 0 : Math.abs(s.p - S.lambda) / half;
+    const notable = off > 0.22 || s.gen.length > 0;
+    // Size says how much happens here, so the 70 substations under 10 MW stay
+    // small. Only a place worth looking at gets an outline: giving all 208 one
+    // doubles the weight of the map for no information.
+    let r = Math.max(2.2, Math.min(13, 1.8 + Math.sqrt(s.load + s.cap * 0.35) * 0.52));
+    if (!notable) r = Math.min(r, 5.5);
     ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7);
     ctx.fillStyle = inf ? css('--soft') : priceColor(s.p, S.lambda, half);
+    ctx.globalAlpha = notable ? 1 : 0.72;
     ctx.fill();
-    // a place at the system price needs no emphasis; one away from it does
-    ctx.lineWidth = off > 0.25 ? 2 : 1;
-    ctx.strokeStyle = off > 0.25 ? (s.p > S.lambda ? css('--dear') : css('--cheap')) : css('--line');
-    ctx.stroke();
+    ctx.globalAlpha = 1;
+    if (off > 0.22) {
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = s.p > S.lambda ? css('--dear') : css('--cheap');
+      ctx.stroke();
+    }
     if (s.gen.length) {                              // a ring means it makes power
       let mw = 0; for (const g of s.gen) mw += inf ? 0 : S.pg[g];
       if (mw > 1) {
-        ctx.beginPath(); ctx.arc(p[0], p[1], r + 2.4, 0, 7);
-        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.arc(p[0], p[1], r + 2.6, 0, 7);
+        ctx.lineWidth = 2;
         ctx.strokeStyle = FUEL[GENS[s.gen[0]].fuel] ? FUEL[GENS[s.gen[0]].fuel].c : css('--teal');
-        ctx.stroke();
+        ctx.globalAlpha = .9; ctx.stroke(); ctx.globalAlpha = 1;
       }
     }
   }
@@ -311,7 +323,7 @@ const row = (k, v) => '<div><span>' + k + '</span><i>' + v + '</i></div>';
 function panels() {
   // the stack: what is running, cheapest fuel first
   const st = $('stack');
-  if (S.infeasible) { st.innerHTML = '<p class="warn">' + capital(S.infeasible) + '.</p>'; }
+  if (S.infeasible) { st.innerHTML = noAnswer(); }
   else {
     let h = '';
     for (const f of FUEL_ORDER) {
@@ -372,12 +384,24 @@ function panels() {
       + '</div>';
   }
   // the header
-  $('hLam').textContent = S.infeasible ? '--' : '$' + S.lambda.toFixed(2);
+  $('hLam').textContent = S.infeasible ? 'none' : '$' + S.lambda.toFixed(2);
   const sp = S.infeasible ? 0 : Math.max(...S.lmp) - Math.min(...S.lmp);
   $('hSpread').textContent = S.infeasible ? '--' : '$' + sp.toFixed(2);
   $('hRent').textContent = S.infeasible ? '--' : '$' + fmt(S.rent) + '/h';
   $('hBind').textContent = S.infeasible ? '--' : S.binding.length;
   legend();
+}
+// The solver's own words are "no feasible dispatch", which tells a reader
+// nothing. There are two ways to get here and they want different advice.
+function noAnswer() {
+  const floor = S.infeasible === 'minimum generation exceeds demand';
+  return '<p class="warn">' + (floor
+    ? '<b>Demand is below what the fleet can turn down to.</b> Every unit that is on has a minimum '
+      + 'it must produce, and together those minimums now exceed demand. A real operator would be '
+      + 'shutting units down. Turn demand up.'
+    : '<b>There is not enough generation to meet demand.</b> Every remaining unit at full output '
+      + 'still falls short. A real operator would be shedding load by now. Turn demand down, or the '
+      + 'weather up.') + '</p>';
 }
 const kv = (a, b) => '<i>' + a + '</i><span>' + b + '</span>';
 const fmt = v => Math.round(v).toLocaleString('en-US');
@@ -390,19 +414,31 @@ function margFuel() {
   return best;
 }
 function legend() {
-  if (S.infeasible) return;
+  if (S.infeasible) {
+    $('legTitle').textContent = 'No price';
+    $('ramp').style.background = css('--soft');
+    $('legTick').innerHTML = '<span>demand cannot be met</span>';
+    return;
+  }
+  const spread = Math.max(...S.lmp) - Math.min(...S.lmp);
+  // Below a cent apart there is nothing to grade, and half is floored at $1 so
+  // the solve never divides by zero: printing that floor would invent a range.
+  if (spread < 0.01) {
+    $('legTitle').textContent = 'One price everywhere';
+    $('ramp').style.background = priceColor(S.lambda, S.lambda, half);
+    $('legTick').innerHTML = '<span>$' + S.lambda.toFixed(2) + ' per MWh, at every substation</span>';
+    return;
+  }
   const lo = S.lambda - half, hi = S.lambda + half;
   const stops = [];
   for (let i = 0; i <= 8; i++) {
     const v = lo + (hi - lo) * i / 8;
     stops.push(priceColor(v, S.lambda, half) + ' ' + (i / 8 * 100) + '%');
   }
+  $('legTitle').textContent = 'Price, dollars per megawatt hour';
   $('ramp').style.background = 'linear-gradient(90deg,' + stops.join(',') + ')';
   $('legTick').innerHTML = '<span>$' + lo.toFixed(0) + '</span><span>$' + S.lambda.toFixed(2)
     + '</span><span>$' + hi.toFixed(0) + '</span>';
-  $('legTitle').textContent = half < 0.02
-    ? 'One price everywhere: $' + S.lambda.toFixed(2) + ' per MWh'
-    : 'Price, dollars per megawatt hour';
 }
 function lineAct(k, act) {
   if (act === 'out') { if (userOut.indexOf(k) < 0) userOut.push(k); }
@@ -421,92 +457,108 @@ const K0 = BASE.binding.length ? BASE.binding[0] : 0;      // the line that fill
 const SITE_A = SITE_OF_BUS[BR[K0][0]], SITE_B = SITE_OF_BUS[BR[K0][1]];
 const NAME_A = SUBS[SITE_A].n, NAME_B = SUBS[SITE_B].n;
 
+// Each step says what it shows. The page starts nearly bare and grows: four
+// header numbers, two sliders and two panels on screen at step 1 is more than
+// anyone can read, and none of them mean anything yet.
 const STEPS = [
   {
     t: 'One price', set: { load: 0.70, ren: 1 },
-    body: '<p>Every generator has a price it will run at, set by what its fuel costs. To meet '
-      + 'demand you use the cheapest ones first. The last one you have to switch on sets the price '
-      + 'for everybody, because that is what one more megawatt would cost.</p>'
-      + '<p>Right now demand is low, nothing on the grid is full, and so there is exactly one price '
-      + 'in the whole state. The map is one flat colour, and the legend says so.</p>',
+    show: { lam: 1 },
+    body: '<p>To meet demand you run the cheapest generators first. The last one you have to '
+      + 'switch on sets the price for everybody.</p>'
+      + '<p>Tonight demand is low, nothing on the grid is full, and the whole state pays one '
+      + 'number.</p>'
+      + det('Why the last one, and not the average?',
+        '<p>Because the price answers one question: what would one more megawatt cost? That is '
+        + 'whatever the next generator in line charges. Everyone is paid it, including the cheap '
+        + 'plants, which is how they earn back what they cost to build.</p>'),
     task: '<span class="g-fine">Point at</span><span class="g-coarse">Tap</span> two substations '
-      + 'far apart, say one near the coast and one in the hills, and read their prices. They are the '
-      + 'same number.',
+      + 'far apart and read their prices. Same number.',
     done: () => seenSites.size >= 2
   },
   {
     t: 'The stack', set: { load: 0.70, ren: 1 },
-    body: '<p>Look at <b>What is running</b> below. Hydro and solar cost nothing to run once built, '
-      + 'so they go first and stay full. Then nuclear, cheap but not free. Then coal. Gas is the '
-      + 'dearest here and runs last.</p>'
-      + '<p>Drag demand up and down and watch the stack fill from the bottom. The price follows the '
-      + 'most expensive thing you had to switch on, and nothing else.</p>'
-      + '<p>You will notice coal and gas never reach zero. Nothing is ever shut down here: a unit '
-      + 'that is on has a minimum it must produce, and deciding what to switch off overnight is a '
-      + 'harder problem that this page does not solve.</p>',
-    task: 'Take demand down near 40% and then up to 100%, and watch which fuel is setting the price '
-      + 'at each end.',
+    show: { lam: 1, stack: 1, dem: 1 },
+    body: '<p><b>What is running</b> is below the map, cheapest fuel first.</p>'
+      + '<p>Drag demand and watch it fill from the top. The price follows the dearest thing you '
+      + 'had to switch on, and nothing else.</p>'
+      + det('Why do coal and gas never reach zero?',
+        '<p>Nothing is ever shut down here. A unit that is on has a minimum it must produce, so '
+        + 'the bottom of the stack stays lit however cheap demand gets. Deciding what to switch '
+        + 'off overnight is a harder problem, and this page does not solve it.</p>'),
+    task: 'Take demand down near 40%, then up to 100%. Watch which fuel sets the price at each '
+      + 'end.',
     done: () => seenLoad.lo && seenLoad.hi
   },
   {
-    t: 'The wire runs out', help: 'Show me', set: { load: 0.80, ren: 1 },
-    body: '<p>So far power has gone wherever it was needed. But a line can only carry so much, and '
-      + 'once one is full the cheap generator behind it cannot sell any more, however cheap it is. '
-      + 'Something dearer has to run instead.</p>'
-      + '<p>One line is already at its limit, drawn in red. Push demand higher and watch the price '
-      + 'stop being one number.</p>',
-    task: 'Raise demand to 100% and find the red line on the map.',
+    t: 'The wire runs out', set: { load: 0.80, ren: 1 },
+    help: 'Show me', show: { lam: 1, bind: 1, stack: 1, dem: 1 },
+    body: '<p>A line can only carry so much. Once one is full, the cheap generator behind it '
+      + 'cannot sell any more, however cheap it is, and something dearer runs instead.</p>'
+      + '<p>One line is full already, ringed in red. Push demand up.</p>',
+    task: 'Raise demand to 100%.',
     done: () => S.load >= 0.99 && !S.infeasible && S.binding.length > 0
   },
   {
-    t: 'A price for every place', help: 'Take me there', set: { load: 1.0, ren: 1 },
-    body: '<p>One full line is enough to give all 500 buses a different price. Behind the line, '
-      + 'where power cannot get out, electricity is nearly free. In front of it, where the cheap '
-      + 'power cannot reach, it is dear.</p>'
-      + '<p>Notice that this is not two zones with a border. Every substation gets its own number, '
-      + 'and how far a place is from the full line in miles tells you very little. What matters is '
-      + 'how much of your power has to cross it.</p>',
-    task: 'Find the cheapest and the dearest substation on the map. They are '
-      + NAME_A + ' and ' + NAME_B + ', and they are neighbours.',
+    t: 'A price for every place', set: { load: 1.0, ren: 1 },
+    help: 'Take me there', show: { lam: 1, spread: 1, bind: 1, stack: 1, dem: 1 },
+    body: '<p>One full line is enough to give all 500 buses a different price. Behind it, where '
+      + 'power cannot get out, electricity is nearly free. In front of it, dear.</p>'
+      + det('This is not two zones with a border',
+        '<p>Every substation gets its own number, and distance from the full line in miles tells '
+        + 'you very little. What matters is how much of your power has to cross it, which depends '
+        + 'on the shape of the whole network.</p>'),
+    task: 'Find the cheapest and the dearest substation. They are ' + NAME_A + ' and ' + NAME_B
+      + ', and they are neighbours.',
     done: () => seenSites.has(SITE_A) && seenSites.has(SITE_B)
   },
   {
-    t: 'The cheap plant that has to stop', help: 'Show me the line', set: { load: 1.0, ren: 1 },
-    body: '<p>Here is the part that surprises people. Look at the stack: coal is flat out, and '
-      + 'nuclear, which costs less than half as much to run, is not. Nobody decided that. The '
-      + 'nuclear units sit behind the full line, so the grid physically cannot take any more of '
-      + 'their output, and dearer coal has to make up the difference.</p>'
-      + '<p>This is what congestion costs. Not a fee anybody charges: just cheap power that cannot '
-      + 'get to where it is wanted.</p>',
-    task: '<span class="g-fine">Click</span><span class="g-coarse">Tap</span> the red line on '
-      + 'the map, the one with the ring around it, and read what one more megawatt of room on it '
-      + 'would be worth.',
+    t: 'The cheap plant that has to stop', set: { load: 1.0, ren: 1 },
+    help: 'Show me the line', show: { lam: 1, spread: 1, bind: 1, stack: 1, dem: 1 },
+    body: '<p>Look at the stack. Coal is flat out. Nuclear, less than half the price to run, is '
+      + 'not.</p>'
+      + '<p>The nuclear units sit behind the full line, so dearer coal makes up the difference. '
+      + 'That is what congestion costs.</p>'
+      + det('Nobody chose this',
+        '<p>No operator decided to back down the cheap plant. The grid simply cannot carry any '
+        + 'more of its output to where the demand is, and the optimisation finds the cheapest way '
+        + 'to live with that. Congestion is not a fee anybody charges. It is cheap power that '
+        + 'cannot get out.</p>'),
+    task: '<span class="g-fine">Click</span><span class="g-coarse">Tap</span> the ringed red line '
+      + 'and read what one more megawatt of room on it would be worth.',
     done: () => sel && sel.t === 'br' && S.binding.indexOf(sel.i) >= 0
   },
   {
     t: 'Who pays what', set: { load: 1.0, ren: 1 },
-    body: '<p>Everyone buying power pays the price where they are. Everyone selling it is paid the '
-      + 'price where they are. Because those are now different numbers, demand pays more in total '
-      + 'than generators receive.</p>'
-      + '<p>The gap is in the panel below. It is not profit for anyone who ran a plant. It belongs '
-      + 'to whoever owns the full line, and in a real market it is paid out to the people who hold '
-      + 'rights on it. Push demand up and watch it grow.</p>',
-    task: 'Move demand between 90% and 110% and watch the leftover money change.',
+    show: { lam: 1, spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1 },
+    body: '<p>Buyers pay the price where they are. Sellers are paid the price where they are. '
+      + 'Those are now different numbers, so demand pays more in total than generators '
+      + 'receive.</p>'
+      + '<p>The gap is in <b>Who pays what</b> below. Push demand up and watch it grow.</p>'
+      + det('Where does that money go?',
+        '<p>Not to anyone who ran a plant. It belongs to whoever owns the full line, and in a real '
+        + 'market it is paid out to the people holding financial rights on it. It is the clearest '
+        + 'signal in the system that a wire is too small.</p>'),
+    task: 'Move demand between 90% and 110%.',
     done: () => S.load >= 1.05
   },
   {
-    t: 'So build a bigger line', help: 'Show me the line', set: { load: 1.0, ren: 1 },
-    body: '<p>If one thin wire is costing this much, widen it. Select the red line and make it '
-      + 'bigger, a quarter at a time, and watch the spread between the cheapest and dearest '
-      + 'price fall.</p>'
-      + '<p>Keep going. After about one and a quarter times its original size the spread stops '
-      + 'falling, because the queue has simply moved: a different line out of the same substation '
-      + 'is now the one that is full. That is the honest shape of the problem, and it is why grid '
-      + 'planning is hard.</p>',
+    t: 'So build a bigger line', set: { load: 1.0, ren: 1 },
+    help: 'Show me the line', show: { lam: 1, spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1, wx: 1 },
+    body: '<p>Select the full line and make it bigger. The spread falls.</p>'
+      + '<p>Keep going. It stops helping almost at once, because the queue has moved: a different '
+      + 'line out of the same substation is now the full one. That is why grid planning is '
+      + 'hard.</p>'
+      + det('One more lever: the weather',
+        '<p>Hydro and solar cost nothing to run, so they always go first. When there is less of '
+        + 'them, something dearer takes their place and the grid congests exactly as it does when '
+        + 'demand rises. Low water does the same thing to prices as a hot afternoon.</p>'),
     task: 'Widen the full line until making it bigger stops helping.',
     done: () => Object.keys(userRate).length > 0 && S.binding.length > 0 && S.binding.indexOf(K0) < 0
   }
 ];
+const SHOW_ALL = { lam: 1, spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1, wx: 1 };
+function det(q, a) { return '<details><summary>' + q + '</summary>' + a + '</details>'; }
 
 function goStep(i) {
   cur = Math.max(0, Math.min(STEPS.length - 1, i));
@@ -521,6 +573,7 @@ function goStep(i) {
 }
 function render() {
   const st = STEPS[cur];
+  const sh = st.show || SHOW_ALL;
   $('lesson').innerHTML =
     '<div class="step">Step ' + (cur + 1) + ' of ' + STEPS.length + '</div>'
     + '<h2>' + st.t + '</h2>' + st.body
@@ -530,31 +583,38 @@ function render() {
     + (st.help && !S.infeasible && S.binding.length ? '<button type="button" id="helpB">' + st.help + '</button>' : '')
     + '<button type="button" id="nextB" class="next">'
     + (cur === STEPS.length - 1 ? 'Start again' : 'Next') + '</button></div>'
-    + '<div class="ctrls">'
-    + '<div class="ctrl"><label for="dem">Demand</label><output id="demO"></output>'
-    + '<input id="dem" type="range" min="40" max="112" step="1">'
-    + '<small>As a share of the case\'s own peak, 7,751 MW</small></div>'
-    + '<div class="ctrl"><label for="wx">Hydro and solar available</label><output id="wxO"></output>'
-    + '<input id="wx" type="range" min="0" max="100" step="5">'
-    + '<small>The weather. Below a point there is not enough left to serve demand.</small></div>'
-    + '</div>';
-  $('dem').value = Math.round(S.load * 100);
-  $('wx').value = Math.round(S.ren * 100);
-  $('dem').oninput = e => {
+    + (sh.dem || sh.wx ? '<div class="ctrls">'
+      + (sh.dem ? '<div class="ctrl"><label for="dem">Demand</label><output id="demO"></output>'
+        + '<input id="dem" type="range" min="40" max="112" step="1">'
+        + '<small>As a share of the case\'s own peak, 7,751 MW</small></div>' : '')
+      + (sh.wx ? '<div class="ctrl"><label for="wx">Hydro and solar available</label>'
+        + '<output id="wxO"></output><input id="wx" type="range" min="50" max="100" step="5">'
+        + '<small>Hydro and solar cost nothing, so they always run first. At full demand there is '
+        + 'no answer below about 80%.</small></div>' : '')
+      + '</div>' : '');
+  // show only the readouts this step has earned
+  for (const k of ['lam', 'spread', 'rent', 'bind'])
+    $('h' + k[0].toUpperCase() + k.slice(1)).parentNode.hidden = !sh[k];
+  $('stackSec').hidden = !sh.stack;
+  $('moneySec').hidden = !sh.money;
+  $('sideBot').hidden = !sh.stack && !sh.money;
+  if ($('dem')) $('dem').value = Math.round(S.load * 100);
+  if ($('wx')) $('wx').value = Math.round(S.ren * 100);
+  if ($('dem')) $('dem').oninput = e => {
     S.load = +e.target.value / 100;
     if (S.load <= 0.5) seenLoad.lo = true;
     if (S.load >= 0.95) seenLoad.hi = true;
     resolve(); refresh();
   };
-  $('wx').oninput = e => { S.ren = +e.target.value / 100; resolve(); refresh(); };
+  if ($('wx')) $('wx').oninput = e => { S.ren = +e.target.value / 100; resolve(); refresh(); };
   if (cur > 0) $('prevB').onclick = () => goStep(cur - 1);
   if ($('helpB')) $('helpB').onclick = () => showLine(S.binding[0]);
   $('nextB').onclick = () => goStep(cur === STEPS.length - 1 ? 0 : cur + 1);
   refresh();
 }
 function refresh() {
-  $('demO').textContent = Math.round(S.load * 100) + '%  (' + fmt(S.total) + ' MW)';
-  $('wxO').textContent = Math.round(S.ren * 100) + '%';
+  if ($('demO')) $('demO').textContent = Math.round(S.load * 100) + '%  (' + fmt(S.total) + ' MW)';
+  if ($('wxO')) $('wxO').textContent = Math.round(S.ren * 100) + '%';
   panels();
   const n = $('nextB');
   if (n) n.classList.toggle('ready', !!STEPS[cur].done());

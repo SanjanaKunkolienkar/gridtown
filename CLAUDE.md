@@ -272,6 +272,16 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
   is roughly diagonal: demand x0.4 needs no renewables, x1.1 needs all of them.
 
 ## Carolina UI (carolina/ui.js)
+- **The page starts nearly bare and grows.** Each step in `STEPS` carries a `show` object naming
+  the header numbers, panels and sliders it puts on screen, and `render()` applies it. Step 1 is
+  the system price, the map and two sentences; the stack arrives at 2, the full-line count at 3,
+  the spread at 4, money and rent at 6, the weather slider at 7. Showing all of it from the start
+  is what made the first build unreadable. Anything new on the page needs a place in `show`.
+- **`[hidden]` is given `!important` in the CSS, and must stay that way.** An element with its own
+  `display` rule ignores the attribute, because the browser's `[hidden]{display:none}` loses on
+  specificity. Every panel this page reveals step by step has one.
+- Each step's longer explanation goes in a `det(question, answer)` fold, not in the body. Two or
+  three short sentences on screen is the budget.
 - **Flat map, no terrain, no isometric projection.** `iso()` has no counterpart here: `toScr(x, y)`
   is a pan and a scale over kilometres, and that is the whole camera.
 - **`css()` must resolve through a probe element, not `getComputedStyle(root).getPropertyValue()`.**
@@ -281,6 +291,21 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
 - One marker per **substation**, not per bus. 205 of the 208 carry less than a dollar of price
   difference between their own buses, so one colour per substation hides nothing; the hover card
   names the range on the three that do spread.
+- **The map is drawn in two weights.** 345 kV is the backbone and carries the shape of the state;
+  the 138 kV mesh sits behind it at low opacity and comes forward as it loads. A binding line is
+  drawn at full strength whatever its voltage, which matters because the congested one is 138 kV.
+  Markers are sized by load plus capacity so the 70 sites under 10 MW stay small, and only a site
+  that generates or sits away from the system price is outlined: outlining all 208 doubles the
+  weight of the map for no information.
+- **The colour half-range is floored at $1 so the solve never divides by zero, and that floor must
+  never be drawn as if it were a range.** `legend()` tests the real spread, not `half`, and goes
+  flat with "one price everywhere" below a cent. It once drew a blue-to-red ramp from $5 to $7
+  across a state where every bus paid $5.87.
+- **No-solution has to be said in English.** The engine's own strings are `minimum generation
+  exceeds demand` and `no feasible dispatch`; `noAnswer()` turns them into which thing happened
+  and what to change. The weather slider starts at 50%, because below that almost none of its
+  travel has an answer: the floor is 40% at 80% demand, 80% at full demand, and above 111% demand
+  there is none at any weather.
 - **Price colour is linear and diverging around the system price**, blue below and red above, with
   the half-range set by the largest difference on the map. Most of the state sitting near neutral is
   the honest picture, and it is the lesson: a few places differ, not half the map.
