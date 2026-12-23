@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 # GridTown project notes
 
-Two browser-only explainers of power grid behavior, drawn as isometric dioramas. No package.json, no bundler, no dependencies: each one builds into a single self-contained `index.html`.
+Three browser-only explainers of power grid behavior. No package.json, no bundler, no
+dependencies: each one builds into a single self-contained `index.html`. `oahu/` and `town/` are
+isometric dioramas about reliability; `carolina/` is a flat map about markets.
 
 `ARCHITECTURE.md` is the long-form account of `oahu/`, written for a reader who has
 never programmed: the power system ideas, every file, where the data came from, the AC
@@ -51,7 +53,12 @@ node town/tests/t_kcl.js              # KCL and island-balance residuals (expect
 node town/tests/t_dyn.js              # every single-line outage, at two load levels
 node town/tests/t_sc.js heat heatop   # named scenarios from the table at the top of that file
 node oahu/tests/terrain.js            # heightfield sanity: land share, peak, no substation in water
+node carolina/tests/opfref.js         # does the DC OPF reproduce MATPOWER's own answer? prints PASS or FAIL
+node carolina/tests/sweep.js          # audit every demand, weather, outage and rating case for self-consistency
 ```
+
+`carolina/tests/opfref.js` is the only test in the repo with a verdict, because it has something
+exact to check against. The rest print numbers to read.
 
 Regenerating `oahu/data.js` needs only stdlib Python. `prep_pw.py` reads the PowerWorld AUX export in
 `data/Hawaii_20261130/` and writes `tools/case.json`, then `mkdata.py` writes `data.js`. The AUX comes out of
@@ -63,12 +70,17 @@ clone); the two agree exactly on every field but generator status and bus type. 
 elevation tiles into `oahu/tools/.tiles` (gitignored) and decodes the PNGs with stdlib `zlib`, so it needs
 no third-party package either. Delete that cache to refetch.
 
+Regenerating `carolina/data.js` needs only stdlib Python: `python -I carolina/tools/prep_sc.py` reads
+`data/ACTIVSg500/case_ACTIVSg500.m` for the network, costs and fuels and `data/ACTIVSg500/ACTIVSg500.aux`
+for substation coordinates, and joins them on bus number. Regenerating `carolina/tests/ref.json` needs
+MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkref.m')"`.
+
 ## Layout
 - Each explainer is built from parts into one self-contained `index.html`: `head.html` + `body.html` + `<script>{ data.js? terrain.js? engine.js ui.js }</script>`. Edit the parts, never `index.html` directly; rebuild with `build.sh`.
 - `index.html` is generated but committed. Rebuild it and commit it along with any change to the parts.
 - `engine.js` is pure model code (no DOM) and is loaded by the Node tests in `tests/`. Keep it that way.
 - `ui.js` holds the canvas renderer, camera, panels and lesson.
-- `oahu/` and `town/` share no code. `town/` is the earlier, richer model; `oahu/` runs on real case data and carries the lesson. Their engines have parallel APIs (`newSim(cfg)`, `step(S, dt)`, `islandOf`, `network`, `served`, `TOTAL`, `ptdf`, `operator`), so a fix in one often belongs in the other, by hand.
+- `oahu/`, `town/` and `carolina/` share no code. `town/` is the earlier, richer model; `oahu/` runs on real case data and carries the lesson; `carolina/` is a separate subject (markets, not reliability) with its own engine. Their engines have parallel APIs (`newSim(cfg)`, `step(S, dt)`, `islandOf`, `network`, `served`, `TOTAL`, `ptdf`, `operator`), so a fix in one often belongs in the other, by hand.
 - On Windows `core.autocrlf=true` checks `index.html` out with CRLF, while `build.sh` writes its six wrapper lines with LF. A rebuild therefore always shows those lines as modified. It is harmless: commit it or `git checkout --` it.
 
 ## How the tests reach engine.js
@@ -207,6 +219,84 @@ no third-party package either. Delete that cache to refetch.
 ## Town model (town/)
 - Fictional 16-substation town, all data inline at the top of `engine.js`. Adds what Oahu leaves out: per-island frequency (inertia, droop governors, AGC), under-frequency load shedding, distance-relay zone 3, and generator trips.
 - `newSim(cfg)` takes `{load, ren, op, sched: [{t, line} | {t, gen}]}`; `ren` is the renewable output fraction.
+
+## Carolina model (carolina/)
+- **A different subject from the other two.** `oahu/` and `town/` are about reliability: what breaks
+  and how fast. `carolina/` is about price: why a megawatt costs a different amount in different
+  places, and what congestion does to a dispatch. Nothing is shared, deliberately.
+- **DC optimal power flow, solved as a linear program in the browser**, on ACTIVSg500: 500 buses at
+  208 substations on real South Carolina coordinates, 597 branches, 56 units with fuel types and cost
+  curves, 7,751 MW of load against 8,864 MW of capacity. Published CC BY 4.0, and it is nobody's real
+  network.
+- `engine.js` is pure model code and holds the whole solver, written from scratch:
+  - `factor(out)` is a dense LU of the susceptance matrix with the reference row and column struck
+    out, 499 x 499. Everything else is a back-substitution against it: `solveB`, `branchFlows`, and
+    `ptdfRow(F, k)`, which gives one row of the PTDF without forming the matrix.
+  - `lp()` is a bounded-variable revised simplex with Phase 1 artificials and an explicit basis
+    inverse. It must be simplex and not an interior-point method: this problem is degenerate, and the
+    prices live at a vertex.
+  - `solve(S)` adds line constraints lazily. Dispatch on price, compute flows, add a PTDF row for
+    each overloaded line, repeat, at most 12 passes. Nearly every case needs one or two.
+  - `blocks(S)` expands a unit into a must-run floor at Pmin plus blocks of increasing price. The
+    blocks need no ordering constraint because their prices increase, so the LP fills them in order
+    by itself.
+- **The duals are the point of the page, and their signs are easy to get wrong.** `S.mu[k]` is a
+  magnitude, matching MATPOWER's convention and always positive. The price formula needs the signed
+  value, because a constraint can bind in either direction: `lmp[i] = lambda - sum(mu_signed_k *
+  PTDF[k][i])`. Applying `sign[]` in both places cancels it, which is invisible at the base case and
+  produces **negative congestion rent** the moment anything is out of service. `tests/sweep.js`
+  checks the rent identity on every case for exactly this reason.
+- **Calibration, re-check after any engine change.** `node carolina/tests/opfref.js` must print PASS:
+  bus prices within 3e-5 $/MWh of MATPOWER 7.1 on the same case, branch flows within 1e-4 MW, shadow
+  prices within 3e-5, production cost $70,793/h, and the rent identity closing to $0.0000. At the
+  base case: one binding line, Rock Hill 3 to Rock Hill 2 at 138 kV and 320 MW; spread $34.70 over 92
+  distinct prices, cheapest $4.54 and dearest $39.24 at the two ends of that line; demand pays
+  $184,004/h, generation receives $172,004/h, congestion rent $11,999/h.
+- The case's cost curves are quadratic and the LP needs straight segments, so `prep_sc.py` carries a
+  Python replica of MATPOWER's `poly2pwl`. **Five points per curve**, measured: 3 points move a price
+  by up to $0.26, 5 points by $0.016, 9 points by $0.051. `tests/ref.json` is generated at the same
+  5 points, so the test compares like with like.
+- **Nothing is ever switched off.** There is no unit commitment, so every unit runs at least its Pmin
+  and coal and gas never reach zero however cheap demand gets. Step 2's text says so, because a
+  reader watching the stack will see it.
+- `S.cost` includes each unit's standing cost, the `c0` term, so at low demand it exceeds everything
+  demand pays. That is real, not an error, and the About box says so. The panel calls it "cost of
+  running the fleet", never "fuel".
+- What the lesson depends on: one price at 70% demand ($5.87, spread $0.00); the first line binds at
+  80% (spread $0.59); at 100% the spread is $34.70; nuclear sits at 88% of capacity while coal three
+  times dearer runs flat out; **widening the binding line helps once and then stops**, because the
+  bottleneck jumps to Rock Hill 3 to York 2 and the spread sticks at $28.32 forever. Step 7 is built
+  on that stopping.
+- Weather is a second lever on the same thing: `ren` scales hydro, solar and wind capacity, and the
+  grid congests from low renewables as readily as from high demand. The feasible region was swept and
+  is roughly diagonal: demand x0.4 needs no renewables, x1.1 needs all of them.
+
+## Carolina UI (carolina/ui.js)
+- **Flat map, no terrain, no isometric projection.** `iso()` has no counterpart here: `toScr(x, y)`
+  is a pan and a scale over kilometres, and that is the whole camera.
+- **`css()` must resolve through a probe element, not `getComputedStyle(root).getPropertyValue()`.**
+  A custom property comes back as its raw token, and a canvas cannot parse `light-dark(#a,#b)`:
+  assigning one is silently ignored, so every stroke inherits the colour before it and the entire map
+  comes out one hue. `cmap` caches the resolved values and the theme observer clears it.
+- One marker per **substation**, not per bus. 205 of the 208 carry less than a dollar of price
+  difference between their own buses, so one colour per substation hides nothing; the hover card
+  names the range on the three that do spread.
+- **Price colour is linear and diverging around the system price**, blue below and red above, with
+  the half-range set by the largest difference on the map. Most of the state sitting near neutral is
+  the honest picture, and it is the lesson: a few places differ, not half the map.
+- **The binding line is about 3 km long on a 250 km map.** No stroke width makes it findable, so it
+  carries a ring drawn at a fixed size in screen pixels, and the four steps that send the reader to
+  it have a **Show me the line** button that frames a 70 km window on it.
+- `hit()` picks the **nearest** thing, not sites before lines. The congested line joins two
+  neighbouring substations, so its whole length sits inside a site's grab radius; a site-first test
+  of the kind `oahu/` uses would make the one thing step 5 asks for unclickable. A site still wins
+  within 7 px of its centre.
+- `#side` is **flex, not grid**. As a grid with an `auto` bottom track, the scrolling top track
+  squeezed it and the money panel rendered outside its own box.
+- The view refits on resize until the reader moves it by hand (`touched`), so a phone gets the whole
+  state and not a corner of it.
+- No animation, no clock, no frame loop. The model is solved on demand: about 29 ms with a fresh
+  factorisation and 5.5 ms reusing one, which is what a slider drag costs.
 
 ## Camera (oahu/ui.js)
 - `iso(x, y, z)` projects with global YAW and PITCH. Objects store a world centre (cx, cy) and are re-sorted by `depth()` when the view changes; `buildLP()` rebuilds line geometry.

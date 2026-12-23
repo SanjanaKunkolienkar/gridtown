@@ -1,6 +1,26 @@
 # GridTown
 
-Interactive, browser-only explainers of power grid behavior, drawn as isometric dioramas. Each one is a single self-contained `index.html` with no build tools or dependencies beyond Google Fonts.
+Interactive, browser-only explainers of power grid behavior. Each one is a single self-contained `index.html` with no build tools or dependencies beyond Google Fonts.
+
+`oahu/` and `town/` are isometric dioramas about reliability: what breaks, and how fast. `carolina/` is a flat map about markets: what a megawatt costs, and why that is not one number.
+
+## `carolina/`: one full line, five hundred prices (undergraduate lesson)
+
+A 7-step guided lesson on locational marginal prices and congestion, run live on **ACTIVSg500**, a synthetic 500-bus grid placed on real South Carolina coordinates. A DC optimal power flow is solved in the browser, as a linear program, every time a slider moves.
+
+1. One price, because nothing is full
+2. The stack: which fuel is setting it
+3. The wire runs out
+4. A price for every place
+5. The cheap plant that has to stop
+6. Who pays what
+7. So build a bigger line, and watch the bottleneck move
+
+Demand and the weather are the two levers. Lines can be taken out of service or widened from the map.
+
+The engine is checked against MATPOWER 7.1 on the same case: `node carolina/tests/opfref.js` prints PASS or FAIL, and agrees on every bus price to 0.00003 dollars per megawatt hour. `node carolina/tests/sweep.js` audits 32 cases for self-consistency.
+
+The network is ACTIVSg500 from the ARPA-E GRID DATA programme at Texas A&M, published under CC BY 4.0. It represents no real utility.
 
 ## `oahu/`: one tripped line, one blackout (undergraduate lesson)
 

@@ -3,6 +3,72 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Carolina 1.0
+
+A third explainer, `carolina/`, on locational marginal prices and congestion. It is a
+different subject from the other two: `oahu/` and `town/` are about what breaks,
+this one is about what things cost. No code is shared with either.
+
+### What it is
+- A seven-step lesson on why a megawatt costs a different amount in different places,
+  run on **ACTIVSg500**, a synthetic 500-bus grid on real South Carolina coordinates:
+  208 substations, 597 branches, 56 units with fuel types and cost curves, 7,751 MW of
+  load. Published CC BY 4.0 and nobody's real network.
+- **A DC optimal power flow solved in the browser**, as a linear program, every time a
+  slider moves. Written from scratch in `engine.js`: a dense LU of the susceptance
+  matrix, one PTDF row at a time by back-substitution, and a bounded-variable revised
+  simplex. Line limits are added lazily, so a typical case takes one or two passes.
+  About 29 ms with a fresh factorisation, 5.5 ms reusing one.
+- Simplex rather than an interior-point method on purpose. The problem is degenerate,
+  and an interior-point solver returns the centre of the optimal face, which is not a
+  price anyone would be paid.
+
+### Checked against MATPOWER
+- `carolina/tests/opfref.js` compares the engine against MATPOWER 7.1 `rundcopf` on the
+  same case and prints PASS or FAIL. Bus prices agree to 3e-5 $/MWh, branch flows to
+  1e-4 MW, shadow prices to 3e-5, production cost to $0.37 in $70,793.
+- It is deliberately in four parts, because a degenerate LP has more than one optimal
+  dispatch and a naive comparison would fail on a tie that is not a disagreement. The
+  network, the prices and the identities are checked exactly; the dispatch only in
+  aggregate, with ties shown as ties.
+- `carolina/tests/sweep.js` audits 32 cases across demand, weather, outages and line
+  ratings for balance, unit bounds, no line over its rating, binding lines at exactly
+  100%, and the congestion rent identity. 0 problems.
+
+### A sign error the base case could not see
+- The dual extraction applied the constraint's orientation twice, once when negating the
+  simplex multiplier and again in the price formula, so the two cancelled. Every
+  constraint binds in the positive direction at the base case, so it matched MATPOWER
+  exactly and looked right. The moment anything was out of service or a line was
+  widened, **congestion rent came out negative**, once at -$15,202/h.
+- `S.mu` is now a magnitude, matching MATPOWER's convention, and the signed value is
+  kept separately for the price formula. The rent identity is checked on every case in
+  `sweep.js`, which is what would have caught it.
+
+### Things the page had to get right to be usable
+- **Canvas colours have to be resolved through a probe element.** Reading a custom
+  property gives back its raw token, and a canvas cannot parse `light-dark(#a,#b)`:
+  the assignment is silently ignored and each stroke keeps the colour before it. The
+  whole map rendered in one hue until this was fixed.
+- **The congested line is about 3 km long on a 250 km map**, and two steps ask the
+  reader to find it and click it. It now carries a ring drawn at a fixed size in screen
+  pixels, and those steps have a Show me the line button.
+- `hit()` picks the nearest thing rather than substations before lines, which is what
+  `oahu/` does. Both ends of the congested line are substations, so a site-first test
+  put the one line that matters permanently out of reach.
+- The side panel is flex rather than grid: as a grid, the scrolling lesson squeezed the
+  bottom track and the money panel rendered outside its own box.
+
+### Known gaps
+- No unit commitment, so nothing is ever switched off and coal and gas never fall below
+  their minimum output however cheap demand gets. Step 2 and the About box both say so.
+- `S.cost` includes each unit's standing cost, so at low demand it is larger than
+  everything demand pays. True of real markets, and the About box explains it, but it
+  is the one number on the page that needs a paragraph.
+- The cost curves are linearised at five points. That moves a price by at most $0.016
+  against the original quadratics; three points would move it $0.26.
+- `ARCHITECTURE.md` covers `oahu/` only and does not mention `carolina/`.
+
 ## 1.8
 
 ### Demand on the free-play step stops at 106%

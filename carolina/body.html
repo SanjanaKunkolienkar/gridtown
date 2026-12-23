@@ -1,0 +1,170 @@
+<style>
+header{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--bg)}
+.brand h1{margin:0;font-size:19px;letter-spacing:.2px}
+.brand p{margin:0;font-size:13px;color:var(--mute)}
+.hud{display:flex;gap:18px;margin-left:auto;flex-wrap:wrap}
+.hud>div{display:flex;flex-direction:column;line-height:1.2}
+.hud span{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.6px}
+.hud b{font-size:18px;font-variant-numeric:tabular-nums}
+.hbtns{display:flex;gap:8px}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:0}
+.stage{position:relative;min-height:0;background:var(--land)}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+.legend{position:absolute;left:12px;bottom:12px;background:color-mix(in srgb,var(--bg) 88%,transparent);border:1px solid var(--line);border-radius:10px;padding:8px 10px;width:258px;opacity:.72;transition:opacity .15s}
+.legend:hover,.legend:focus-within{opacity:1}
+.legend>span:first-child{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.5px}
+.ramp{height:10px;border-radius:5px;margin:6px 0 3px}
+.legend .tick{display:flex;justify-content:space-between;font-size:11px;color:var(--mute);font-variant-numeric:tabular-nums}
+.legend .hint{display:block;margin-top:6px;font-size:11px;color:var(--mute)}
+.bar{position:absolute;left:12px;top:12px;display:flex;gap:8px}
+.zoom{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}
+.zoom button{min-height:34px;width:34px;padding:0;font-size:17px}
+.bar button,.zoom button{opacity:.72;transition:opacity .15s}
+.bar button:hover,.zoom button:hover,.bar button:focus-visible,.zoom button:focus-visible{opacity:1}
+.hcard{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;max-width:250px;box-shadow:0 6px 20px rgba(0,0,0,.14);z-index:5}
+.hcard b{display:block;font-size:14px;margin-bottom:3px}
+.hcard div{display:flex;justify-content:space-between;gap:12px;color:var(--mute)}
+.hcard div i{font-style:normal;color:var(--ink);font-variant-numeric:tabular-nums}
+/* Flex, not grid: an auto grid track gets squeezed by the scrolling one above
+   it, and the money panel ended up rendered outside its own box. */
+#side{border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:var(--bg)}
+#sideTop{flex:1 1 auto;min-height:0;overflow:auto;padding:14px}
+#sideBot{flex:0 0 auto;border-top:1px solid var(--line);padding:11px 14px;max-height:52%;overflow:auto}
+#lesson h2{margin:0 0 2px;font-size:17px}
+#lesson .step{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.6px}
+#lesson p{margin:9px 0}
+#lesson .task{border-left:3px solid var(--acc);background:var(--soft);padding:8px 11px;border-radius:0 8px 8px 0;margin:11px 0}
+#lesson .task b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--acc)}
+.nav{display:flex;gap:8px;margin-top:12px}
+.nav .next{margin-left:auto;opacity:.55}
+.nav .next.ready{opacity:1;border-color:var(--acc);background:var(--acc);color:#fff}
+.ctrls{display:grid;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.ctrl{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center}
+.ctrl label{font-size:13px;font-weight:600}
+.ctrl output{font-size:13px;font-variant-numeric:tabular-nums;color:var(--teal);font-weight:600}
+.ctrl input[type=range]{grid-column:1/3;width:100%;accent-color:var(--teal)}
+.ctrl small{grid-column:1/3;font-size:11px;color:var(--mute);margin-top:-2px}
+h3.sec{margin:0 0 7px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--mute)}
+.stack{display:grid;gap:3px;margin-bottom:12px}
+.srow{display:grid;grid-template-columns:58px 1fr 66px;gap:7px;align-items:center;font-size:12px;line-height:1.3}
+.srow i{font-style:normal;color:var(--mute)}
+.sbar{height:11px;border-radius:3px;background:var(--soft);overflow:hidden}
+.sbar span{display:block;height:100%}
+.srow b{text-align:right;font-variant-numeric:tabular-nums;font-weight:500}
+.setby{font-size:12px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
+.setby b{font-weight:600}
+.money{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:13px;font-variant-numeric:tabular-nums}
+.money i{font-style:normal;color:var(--mute)}
+.money b{text-align:right;font-weight:600}
+.money .tot{border-top:1px solid var(--line);padding-top:3px;margin-top:3px}
+#det:empty{display:none}
+#det{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:13px}
+#det h3{margin:0 0 5px;font-size:15px}
+#det .kv{display:grid;grid-template-columns:1fr auto;gap:1px 10px;font-variant-numeric:tabular-nums}
+#det .kv i{font-style:normal;color:var(--mute)}
+#det button{margin-top:9px;width:100%}
+.warn{background:color-mix(in srgb,var(--bad) 13%,transparent);border:1px solid var(--bad);border-radius:8px;padding:8px 10px;font-size:13px;margin:10px 0}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);max-width:560px;padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{margin:0 0 8px}
+dialog p{margin:8px 0}
+dialog summary{cursor:pointer;font-weight:600;margin-top:10px}
+.helloBtns{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.chip{display:inline-block;padding:1px 6px;border-radius:5px;font-size:11px;font-weight:600;color:#fff}
+/* There is no pointing on a touch screen, so copy about it has to swap. */
+.g-coarse{display:none}
+@media (pointer:coarse){.g-fine{display:none}.g-coarse{display:inline}}
+@media (max-width:900px){
+ .app{grid-template-columns:1fr}
+ .stage{height:62vh}
+ #side{border-left:0;border-top:1px solid var(--line);display:block}
+ #sideBot{max-height:none}
+ .hud{width:100%;margin-left:0;gap:14px}
+}
+</style>
+<header>
+  <div class="brand">
+    <h1>Carolina</h1>
+    <p>What a megawatt costs, and why it is not the same everywhere</p>
+  </div>
+  <div class="hud" id="hud" aria-live="polite">
+    <div><span>System price</span><b id="hLam">$0</b></div>
+    <div><span>Dearest minus cheapest</span><b id="hSpread">$0</b></div>
+    <div><span>Congestion rent</span><b id="hRent">$0/h</b></div>
+    <div><span>Full lines</span><b id="hBind">0</b></div>
+  </div>
+  <div class="hbtns"><button id="aboutBtn" type="button">About</button></div>
+</header>
+<main class="app">
+  <section class="stage" aria-label="Map of the grid">
+    <canvas id="map" role="img" aria-label="Map of a synthetic South Carolina transmission grid. Each substation is coloured by its price. The lesson panel and the panels beside the map give the same numbers in text."></canvas>
+    <div class="hcard" id="hcard" hidden aria-hidden="true"></div>
+    <div class="bar" id="bar"><button id="resetBtn" type="button">Reset this step</button></div>
+    <div class="zoom" id="zoomBtns">
+      <button id="zIn" type="button" aria-label="Zoom in">+</button>
+      <button id="zOut" type="button" aria-label="Zoom out">&minus;</button>
+      <button id="zFit" type="button" aria-label="Fit the whole state">&#9634;</button>
+    </div>
+    <div class="legend" id="legend">
+      <span id="legTitle">Price, dollars per megawatt hour</span>
+      <div class="ramp" id="ramp"></div>
+      <div class="tick" id="legTick"><span>low</span><span>high</span></div>
+      <span class="hint"><span class="g-fine">Drag to pan, scroll to zoom. Point at a substation or a line to name it.</span><span class="g-coarse">Drag to pan, pinch to zoom. Tap a substation or a line to name it.</span></span>
+    </div>
+  </section>
+  <aside id="side">
+    <div id="sideTop">
+      <section id="lesson" aria-live="polite"></section>
+      <section id="det"></section>
+    </div>
+    <div id="sideBot">
+      <h3 class="sec">What is running</h3>
+      <div class="stack" id="stack"></div>
+      <h3 class="sec">Who pays what, each hour</h3>
+      <div class="money" id="money"></div>
+    </div>
+  </aside>
+</main>
+<dialog id="hello">
+  <h2>One grid, many prices</h2>
+  <p>Electricity has a price the way anything does: it costs what the next megawatt costs to make.
+     On a grid with room to spare, that is one number for the whole state. This page is about what
+     happens when there is not room to spare.</p>
+  <p>It runs a real optimisation on a synthetic 500-bus model of South Carolina, in your browser,
+     every time you move a slider. Seven short steps, about fifteen minutes.</p>
+  <div class="helloBtns">
+    <button id="helloGo" type="button" autofocus>Start the lesson</button>
+  </div>
+</dialog>
+<dialog id="about">
+  <h2>About this page</h2>
+  <p>A lesson on why electricity costs different amounts in different places, built on a synthetic
+     grid that looks like South Carolina but is not anyone's actual network. Version <span id="ver"></span>.</p>
+  <details>
+    <summary>Where the numbers come from</summary>
+    <p>The network is ACTIVSg500, one of the synthetic grids built for the ARPA-E GRID DATA
+       programme at Texas A&amp;M. It has 500 buses at 208 substations placed on real South Carolina
+       coordinates, 597 lines and transformers, and 56 generating units with fuel types and cost
+       curves. It represents no real utility. It is published under CC BY 4.0.</p>
+    <p>Every price on this page is solved here and now: a DC optimal power flow, as a linear
+       program, over the cost curves of all 56 units and the ratings of all 597 branches. The
+       answers were checked against MATPOWER 7.1 on the same case. Bus prices agree to within
+       0.00003 dollars per megawatt hour.</p>
+  </details>
+  <details>
+    <summary>What the model leaves out</summary>
+    <p>This is a DC model, which is the standard simplification for market work: it tracks real
+       power only and assumes voltages are near nominal and angles small. So there are no losses,
+       no reactive power and no voltage limits. There is no unit commitment either, so nothing is
+       ever switched off and started up, and there are no start-up costs, no minimum run times and
+       no ramp limits. Reserves and the day-ahead market are absent entirely.</p>
+    <p>The cost of running the fleet, in the panel beside the map, is the whole cost: the fuel
+       burnt plus what each unit costs merely to be switched on. At low demand that standing cost
+       is larger than everything demand pays, which is a real feature of electricity markets and
+       not an error here. Prices on this page pay for the next megawatt, not for the last plant.</p>
+    <p>The cost curves are bent into straight segments, five points apiece, which is what makes the
+       problem a linear program. Against the original curves that moves a price by at most
+       0.02 dollars per megawatt hour.</p>
+  </details>
+  <div class="helloBtns"><button id="aboutClose" type="button">Close</button></div>
+</dialog>
