@@ -3,6 +3,24 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Carolina 2.0.1
+
+- `ARCHITECTURE.md` now covers `carolina/` as well as `oahu/`, and is retitled
+  for both. Book one is `oahu/` in parts 1 to 9, unchanged. Book two is
+  `carolina/` in parts 10 to 17: what it is and why it starts on three buses,
+  the market ideas worked through on the triangle by hand, every file, where
+  the three networks came from, the linear program and the sign error that hid
+  inside it, the renderer's two modes, the three tests, and the rules that are
+  easy to break. The glossary moves to part 18 and gains the market words.
+- Book two deliberately does not restate the physics. It leans on 2.3, which
+  already explains the current divider, because that section *is* the three-bus
+  triangle.
+- Removed a dead `const REF = null` from `data.js` and the code in
+  `prep_sc.py` that wrote it. It was carried over from Oahu's pattern, where
+  `data.js` holds the case's own solved state; here the reference answer lives
+  in `tests/ref.json` and the test reads it from there, so it was shipping an
+  unused line into the page.
+
 ## Carolina 2.0
 
 The lesson no longer opens on 500 buses. It starts on three, grows to six, and

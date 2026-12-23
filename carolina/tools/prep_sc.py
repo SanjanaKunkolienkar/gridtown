@@ -29,7 +29,6 @@ DATA = os.path.join(ROOT, 'data', 'ACTIVSg500')
 CASE = os.path.join(DATA, 'case_ACTIVSg500.m')
 AUX  = os.path.join(DATA, 'ACTIVSg500.aux')
 OUT  = os.path.join(HERE, '..', 'data.js')
-REF  = os.path.join(HERE, 'ref.json')          # optional, written by mkref.m
 
 SPREAD = 2.0        # km: how far a substation's buses sit from its centre
 
@@ -212,10 +211,6 @@ def build():
     js.append('  br: ' + json.dumps(BR, separators=(',', ':')) + ',\n')
     js.append('  gens: ' + json.dumps(GENS, separators=(',', ':')).replace('},{', '},\n  {') + '\n')
     js.append('};\n')
-    if os.path.exists(REF):
-        js.append('const REF = ' + json.dumps(json.load(open(REF)), separators=(',', ':')) + ';\n')
-    else:
-        js.append('const REF = null;   // run tools/mkref.m to embed the MATPOWER answer\n')
     out = ''.join(js)
     open(OUT, 'w', newline='\n').write(out)
 

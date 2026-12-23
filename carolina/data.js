@@ -771,4 +771,3 @@ const NET_SC = {
   {"bus":496,"fuel":"hydro","type":"HY","pmax":60.0,"pmin":18.0,"run":0.0,"blk":[[42.0,0.0]]},
   {"bus":497,"fuel":"hydro","type":"HY","pmax":18.0,"pmin":5.4,"run":0.0,"blk":[[12.6,0.0]]}]
 };
-const REF = null;   // run tools/mkref.m to embed the MATPOWER answer

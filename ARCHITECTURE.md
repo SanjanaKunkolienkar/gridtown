@@ -1,7 +1,8 @@
-# How the Oahu explainer works
+# How the GridTown explainers work
 
-A complete account of `oahu/`: what it is, what every piece of it does, how it was
-built, and why each decision went the way it did.
+A complete account of two of them: `oahu/`, which is about what breaks, and
+`carolina/`, which is about what things cost. What each one is, what every piece of it
+does, how it was built, and why each decision went the way it did.
 
 **This is written for someone who has never programmed.** It assumes you know nothing
 about code, nothing about web pages and nothing about power systems. Every term is
@@ -9,8 +10,17 @@ explained the first time it appears, and there is a glossary at the end. If you 
 write software, the explanations of what a file or a loop is will be slow going, and you
 can skip to part 5.
 
-It covers only `oahu/`. The repository holds a second, older explainer in `town/` that
-shares no code with this one; it is not described here.
+The two halves can be read independently, but not quite: the Carolina half leans on
+[2.3 Power does not choose a route](#23-power-does-not-choose-a-route), which is the
+one piece of physics both explainers are built on, and on
+[1.2](#12-what-a-web-page-actually-is) and [1.3](#13-why-this-one-is-a-single-file) for
+what a web page is and why each explainer is one file. Read those three first if you
+start in the second half.
+
+The repository holds a third, older explainer in `town/` that shares no code with
+either; it is not described here.
+
+**Book one, `oahu/`: one tripped line, one blackout**
 
 - [Part 1. What the thing is](#part-1-what-the-thing-is)
 - [Part 2. The power grid ideas you need first](#part-2-the-power-grid-ideas-you-need-first)
@@ -21,7 +31,19 @@ shares no code with this one; it is not described here.
 - [Part 7. The page you touch](#part-7-the-page-you-touch)
 - [Part 8. How we know it is right](#part-8-how-we-know-it-is-right)
 - [Part 9. Rules for anyone changing it](#part-9-rules-for-anyone-changing-it)
-- [Part 10. Glossary](#part-10-glossary)
+
+**Book two, `carolina/`: what a megawatt costs, and where**
+
+- [Part 10. The second explainer](#part-10-the-second-explainer)
+- [Part 11. The market ideas you need first](#part-11-the-market-ideas-you-need-first)
+- [Part 12. Every file in carolina](#part-12-every-file-in-carolina)
+- [Part 13. Where these numbers came from](#part-13-where-these-numbers-came-from)
+- [Part 14. The model: a linear program](#part-14-the-model-a-linear-program)
+- [Part 15. The picture, and the page](#part-15-the-picture-and-the-page)
+- [Part 16. How we know this one is right](#part-16-how-we-know-this-one-is-right)
+- [Part 17. Rules for anyone changing carolina](#part-17-rules-for-anyone-changing-carolina)
+
+- [Part 18. Glossary](#part-18-glossary)
 
 ---
 
@@ -1788,7 +1810,777 @@ These are the things that are easy to break and expensive to notice.
 
 ---
 
-# Part 10. Glossary
+---
+
+# Part 10. The second explainer
+
+## 10.1 In one paragraph
+
+Open `carolina/index.html` and you get a diagram of a power network with three circles
+on it: a coalfield, a gas plant and a city, joined by three lines. Beside it is an
+eleven-step lesson. It is not about anything breaking. It is about money: why a
+megawatt of electricity costs $20 in one place and $80 in another on the same grid at
+the same instant, and why that is not anybody overcharging. Four steps in, the network
+grows to six buses. Four steps after that it becomes a 500-bus model of South Carolina,
+and the lesson shows you that the thing you worked out on three circles is exactly what
+is happening across a whole state.
+
+As with Oahu, nothing is pre-recorded. Every price on the page is calculated when you
+move the slider, by solving an optimisation problem over the costs of every generator
+and the capacity of every line.
+
+## 10.2 Why it exists separately from Oahu
+
+`oahu/` answers the question "what happens when a line fails?" `carolina/` answers "what
+does a line being full do to the price of electricity?" They are different subjects
+taught to the same audience, and they share no code at all, deliberately. The Oahu model
+solves AC power flow, where the question is whether the grid can stand up. The Carolina
+model solves a DC optimal power flow, where the question is what the cheapest way to run
+it costs. Trying to make one program do both would have made both worse.
+
+What they do share is one idea, and it is the one in
+[2.3 Power does not choose a route](#23-power-does-not-choose-a-route). If you have not
+read that section, read it now; everything in this half depends on it. In Oahu it
+explains why removing a line overloads others. Here it explains why a single full line
+changes the price of electricity at five hundred different places.
+
+## 10.3 Why the lesson starts on three buses
+
+This was not the first design. The first version opened on all 500 buses, and it did not
+work, for a reason worth recording.
+
+A 500-bus network can **show** you congestion. It cannot **teach** it. The page can
+colour the map and tell you that one line being full is why the prices differ, but with
+597 branches you have no way to check that claim. You are taking the solver's word for
+where the power went. And the single most important idea in the subject, that power uses
+every path at once so holding back one line changes what generators nowhere near it can
+sell, is exactly the claim you cannot check.
+
+On three buses you can check it. You can count the megawatts on each line, confirm they
+split two to one, and work out every price on the page with a pencil. So the lesson now
+starts there and the real case becomes the payoff rather than the opening: *the thing
+you just worked out by hand is what is happening here, to five hundred buses at once.*
+
+---
+
+# Part 11. The market ideas you need first
+
+This part is the counterpart of [Part 2](#part-2-the-power-grid-ideas-you-need-first).
+It assumes you have read 2.3, and nothing else.
+
+## 11.1 Generators cost different amounts to run
+
+A power station costs money to build and money to run, and those are separate. The
+building cost is spent and gone. What matters minute to minute is the **running cost**:
+what it costs to produce one more megawatt hour, which is mostly fuel.
+
+That number varies enormously. Water through a turbine and sunlight on a panel cost
+nothing at all once the thing is built. Nuclear fuel is cheap per unit of energy. Coal
+costs more. Natural gas costs more still. In the South Carolina case the figures are
+hydro and solar at $0, nuclear between $5.87 and $9.28, coal between $19.00 and $21.73,
+and gas between $24.29 and $27.73 a megawatt hour.
+
+## 11.2 The merit order, and what sets the price
+
+If you need 5,000 MW and you have 9,000 MW of plant, you do not run all of it. You run
+the cheapest first and keep switching more on until supply meets demand. Sort the fleet
+by running cost and fill from the bottom, and you have the **merit order**. The page
+shows it as the stack labelled *What is running*.
+
+Now the central question. You have just met demand. What is a megawatt of electricity
+worth?
+
+Not the average of what it cost to make. The answer is **what one more megawatt would
+cost**, which is the running cost of the last generator you had to switch on: the
+**marginal** unit. Everyone is paid that, including the hydro station that cost nothing
+to run.
+
+This strikes most people as wrong the first time, and it is worth being clear about why
+it is not. A price is a statement about the next unit, not the last one. If you want one
+more megawatt, somebody must burn more gas, and that is what it will cost you. The gap
+between that price and a cheap plant's running cost is not a windfall; it is how the
+cheap plant pays back what it cost to build. A system that paid every generator its own
+running cost would never get anything built.
+
+## 11.3 What a full line does to all of this
+
+Everything above assumed the power can get to where it is wanted. Lines have limits, as
+[2.6](#26-why-lines-have-limits-and-why-they-do-not-trip-instantly) explains, and once a
+line is at its limit nothing more can be pushed through it.
+
+Here is what that does. Suppose the cheap generator is behind a line that is full. You
+want one more megawatt. You cannot simply run the cheap plant harder, because by 2.3 a
+fixed share of its output goes down that full line, and there is no room. So you must
+run something dearer instead, somewhere else.
+
+The consequence is that **there is no longer one price**. The cost of one more megawatt
+now depends on *where* you want it, because where you want it determines which
+generators can actually reach it. Every bus on the network gets its own price. That
+price is called a **locational marginal price**, usually shortened to LMP, and it is the
+subject of the whole explainer.
+
+## 11.4 Three numbers, worked out by hand
+
+This is the three-bus network the lesson opens on, and it is small enough to do
+completely. A coalfield that will sell power at $20 a megawatt hour, a gas plant that
+wants $50, and a city that needs 120 MW. Three lines join them, all with the same
+reactance.
+
+First, how the power splits. Send power from the coalfield to the city and it has two
+routes: the direct line, and the way round through the gas plant, which is two lines
+instead of one and therefore twice the reactance. By the current-divider rule in 2.3,
+the direct line takes **two thirds** and the way round takes **one third**.
+
+Now put a limit on the direct line of 60 MW. Writing `Pa` for what the coalfield makes
+and `Pb` for the gas plant:
+
+```
+flow on the direct line  =  (2/3) Pa  +  (1/3) Pb       both plants feed it
+            Pa  +  Pb    =  120                        demand must be met
+```
+
+The second term needs explaining. Power injected at the **gas plant** also puts flow on
+the coalfield's direct line, one third of it, because it too divides between the two
+routes to the city. This is 2.3 again, and it is why you cannot reason about one line in
+isolation.
+
+Setting the first equation to 60 and solving gives `Pa = 60` and `Pb = 60`. The coalfield
+is held to 60 MW with 140 MW of capacity standing idle, and the gas plant, at two and a
+half times the price, makes the other half.
+
+Now the prices. Ask the question that defines a price: what does one more megawatt in
+the city cost? You cannot answer "the gas plant's $50", because turning the gas plant up
+by 1 MW adds a third of a megawatt to a line that is already full. The only way to
+deliver one more megawatt to the city without overloading anything is:
+
+```
++2 MW at the gas plant     puts +2/3 MW on the full line
+-1 MW at the coalfield     takes -2/3 MW off it
+                           net change on the full line: zero
+                           net delivered to the city:   1 MW
+```
+
+which costs `2 x $50 - 1 x $20 = $80`. So the city's price is **$80: more than either
+generator on the system charges**. Nobody is overcharging. That is genuinely what the
+next megawatt costs.
+
+The same question asked at the other two buses gives $20 at the coalfield and $50 at the
+gas plant, because at each of those you can simply run the plant standing there.
+
+## 11.5 The shadow price of a line, and where the extra money goes
+
+The city pays `120 x $80 = $9,600` an hour. The generators are paid the price at their
+own bus: `60 x $20 + 60 x $50 = $4,200`. Those do not match, and the $5,400 difference
+is real money that has to go somewhere.
+
+It is called the **congestion rent**, and it belongs to whoever owns the line that is
+full. In a real market it is paid out to the holders of financial transmission rights on
+that line. It is not profit for anybody who ran a power station.
+
+There is a second way to arrive at the same $5,400, and it is the one the model actually
+uses. Ask: if that line could carry one more megawatt, how much would the whole system
+save? Redo the arithmetic of 11.4 with a limit of 61 MW instead of 60 and you get
+`Pa = 63` and `Pb = 57`: three megawatts move from the gas plant to the coalfield, not
+one, because only a third of each extra megawatt from the coalfield shows up as extra
+flow on that line. The saving is `3 x ($50 - $20) = $90`.
+
+That number is the line's **shadow price**, written with the Greek letter mu, μ. It is
+$90 per megawatt hour. Multiply it by what the line carries: `$90 x 60 MW = $5,400`.
+The same figure as the money left over, arrived at from the other end.
+
+This is not a coincidence, it is an identity that holds on every network, and
+[`tests/sweep.js`](#163-the-audit) checks it on every case the page can produce. It is
+also the most useful single number in grid planning: μ is what an extra megawatt of
+capacity on that specific line would be worth per hour, which is how you decide what to
+build.
+
+The formula tying it all together, which is the whole model in one line:
+
+```
+price at bus i  =  lambda  -  sum over every full line k of  ( mu_k  x  PTDF_i,k )
+```
+
+`lambda` is what one more megawatt costs at a chosen reference point. `PTDF_i,k` is the
+share of an injection at bus i that lands on line k: the two thirds and one third from
+2.3, generalised. With nothing full, every μ is zero and every bus sees the same price.
+**One full line is enough to give all five hundred buses a different one.**
+
+## 11.6 Two warnings about lambda
+
+Both of these caused real errors on the page before they were understood.
+
+**Lambda depends on where you measure it.** It is the price at the reference bus, which
+is an arbitrary choice. The bus *prices* do not depend on that choice, but lambda does.
+On the three-bus triangle the reference happens to be the city, so lambda is $80, the
+dearest price on the network. The page therefore does not show a "system price" at all
+on the small networks, and colours them relative to the middle of their own range
+instead of relative to lambda.
+
+**With congestion there is no single price being "set" by anybody.** A panel that says
+"setting the price: gas, at $86" is wrong when the gas plant charges $50; $86 was
+lambda. The page now reports the marginal unit's own cost and calls it the dearest unit
+running whenever a line is full.
+
+---
+
+# Part 12. Every file in `carolina`
+
+## 12.1 The folder
+
+```
+carolina/
+  index.html     150 KB   the whole explainer, built; this is what you open
+  head.html      2.5 KB   <head>: fonts, colours, the description search engines read
+  body.html       12 KB   the page's structure and all its layout styling
+  data.js         75 KB   the 500-bus South Carolina network, generated
+  toy.js         4.3 KB   the three-bus and six-bus networks, written by hand
+  engine.js       16 KB   the model: no drawing, no page, just the mathematics
+  ui.js           41 KB   the diagram, the panels and the lesson
+  build.sh       468 B    glues the six files above into index.html
+  tools/
+    prep_sc.py    11 KB   builds data.js from the published case files
+    mkref.m      1.9 KB   asks MATLAB for the right answer, for the test to check
+  tests/
+    toy.js       5.3 KB   the small networks against arithmetic done by hand
+    opfref.js    6.3 KB   the big network against MATLAB
+    sweep.js     4.6 KB   32 cases audited for self-consistency
+    ref.json      15 KB   MATLAB's answer, saved
+```
+
+The arrangement is the same as Oahu's, for the same reasons given in
+[3.2](#32-pieces-and-the-page-built-from-them) and
+[3.3](#33-what-buildsh-does): you edit the small files, run `sh carolina/build.sh`, and
+it concatenates them into one self-contained `index.html` that needs no server, no
+installation and no internet beyond a font. **Never edit `index.html` by hand**; the
+next build will overwrite it.
+
+## 12.2 The one difference from Oahu's build
+
+Oahu's build line reads `data.js terrain.js engine.js ui.js`. Carolina's reads
+`data.js toy.js engine.js ui.js`. `toy.js` has to come before `engine.js` for the same
+reason all of them do: the browser reads the file top to bottom, so a thing must be
+written down before anything uses it.
+
+## 12.3 What is in `toy.js`
+
+Eighty lines, written by hand, holding the two small networks in exactly the same shape
+as the generated `data.js` uses:
+
+```js
+const NET_3 = {
+  name: 'Three buses', toy: true,
+  subs:  [ ... where each place sits, in kilometres ... ],
+  buses: [ ... what is at each place: its demand, its voltage ... ],
+  br:    [ [from, to, reactance, limit_MW, isTransformer], ... ],
+  gens:  [ { bus, fuel, pmax, pmin, cost blocks }, ... ]
+};
+```
+
+Because the shape matches, the same model code and the same drawing code take all three
+networks without knowing which is which.
+
+Two deliberate simplifications make the small networks' arithmetic clean. Every unit has
+`pmin: 0`, so no generator is forced to keep running at some minimum, and every unit has
+a single cost block, so its running cost is one number rather than a curve. The real
+case has neither luxury, and [13.4](#134-two-things-the-real-case-has-that-the-toys-do-not)
+says what that costs.
+
+---
+
+# Part 13. Where these numbers came from
+
+## 13.1 The big network: a published synthetic case
+
+The 500-bus network is **ACTIVSg500**, built at Texas A&M under the ARPA-E GRID DATA
+programme. The same programme produced the Hawaii case that Oahu uses, described in
+[4.1](#41-the-grid-a-published-test-case), and for the same reason: real utility network
+data is not public, because a complete map of where to cut a state's power supply is not
+something anyone publishes.
+
+So these cases are **synthetic**. The generators, lines and substations are invented, but
+the statistics are matched to real systems and the substations are placed on real
+coordinates, here across South Carolina. The result looks and behaves like a utility
+network and is nobody's actual one. It is published under CC BY 4.0, which permits
+redistribution with attribution, and the citation is in the comment at the top of
+`data.js`.
+
+What it contains: 500 buses at 208 substations, 597 lines and transformers, 56
+generating units, 7,751 MW of demand against 8,864 MW of capacity. The fleet is 35 hydro
+units, 9 coal, 6 gas, 5 nuclear and 1 solar. Unlike the Hawaii case it comes with
+**cost curves**, which is the only reason this explainer could be built on it at all.
+
+## 13.2 `prep_sc.py`, and joining two files
+
+Two files from the published case are read, by `python -I carolina/tools/prep_sc.py`:
+
+- `case_ACTIVSg500.m`, a MATPOWER case file, holding the network, the generator limits,
+  the cost curves and the fuel type of each unit.
+- `ACTIVSg500.aux`, a PowerWorld export, holding the latitude and longitude of each
+  substation.
+
+Neither has everything. The MATPOWER file knows the electrical network but not where
+anything is; the PowerWorld file knows where everything is but is not the thing the
+numbers come from. The script reads both, joins them on bus number, projects latitude
+and longitude to kilometres, and writes `data.js`. It uses nothing but the Python
+standard library, the same rule as Oahu's tools.
+
+One wrinkle worth recording. Several buses share a substation, and if they are drawn at
+exactly the same point they overlap into one blob. The script spreads the members of a
+substation about 2 km apart so they can be told apart when you zoom in.
+
+## 13.3 Bending the cost curves straight
+
+The case gives each generator's cost as a **quadratic**: a curve, because a plant gets
+slightly less efficient as you push it harder. The model in Part 14 is a *linear*
+program, which by definition cannot handle a curve. So each curve is approximated by a
+few straight segments, which is what MATPOWER's own `poly2pwl` routine does, and
+`prep_sc.py` carries a replica of it.
+
+How many segments? That was measured rather than guessed, by solving the same case at
+three settings and comparing prices against the original curves:
+
+| points per curve | worst price error |
+|---|---|
+| 3 | $0.2623 |
+| 5 | **$0.0161** |
+| 9 | $0.0512 |
+
+Five. Three is visibly wrong and nine is not better, because more segments on a curve
+that is nearly straight mostly adds arithmetic. The result is 86 cost blocks across 56
+units; 41 units turn out to have a straight-line cost in the source data and need only
+one block each.
+
+`tests/ref.json`, the answer the test checks against, is generated at the same five
+points, so the test compares like with like rather than charging the engine for an
+approximation it was told to make.
+
+## 13.4 Two things the real case has that the toys do not
+
+**Minimum output.** Every unit in the real case has a `pmin`, a level it must hold while
+it is running. Deciding which units to switch off overnight is a separate and much
+harder problem called unit commitment, which this model does not solve. The consequence
+is visible on the page: coal and gas never fall to zero however cheap demand gets,
+because they are pinned at their minimums. Step 2's text and the About box both say so.
+The hand-made networks give their units no minimum, which is part of why their numbers
+come out whole.
+
+**Standing cost.** A generator's cost curve has a constant term: what it costs to be
+switched on at all, before producing anything. The page's *cost of running the fleet*
+includes it, which means that at low demand that figure is **larger than everything
+demand pays**. This is not an error and it is not unique to this model; it is a real
+feature of electricity markets, and the reason capacity markets exist. The About box
+explains it. The panel is carefully not labelled "fuel".
+
+## 13.5 The small networks: chosen, not derived
+
+The three-bus network was designed backwards from the arithmetic. The reactances are
+equal so the split is exactly two to one; the limit is 60 MW and demand 120 MW so both
+units land on exactly 60; the costs are $20 and $50 so the shadow price is exactly $90
+and the prices exactly $20, $50 and $80. Every number a reader sees is a whole one,
+because a lesson that asks you to check the arithmetic should not ask you to check
+$83.47.
+
+The six-bus network is the same triangle with a wind farm, a junction and a second town
+hung off it, so the reader meets the first network again inside the second. Its ratings
+were tuned, by running them, until three specific things happened:
+
+- the junction, which has no generator and no demand, has a price of its own, $26
+- the wind farm, which is free to run, is worth **$0**, because the line out of it is
+  full and an extra megawatt of wind has nowhere to go
+- widening the first full line **moves the bottleneck** to a different line rather than
+  ending congestion, and in doing so makes the city cheaper, $86 to $27, and the town
+  dearer, $38 to $73
+
+That last one is the six-bus network's reason for existing. It is what the 500-bus case
+does at step 11, where it cannot be traced, so it is shown first where it can.
+
+The layout was also chosen so that **no two lines cross**. The town sits where it does
+for that reason alone; it was somewhere else first, and its line cut across another.
+
+
+---
+
+# Part 14. The model: a linear program
+
+`carolina/engine.js` is 403 lines and holds the whole thing. Like Oahu's engine it obeys
+the rule in [5.1](#51-the-rule-this-file-lives-under): **no drawing, no page, nothing
+that assumes a browser.** That is what lets the tests load it directly in Node.
+
+## 14.1 What is actually being asked
+
+Oahu's model answers a question with one right answer: given who is generating what,
+where does the power go? Carolina's asks something different. Given what every generator
+*could* produce and what every line *can* carry, **what is the cheapest way to meet
+demand?** There are billions of answers and the model has to find the best one.
+
+That kind of question is an **optimisation**, and this particular shape of it is a
+**linear program**: minimise a total cost, subject to a list of requirements, where cost
+and requirements are all straight-line relationships. Linear programs are one of the
+genuinely solved problems of computing. There is an algorithm, the **simplex method**,
+that finds the exact best answer in a predictable amount of time.
+
+The requirements here are:
+
+- **balance**: everything generated equals everything consumed
+- **unit limits**: no generator above its maximum or below its minimum
+- **line limits**: no line carrying more than its rating
+
+and the thing being minimised is the total cost of fuel.
+
+## 14.2 Why it is not written down the obvious way
+
+The obvious way is to make every voltage angle in the network a variable and write
+Kirchhoff's laws as constraints. On 500 buses that is a program with several thousand
+rows, which is slow enough that dragging a slider would stutter.
+
+So the network is **eliminated first**, in three steps:
+
+**Factorise once.** `factor(out)` builds the susceptance matrix, which is the DC
+equivalent of the Y bus in [5.7](#building-the-y-bus), strikes out the reference bus's
+row and column, and does an LU decomposition of it: a one-off piece of arithmetic that
+makes every later question about this network cheap. It is 499 x 499, about 2 MB, and
+takes roughly 24 ms. It is redone only when the topology changes, which means when a
+line is switched out, not when a slider moves.
+
+**Ask it one question at a time.** With the factorisation in hand, `branchFlows` works
+out every line's flow from any pattern of injections with one back-substitution.
+`ptdfRow(F, k)` gets one row of the PTDF matrix, the share of an injection at each bus
+that lands on line k, the same way. The full PTDF matrix is 597 x 500 and is never
+built; only the handful of rows actually needed.
+
+**Only constrain what overloads.** This is the trick that keeps the program small, and
+it is called **lazy constraint generation**:
+
+```
+dispatch purely on price, ignoring the network entirely
+loop:
+    work out what that does to every line
+    if nothing is over its rating, stop: this is the answer
+    give each overloaded line a row in the program
+    solve again
+```
+
+Almost every line in a real network is nowhere near its limit, so almost none of them
+need a row. The loop is capped at 12 passes and in practice takes one or two. **The
+program the simplex method actually sees on the 500-bus case is 86 columns and 2 rows.**
+
+## 14.3 The cost blocks
+
+`blocks(S)` turns the fleet into the program's columns. Each unit becomes a fixed floor
+at its minimum output, which the program does not get to choose, plus one column per
+cost block above it, each with a width in megawatts and a price.
+
+The blocks of a single unit have **increasing** prices, because they came from a curve
+that bends upward. That means they need no constraint forcing them to be used in order:
+the optimiser will always take the cheap block first because it is cheaper. Getting that
+for free is why the piecewise linearisation in
+[13.3](#133-bending-the-cost-curves-straight) is worth doing this way.
+
+## 14.4 Simplex, and why not something else
+
+`lp()` is a bounded-variable revised simplex with Phase 1 artificials and an explicit
+basis inverse. Three pieces of jargon, each doing a job: *bounded-variable* means each
+column knows its own minimum and maximum rather than needing two extra rows apiece;
+*Phase 1* is a preliminary solve that finds any valid answer before looking for the best
+one, and is how the model discovers that there is no valid answer at all; the *basis
+inverse* is kept explicitly because the program is small enough that this is simpler and
+quicker than the alternatives.
+
+It matters that this is simplex and not an **interior-point** method, which is the other
+standard family and is usually faster on large problems. The reason is **degeneracy**.
+In this case several generators have identical running costs, so there are many
+different dispatches that cost exactly the same. An interior-point method, asked to pick
+between equally good answers, returns something in the middle of them all. Simplex
+returns a corner. A corner is a real dispatch that a real operator could instruct;
+the middle of a set of them is not, and neither are the prices that come with it.
+
+This had a practical consequence. MATPOWER's default solver for this problem is an
+interior-point method called MIPS, and when the reference answer for the test was
+generated it had to be told explicitly to use it, after its first choice failed. Section
+[16.2](#162-the-test-with-a-right-answer-at-500-buses) covers what that does to the
+comparison.
+
+## 14.5 Pulling the prices out, and the sign error that hid
+
+Solving the program gives the dispatch. The **prices** come out of the same solve as a
+by-product, in the form of the dual variables: `lambda` for the balance row and `mu_k`
+for each line row. They go into the formula from
+[11.5](#115-the-shadow-price-of-a-line-and-where-the-extra-money-goes).
+
+There is a trap here that cost real time. A line can be full in either direction, and
+the program records which, as a sign. That sign has to be applied **once**: when turning
+the simplex multiplier into a shadow price, or in the price formula, but not both. The
+first version applied it in both places, so the two cancelled.
+
+What makes this worth writing down is how well it hid. In the base case every constraint
+happens to bind in the positive direction, so the sign is +1, so applying it twice makes
+no difference whatsoever. The prices matched MATPOWER to five decimal places. It looked
+perfect. The error only appeared when a line was switched out or widened, and then
+**the congestion rent came out negative**, once at minus $15,202 an hour, which is
+money appearing from nowhere.
+
+`S.mu` now holds a magnitude, always positive, matching the convention MATPOWER uses,
+and the signed version is kept separately for the price formula. And
+[`tests/sweep.js`](#163-the-audit) now checks the rent identity on every case the page
+can produce, which is the check that would have caught it on the first run.
+
+## 14.6 One engine, three networks
+
+`useNet(net)` points the engine at a network. The things that describe a network,
+`BUSES`, `BR`, `GENS` and the counts derived from them, are variables that `useNet`
+reassigns, rather than fixed values read once when the file loads.
+
+Two details stop that becoming a source of bugs. `newSim` records the network on the
+simulation it returns, and `solve` calls `useNet` on that record before doing anything
+else, so a simulation built on the three-bus network can never accidentally be re-solved
+against the 500-bus one's data. And `data.js` now emits a single `NET_SC` object instead
+of four separate values, because three networks cannot each claim the name `BUSES`.
+
+---
+
+# Part 15. The picture, and the page
+
+`carolina/ui.js` is 829 lines. It does the job Oahu's does, under quite different
+constraints.
+
+## 15.1 No island, no angle
+
+Oahu spends most of [Part 6](#part-6-the-picture) on drawing a three-dimensional island:
+a projection, a heightfield, shading, and the ordering problem that comes with drawing
+things that stand in front of each other. Carolina has none of that. The map is flat and
+seen from directly above, so the entire camera is a pan and a scale over kilometres,
+about eight lines. There is no terrain, no `iso()`, no depth sorting.
+
+That is a deliberate trade. Oahu's subject is geography: a cascade spreading across an
+island. Carolina's subject is a number at each place, and a three-dimensional view would
+put some of those numbers behind hills.
+
+## 15.2 Drawing the small networks
+
+When the network is one of the hand-made ones, the renderer switches into a different
+mode, because three circles leave room for things five hundred do not. Every line gets
+its megawatts and its limit written on it and an arrowhead showing which way the power
+is actually going; every bus gets its price in large type inside the circle, its name
+above, and what stands there written underneath.
+
+That is the entire pedagogical point of the small networks. A reader who is told power
+splits two to one can go and read 56 and 28 off the diagram.
+
+All of those labels go through one routine that keeps a list of what it has already
+placed and steps the next one clear of it, because on a small diagram everything wants
+the same few pixels.
+
+## 15.3 Drawing five hundred
+
+The opposite problem. The first version drew 208 identical dots and 295 identical lines
+and read as a hairball. Three things fixed it:
+
+- The 345 kV backbone is drawn at full weight and carries the shape of the state. The
+  138 kV mesh sits behind it at low opacity and comes forward as it loads. A line that
+  is **full** is drawn at full strength whatever its voltage, which matters because the
+  congested one is 138 kV.
+- Markers are sized by how much happens at the site, so the 70 substations under 10 MW
+  stay small, and only a site that generates or sits away from the system price gets an
+  outline. Outlining all 208 doubled the weight of the map for no information.
+- One marker per substation rather than per bus. 205 of the 208 carry less than a dollar
+  of price difference between their own buses, so one colour per substation hides
+  nothing; the three that spread say so when you point at them.
+
+## 15.4 Finding a line three kilometres long
+
+The congested line on the real case runs between two neighbouring substations and is
+about 3 km on a 250 km map. Two steps of the lesson ask the reader to find it and click
+it, and no amount of stroke width makes that work.
+
+So it carries a ring drawn at a **fixed size in screen pixels**, which does not shrink
+when you zoom out, and the steps that send you to it have a *Show me the line* button
+that frames a 70 km window on it.
+
+Clicking it needed a second fix. Oahu's hit test tries lines before substations. Here
+both ends of the line *are* substations, so its whole length sits inside a substation's
+grab radius, and a substation-first test made the one thing step 10 asks for impossible
+to click. The test now picks whichever is genuinely nearest, with a substation winning
+only within 7 pixels of its centre.
+
+## 15.5 Colours a canvas cannot read
+
+This one is worth a paragraph because it is invisible and total. The page's colours are
+defined as CSS custom properties using `light-dark()`, which gives a different value in
+light and dark mode. Asking the browser for one of those gives back the unresolved
+text, `light-dark(#4d656c,#9bb4b4)`, and a drawing canvas cannot parse it.
+
+What a canvas does with a colour it cannot parse is **nothing**. It does not complain.
+The instruction is ignored and it keeps whatever colour it was using before. So every
+line on the map inherited the colour of whichever line was drawn before it, and the
+entire map rendered in a single hue, with no error anywhere.
+
+Colours are now resolved by setting them on a hidden element and reading back what the
+browser computes, which is a real colour. The results are cached, and the cache is
+emptied when the theme changes.
+
+## 15.6 The page starts nearly bare
+
+The first version put four header numbers, two sliders, a dispatch stack and a money
+panel on screen at step 1, before any of them meant anything. It was reported as
+overwhelming and it was.
+
+Each step now declares what it shows. Step 1 is one number, the diagram and two
+sentences. The dispatch stack arrives when the lesson is about the merit order, the
+congestion rent when the lesson is about money, the weather slider at the end. Each
+step is two or three short sentences, and what was cut is folded into a collapsible
+*why* on the step that wanted it, so the depth is there for a reader who asks and absent
+for one who does not.
+
+There was a trap in implementing that. HTML has a `hidden` attribute, and the browser's
+own rule for it is weak: any element with its own display rule in the page's stylesheet
+overrides it. Every panel being revealed had one, so none of them hid, and the feature
+appeared to do nothing at all. The page's stylesheet now overrides `hidden` explicitly.
+
+---
+
+# Part 16. How we know this one is right
+
+The philosophy is [8.1](#81-what-testing-means-here)'s, with one difference: Carolina
+has two tests that **pass or fail**, where Oahu's mostly print numbers for a human to
+read. They can, because they have something exact to check against.
+
+## 16.1 The test with a right answer at three buses
+
+`node carolina/tests/toy.js` checks the small networks against the arithmetic in
+[11.4](#114-three-numbers-worked-out-by-hand) and
+[11.5](#115-the-shadow-price-of-a-line-and-where-the-extra-money-goes), which was done
+with a pencil before any code was written. The hand answers are written into the test as
+literal numbers and the solver must reproduce them:
+
+```
+THREE BUSES
+  the direct line full, at 100% of demand
+    ok   coalfield held to 60 MW                           60.00
+    ok   gas plant makes the other 60                      60.00
+    ok   direct line exactly at its 60 MW limit            60.00
+    ok   shadow price of the full line                     90.00
+    ok   price at the coalfield                            20.00
+    ok   price at the gas plant                            50.00
+    ok   price in the city, above BOTH generators          80.00
+    ok   congestion rent, which is mu x limit            5400.00
+
+PASS: all 38 checks against hand-computed values
+```
+
+This test does more than check the solver. **The lesson's text quotes those numbers**,
+so it is also what keeps the page's prose true. If somebody changes a reactance in
+`toy.js`, this test fails and the step text has to be rewritten with it.
+
+## 16.2 The test with a right answer at 500 buses
+
+At 500 buses nobody is checking by hand, so the right answer comes from somewhere else:
+**MATPOWER 7.1**, the standard open-source power system package, running on MATLAB on
+the same case. `tools/mkref.m` solves it there and saves the answer as `tests/ref.json`;
+`node carolina/tests/opfref.js` compares.
+
+```
+  1. DC network, given MATPOWER's dispatch
+    ok   branch flow          worst 2.50e-6 MW     at index 25
+  2. prices
+    ok   bus prices (LMP)     worst 2.39e-5 $/MWh  at index 37
+    ok   line shadow price    worst 2.80e-5 $/MWh  at index 70
+    ok   production cost $70793.35/h against $70793.72/h, gap $-0.3692
+```
+
+The test is deliberately in **four parts**, and the reason is the degeneracy from
+[14.4](#144-simplex-and-why-not-something-else). Several units have identical costs, so
+there is more than one cheapest dispatch, and MATPOWER's interior-point solver and this
+engine's simplex legitimately choose different ones. A naive comparison would fail on a
+tie that is not a disagreement at all.
+
+So each part is checked at the strictness it deserves. The **network** is checked
+exactly, by feeding MATPOWER's own dispatch through this engine's flow calculation. The
+**prices** are checked exactly, because prices are unique even when the dispatch is not.
+The **dispatch** is only checked in aggregate, per fuel, and where units differ the test
+confirms they share one marginal price and reports it as a tie:
+
+```
+    4 units split differently; they share 1 marginal price 24.287233
+    ok   a split among equal-priced units is a tie, not a disagreement
+```
+
+Finally the **identities** are checked, which need no external reference at all: that
+generation meets demand, that every unit is inside its limits, that a binding line sits
+at exactly 100% of its rating, and that the congestion rent equals the sum of mu times
+limit.
+
+## 16.3 The audit
+
+`node carolina/tests/sweep.js` takes 32 cases, across demand levels, weather, individual
+lines out of service and widened line ratings, and checks each for the five things that
+must be true of any answer: balance, unit limits, nothing over its rating, binding lines
+at exactly 100%, and the rent identity. It needs no reference answer, which is what lets
+it cover cases MATLAB was never run on. It is the test that found the sign error in
+[14.5](#145-pulling-the-prices-out-and-the-sign-error-that-hid).
+
+It also reports the timing, which is what makes the page feel the way it does:
+
+```
+  28.1 ms per solve including a fresh factorisation
+  4.62 ms per solve reusing the factorisation (what a slider drag costs)
+```
+
+## 16.4 In a real browser
+
+The same approach as [8.5](#85-checking-it-in-a-real-browser), driving the installed
+Chrome with Playwright from a scratch folder outside the repository. What is checked
+here that cannot be checked anywhere else: that **every one of the eleven tasks can
+actually be completed** by doing what the step asks, through real clicks and real
+pointer movement, and that switching between the three networks in any order leaves the
+page consistent. Several of the problems in Part 15 were found that way and by no other
+means.
+
+---
+
+# Part 17. Rules for anyone changing `carolina`
+
+These are in addition to [Part 9](#part-9-rules-for-anyone-changing-it), which applies
+to both explainers.
+
+1. **Edit the parts, never `index.html`.** Run `sh carolina/build.sh` and commit the
+   result along with the change.
+
+2. **`engine.js` stays free of the page.** No drawing, no document, no imports. The
+   tests load it by reading the file and evaluating it, so everything they use must be
+   a plain top-level function or `var`.
+
+3. **The toy numbers are load-bearing.** The lesson text quotes $20, $50, $80, $90 and
+   $5,400. Change a reactance, a rating or a cost in `toy.js` and `tests/toy.js` will
+   fail; fix the step text at the same time, not later.
+
+4. **Run all three tests after any engine change.** `toy.js` must print PASS with 38
+   checks, `opfref.js` must print PASS, `sweep.js` must report 0 problems.
+
+5. **Do not centre the colour scale on lambda for a small network**, and do not show a
+   system price there. Lambda is the price at the reference bus, which on the triangle
+   is the dearest bus. See [11.6](#116-two-warnings-about-lambda).
+
+6. **Any colour used on the canvas goes through the resolver**, never straight from the
+   stylesheet. See [15.5](#155-colours-a-canvas-cannot-read); the failure is silent and
+   affects the whole map.
+
+7. **Anything new on the page needs a place in each step's `show` list**, or it will
+   appear at step 1 where it means nothing.
+
+8. **`[hidden]` is overridden with `!important` in the stylesheet and must stay that
+   way.** Every panel the lesson reveals has its own display rule and would otherwise
+   ignore it.
+
+9. **`data.js` is generated. Do not hand-edit it.** Regenerate with
+   `python -I carolina/tools/prep_sc.py`. `toy.js`, by contrast, is written by hand and
+   is meant to be.
+
+10. **If you change how many points the cost curves are bent at**, regenerate
+    `tests/ref.json` with `tools/mkref.m` at the same setting, or the test will charge
+    the engine for an approximation it was instructed to make.
+
+
+# Part 18. Glossary
 
 ## Programming
 
@@ -1830,6 +2622,54 @@ results are reproducible.
 **state**: the complete set of values describing the situation right now.
 
 **variable**: a name attached to a value.
+
+## Markets
+
+**Marginal cost.** What it costs to produce one more unit of something. For a power
+station, essentially the fuel for one more megawatt hour.
+
+**Merit order.** The fleet sorted by running cost, cheapest first. You fill from the
+bottom until supply meets demand.
+
+**Marginal unit.** The last generator you had to switch on. Its running cost is what one
+more megawatt would cost, and so, where nothing is congested, it sets the price for
+everybody.
+
+**LMP, locational marginal price.** The price of electricity at one particular bus: what
+one more megawatt delivered *there* would cost the system. With nothing congested every
+bus has the same LMP. One full line is enough to give every bus a different one.
+
+**Lambda.** The price at the reference bus. Note that the choice of reference bus is
+arbitrary, so lambda depends on it while the LMPs do not.
+
+**Shadow price, mu.** What one more megawatt of capacity on a particular full line would
+save the system, per hour. Zero for every line that is not full. It is the number that
+tells a planner which line is worth building.
+
+**PTDF, power transfer distribution factor.** The share of an injection at one bus that
+ends up flowing on one particular line. The two thirds and one third of
+[2.3](#23-power-does-not-choose-a-route), written down for every bus and every line.
+
+**Congestion rent.** The money left over because demand pays the price where it is and
+generators are paid the price where they are, and those differ. It equals the sum, over
+every full line, of that line's shadow price times what it carries. It is not profit for
+anyone who generated anything.
+
+**Optimal power flow, OPF.** Finding the cheapest way to meet demand subject to the
+generators' limits and the lines' limits. **DC** OPF makes the simplifications in
+[2.4](#24-real-reactive-and-apparent-power) so that the problem becomes linear.
+
+**Linear program.** An optimisation where the thing being minimised and all the
+requirements are straight-line relationships. Solved exactly by the simplex method.
+
+**Degeneracy.** When more than one answer is equally good. Here it happens because
+several generators cost the same, so there is more than one cheapest dispatch, which is
+why [16.2](#162-the-test-with-a-right-answer-at-500-buses) compares dispatch only in
+aggregate.
+
+**Unit commitment.** Deciding which generators to switch on and off, as opposed to how
+hard to run the ones that are on. A much harder problem, and not solved here, which is
+why nothing in Carolina ever shuts down.
 
 ## Power systems
 

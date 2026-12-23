@@ -8,11 +8,14 @@ Three browser-only explainers of power grid behavior. No package.json, no bundle
 dependencies: each one builds into a single self-contained `index.html`. `oahu/` and `town/` are
 isometric dioramas about reliability; `carolina/` is a flat map about markets.
 
-`ARCHITECTURE.md` is the long-form account of `oahu/`, written for a reader who has
-never programmed: the power system ideas, every file, where the data came from, the AC
-solver, the renderer, the lesson, the tests and the rules that are easy to break. It
-quotes measured numbers (file sizes, test output, calibration), so a change that moves
-any of those has to move them there too. It does not cover `town/`.
+`ARCHITECTURE.md` is the long-form account of `oahu/` and `carolina/`, written for a
+reader who has never programmed: the power system and market ideas, every file, where
+the data came from, the solvers, the renderers, the lessons, the tests and the rules
+that are easy to break. Book one is `oahu/` in parts 1 to 9, book two is `carolina/` in
+parts 10 to 17, and part 18 is a shared glossary. The two books are independent except
+that book two leans on 1.2, 1.3 and 2.3. It quotes measured numbers (file sizes, test
+output, calibration), so a change that moves any of those has to move them there too.
+It does not cover `town/`.
 
 ## Keeping the log
 
