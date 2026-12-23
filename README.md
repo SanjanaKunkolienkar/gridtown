@@ -37,6 +37,10 @@ for someone who has never programmed: the power system ideas, every file, where 
 data came from, the AC solver, the renderer, the lesson, the tests and the rules that
 are easy to break.
 
+[docs/00-file-types.md](docs/00-file-types.md) explains what `.html`, `.js` and `.sh`
+are, in this project, for a reader who has never programmed. The rest of
+[docs/](docs/README.md) is the technical reference.
+
 [CHANGELOG.md](CHANGELOG.md) is the running log of what has changed and why.
 
 Edit the parts, then rebuild the page:

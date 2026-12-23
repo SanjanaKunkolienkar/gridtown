@@ -3,12 +3,14 @@
 A complete technical reference for this repository, written for a developer who has
 never seen it before. It is derived from the implementation, not from the existing
 prose documentation, and where the two disagree the disagreement is recorded in
-[09-discrepancies.md](09-discrepancies.md).
+[09-discrepancies.md](09-discrepancies.md). The one exception is
+[00-file-types.md](00-file-types.md), which assumes no programming at all.
 
 ## Contents
 
 | Document | Covers |
 | --- | --- |
+| [00-file-types.md](00-file-types.md) | What `.html`, `.js` and `.sh` are, for a reader who has never programmed |
 | [01-architecture.md](01-architecture.md) | Architecture diagrams, directory layout, module responsibilities, data and execution flow |
 | [02-setup.md](02-setup.md) | Requirements, dependencies, build, run, configuration, worked examples |
 | [03-reference-oahu.md](03-reference-oahu.md) | Code reference for `oahu/`: every top-level name, parameters, units, returns, side effects |
@@ -72,10 +74,9 @@ invention.
 **For the author.** The repository solves a credibility problem that the `town/` model
 has and `oahu/` does not. `town/`'s network data is written inline at the top of
 `town/engine.js` (`town/engine.js:5-52`) and was invented. There is nothing to validate
-it against. `oahu/` runs on the Texas A&M synthetic Hawaii 37-bus case via ORNL's
-a PowerWorld AUX export, which carries the case's own solved state, so the solver can be
-checked against a known
-answer (`oahu/tests/acref.js`).
+it against. `oahu/` runs on the Texas A&M synthetic Hawaii 37-bus case, taken from a
+PowerWorld AUX export that carries the case's own solved state, so the solver can be
+checked against a known answer (`oahu/tests/acref.js`).
 
 ## 1.3 Core capabilities
 
@@ -133,9 +134,12 @@ Stated by the implementation and by the `oahu/` About dialog
   breaker failure, no autoreclosing, no differential or zone 1/2 protection.
 - **Compressed time.** Real conductors take minutes to overheat; here it takes seconds
   (`TAU = 11` s in `oahu/engine.js:10`, `TAU = 20` s in `town/engine.js:2`).
-- **Approximate geography.** Bus coordinates are a hand-written table in
-  `oahu/tools/mkdata.py:9-16`. Buses named after Oahu towns sit near those towns;
-  invented names were placed in the Honolulu area to suit their connectivity.
+- **Substation geography is the case's own.** Since 1.7 the coordinates are the real
+  latitudes and longitudes in the AUX's `Substation` block, carried through
+  `case.json` and projected by `oahu/tools/mkdata.py:12`. The hand-estimated table
+  they replaced was out by a median of 2.7 km and by 9.0 km at Wahiawa. Buses sharing
+  a substation are spread 0.45 km around its centre so a transformer between two
+  voltage levels has a visible length.
 - **Single-machine, single-user.** No server, no persistence beyond `localStorage`, no
   accounts, no multi-user state.
 - **Not the real grid.** The case is synthetic: realistic in size and structure, built on

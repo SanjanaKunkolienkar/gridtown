@@ -22,6 +22,16 @@ Each entry says what changed and, where it is not obvious, why.
 - No model code changed. `acref.js`, both `cascade.js` scans and `terrain.js` give the
   same numbers as 1.7.
 
+### A plain-English page on what the file types are
+- **`docs/00-file-types.md`** explains `.html`, `.js` and `.sh` using this
+  repository's own files, for a reader who has never programmed. The rest of `docs/`
+  assumes a developer; this one does not. Linked from `README.md` and the `docs/`
+  index, and summarised in the project report.
+- Two leftovers from the December docs pass fixed in `docs/README.md`: a sentence
+  that still read "via ORNL's a PowerWorld AUX export" after the source changed, and
+  a scope note still claiming bus coordinates are a hand-written table. They have
+  been the case's own latitudes and longitudes since 1.7.
+
 ## 1.7
 
 ### The case now comes from PowerWorld, not GridKit
