@@ -53,12 +53,14 @@ node town/tests/t_kcl.js              # KCL and island-balance residuals (expect
 node town/tests/t_dyn.js              # every single-line outage, at two load levels
 node town/tests/t_sc.js heat heatop   # named scenarios from the table at the top of that file
 node oahu/tests/terrain.js            # heightfield sanity: land share, peak, no substation in water
+node carolina/tests/toy.js            # the 3-bus and 6-bus answers against arithmetic done by hand
 node carolina/tests/opfref.js         # does the DC OPF reproduce MATPOWER's own answer? prints PASS or FAIL
 node carolina/tests/sweep.js          # audit every demand, weather, outage and rating case for self-consistency
 ```
 
-`carolina/tests/opfref.js` is the only test in the repo with a verdict, because it has something
-exact to check against. The rest print numbers to read.
+The two `carolina/` verdict tests are the only ones in the repo that pass or fail, because they
+have something exact to check against: `opfref.js` has MATPOWER, and `toy.js` has arithmetic that
+was done before any code ran. The rest print numbers to read.
 
 Regenerating `oahu/data.js` needs only stdlib Python. `prep_pw.py` reads the PowerWorld AUX export in
 `data/Hawaii_20261130/` and writes `tools/case.json`, then `mkdata.py` writes `data.js`. The AUX comes out of
@@ -224,6 +226,34 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
 - **A different subject from the other two.** `oahu/` and `town/` are about reliability: what breaks
   and how fast. `carolina/` is about price: why a megawatt costs a different amount in different
   places, and what congestion does to a dispatch. Nothing is shared, deliberately.
+- **Three networks, one solver.** The lesson runs on a three-bus triangle, then six buses, then the
+  500-bus case. The small two are in `toy.js`, hand-written, and exist because the real case can
+  show congestion but cannot teach it: with 597 branches a reader has to take the solver's word for
+  where the power went, and the idea the whole subject rests on, that power takes every path at
+  once, needs a network you can count. Do not fold them into the real case or drop them.
+  - `NET_3`: a triangle, all three reactances equal, so an injection at the coalfield splits two
+    thirds down the direct line and one third the long way. Hold the direct line to 60 MW against
+    120 MW of demand and **every number is a whole one**: both units make 60, the line's shadow
+    price is $90, prices are $20, $50 and $80, and the congestion rent is $5,400. The city paying
+    more than either generator charges is the point of the first half of the lesson, and the
+    arithmetic behind it is that one more MW there needs 2 MW of gas and 1 MW less coal.
+  - `NET_6`: the same triangle with a wind farm, a junction and a second town. It adds three things
+    three buses cannot: a bus with nothing on it still has a price ($26 at Junction), a free
+    generator is worth nothing when stranded ($0 at the wind farm, whose line is full), and
+    widening the full line moves the bottleneck rather than ending congestion, which makes the city
+    cheaper ($86 to $27) and the town dearer ($38 to $73). One fix, one winner, one loser.
+  - **The toy numbers are load-bearing: the lesson text quotes them.** `tests/toy.js` states the
+    hand-derived values as literals and fails if the solver drifts. Change a reactance or a rating
+    in `toy.js` and that test, and the step text, both have to move.
+  - Toy units have `pmin: 0` and one cost block each, so there is no must-run floor to explain and
+    marginal cost is a single number. The real case has neither luxury.
+  - `NET_6`'s layout is chosen so **no two lines cross**. Town sits at (120, 86) for that reason;
+    it was at (96, -6) and its line to Junction cut across the Gas plant to City line.
+- **`useNet(net)` rebinds the engine's network.** `BUSES`, `BR`, `GENS`, `SUBS`, `NB`, `NL`, `NG`
+  and `REFBUS` are module-level `var`s, not constants read at load. `newSim` takes `cfg.net` and
+  stores it on `S`; `solve(S)` calls `useNet(S.net)` first, so a sim built on one network can never
+  be re-solved against another's globals. `data.js` therefore emits one `NET_SC` object rather than
+  four loose globals, and `prep_sc.py` writes it that way.
 - **DC optimal power flow, solved as a linear program in the browser**, on ACTIVSg500: 500 buses at
   208 substations on real South Carolina coordinates, 597 branches, 56 units with fuel types and cost
   curves, 7,751 MW of load against 8,864 MW of capacity. Published CC BY 4.0, and it is nobody's real
@@ -272,6 +302,16 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
   is roughly diagonal: demand x0.4 needs no renewables, x1.1 needs all of them.
 
 ## Carolina UI (carolina/ui.js)
+- **The colour scale cannot centre on lambda on a small network.** Lambda is the price at the
+  reference bus, and on the triangle that bus is the dearest one, so nothing would read as above
+  the system price. `pmid` is lambda on the real case and the middle of the network's own range on
+  a toy. For the same reason the toy steps do not show a system price in the header at all, and the
+  stack says "dearest unit running" with the unit's own marginal cost whenever a line is binding:
+  naming lambda there would print $86 for a unit that charges $50.
+- **`TOY` switches the renderer, not the model.** On three or six buses everything fits on the map,
+  so `toyLabels()` puts the megawatts and a direction arrow on every line, the price inside every
+  bus, and what stands at each bus underneath. Every label goes through one `boxAt()` that keeps a
+  list of what it has already placed and steps the next one clear.
 - **The page starts nearly bare and grows.** Each step in `STEPS` carries a `show` object naming
   the header numbers, panels and sliders it puts on screen, and `render()` applies it. Step 1 is
   the system price, the map and two sentences; the stack arrives at 2, the full-line count at 3,

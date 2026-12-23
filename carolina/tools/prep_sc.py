@@ -203,10 +203,15 @@ def build():
               '// Carolina, from Texas A&M. It represents no real utility. Licensed\n'
               '// CC BY 4.0; cite Birchfield et al., IEEE Trans. Power Systems 32(4), 2017,\n'
               '// and Xu et al., HICSS 2017 for the generator cost models.\n')
-    js.append('const SUBS = ' + json.dumps(SUBS, separators=(',', ':')).replace('},{', '},\n  {') + ';\n')
-    js.append('const BUSES = ' + json.dumps(BUSES, separators=(',', ':')).replace('},{', '},\n  {') + ';\n')
-    js.append('const BR = ' + json.dumps(BR, separators=(',', ':')) + ';\n')
-    js.append('const GENS = ' + json.dumps(GENS, separators=(',', ':')).replace('},{', '},\n  {') + ';\n')
+    # One object, not four globals: the page carries three networks and they
+    # cannot each claim the names SUBS, BUSES, BR and GENS.
+    js.append('const NET_SC = {\n')
+    js.append("  name: 'South Carolina', real: true,\n")
+    js.append('  subs: ' + json.dumps(SUBS, separators=(',', ':')).replace('},{', '},\n  {') + ',\n')
+    js.append('  buses: ' + json.dumps(BUSES, separators=(',', ':')).replace('},{', '},\n  {') + ',\n')
+    js.append('  br: ' + json.dumps(BR, separators=(',', ':')) + ',\n')
+    js.append('  gens: ' + json.dumps(GENS, separators=(',', ':')).replace('},{', '},\n  {') + '\n')
+    js.append('};\n')
     if os.path.exists(REF):
         js.append('const REF = ' + json.dumps(json.load(open(REF)), separators=(',', ':')) + ';\n')
     else:

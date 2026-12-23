@@ -3,6 +3,71 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Carolina 2.0
+
+The lesson no longer opens on 500 buses. It starts on three, grows to six, and
+reaches South Carolina at step 8 of 11.
+
+### Why
+A 500-bus case can show congestion but it cannot teach it. With 597 branches a
+reader has to take the solver's word for where the power went, and the idea the
+whole subject rests on, that power takes every path at once and so holding one
+line back changes the price at buses that are not on it, needs a network small
+enough to follow with a pencil.
+
+### Three buses
+- A triangle: a coalfield at $20, a gas plant at $50, a city wanting 120 MW,
+  and three lines of equal reactance, so an injection at the coalfield splits
+  two thirds down the direct line and one third the long way round.
+- Hold the direct line to 60 MW and **every number is a whole one**. Both units
+  make 60. The line's shadow price is $90. The prices are $20, $50 and $80.
+- **The city pays $80 when the dearest generator on the system charges $50**,
+  and the reason is one line of arithmetic: to serve one more megawatt there you
+  must burn 2 MW more gas and 1 MW less coal, which is 2 x $50 minus $20.
+- Congestion rent is $5,400, which is the line's own value times what it
+  carries, and the page shows the identity closing.
+
+### Six buses
+- The same triangle with a wind farm, a junction and a second town, so the
+  reader meets the first network again inside the second.
+- The junction has nothing generated or consumed at it and still has a price of
+  its own, $26. A price belongs to a place on the network, not to anything
+  standing on it.
+- The wind farm is free to run and worth $0, because the line out of it is full.
+  Turn the wind down and it is paid the junction price again.
+- Widening the full line makes the city cheaper, $86 to $27, and the town
+  dearer, $38 to $73, because a different line is full now. One fix, one winner,
+  one loser. The 500-bus case does the same thing at step 11, where it cannot be
+  traced.
+
+### How it is built
+- `carolina/toy.js` holds both small networks in the same shape as `data.js`.
+- `useNet(net)` rebinds the engine's network. `BUSES`, `BR`, `GENS` and the rest
+  are module-level variables rather than constants read at load; `newSim` takes
+  `cfg.net` and stores it on the sim, and `solve` re-selects it, so a sim built
+  on one network cannot be re-solved against another's globals. `data.js` now
+  emits one `NET_SC` object instead of four loose globals.
+- `carolina/tests/toy.js` states the hand-derived answers as literals and
+  demands the solver reproduce them: 38 checks, all passing. It is the opposite
+  of `opfref.js`, which checks the big case against MATPOWER because that is the
+  only honest way to check something that size.
+- The renderer gains a toy mode. On three or six buses everything fits, so every
+  line carries its megawatts and a direction arrow, every bus shows its price,
+  and what stands at each bus is written underneath. All of it goes through one
+  placement routine that steps each label clear of the ones already down.
+
+### Two things that were wrong
+- **The colour scale centred on lambda, which is the price at the reference
+  bus.** On the triangle that is the dearest bus, so the city read as neutral
+  and nothing was above the system price. Toys now centre on the middle of their
+  own range. The toy steps also drop the system price from the header, because
+  it is reference-dependent and that is not an undergraduate's problem.
+- **"Setting the price" named lambda rather than the marginal unit's cost.** On
+  the six-bus grid that printed "Gas, at $86.00" for a unit that charges $50. It
+  now reports the unit's own cost, and says "dearest unit running" rather than
+  "setting the price" whenever a line is binding, because then there is no
+  single price to set.
+
 ## Carolina 1.1
 
 The first build showed everything at once. Step 1 put four header numbers, two

@@ -141,28 +141,33 @@ dialog summary{cursor:pointer;font-weight:600;margin-top:10px}
 <dialog id="hello">
   <h2>One grid, many prices</h2>
   <p>Electricity has a price the way anything does: it costs what the next megawatt costs to make.
-     On a grid with room to spare, that is one number for the whole state. This page is about what
-     happens when there is not room to spare.</p>
-  <p>It runs a real optimisation on a synthetic 500-bus model of South Carolina, in your browser,
-     every time you move a slider. Seven short steps, about fifteen minutes.</p>
+     Where there is room to spare that is one number for everybody. This page is about what happens
+     when there is not room to spare.</p>
+  <p>It starts on three buses, small enough to work out with a pencil, grows to six, and ends on a
+     500-bus model of South Carolina. The same optimisation solves all three in your browser, every
+     time you move a slider. Eleven short steps, about twenty minutes.</p>
   <div class="helloBtns">
     <button id="helloGo" type="button" autofocus>Start the lesson</button>
   </div>
 </dialog>
 <dialog id="about">
   <h2>About this page</h2>
-  <p>A lesson on why electricity costs different amounts in different places, built on a synthetic
-     grid that looks like South Carolina but is not anyone's actual network. Version <span id="ver"></span>.</p>
+  <p>A lesson on why electricity costs different amounts in different places. Version
+     <span id="ver"></span>.</p>
   <details>
-    <summary>Where the numbers come from</summary>
-    <p>The network is ACTIVSg500, one of the synthetic grids built for the ARPA-E GRID DATA
-       programme at Texas A&amp;M. It has 500 buses at 208 substations placed on real South Carolina
-       coordinates, 597 lines and transformers, and 56 generating units with fuel types and cost
-       curves. It represents no real utility. It is published under CC BY 4.0.</p>
-    <p>Every price on this page is solved here and now: a DC optimal power flow, as a linear
-       program, over the cost curves of all 56 units and the ratings of all 597 branches. The
-       answers were checked against MATPOWER 7.1 on the same case. Bus prices agree to within
-       0.00003 dollars per megawatt hour.</p>
+    <summary>The three networks</summary>
+    <p>The first two are made up, and small on purpose. A big grid can show you congestion but it
+       cannot teach it: with 597 branches you have to take the solver's word for where the power
+       went. On three buses you can count it. The triangle's answers are all whole numbers, worked
+       out by hand before any code ran, and the page's own test insists the solver reproduces
+       them.</p>
+    <p>The third is ACTIVSg500, from the ARPA-E GRID DATA programme at Texas A&amp;M: 500 buses at
+       208 substations on real South Carolina coordinates, 597 lines and transformers, 56
+       generating units with fuel types and cost curves. It represents no real utility and is
+       published under CC BY 4.0.</p>
+    <p>All three go through the same solver: a DC optimal power flow, written as a linear program.
+       On the 500-bus case the answers were checked against MATPOWER 7.1, and bus prices agree to
+       within 0.00003 dollars per megawatt hour.</p>
   </details>
   <details>
     <summary>What the model leaves out</summary>
@@ -171,6 +176,10 @@ dialog summary{cursor:pointer;font-weight:600;margin-top:10px}
        no reactive power and no voltage limits. There is no unit commitment either, so nothing is
        ever switched off and started up, and there are no start-up costs, no minimum run times and
        no ramp limits. Reserves and the day-ahead market are absent entirely.</p>
+    <p>One consequence shows on the 500-bus case and not on the small ones: every unit there has a
+       minimum output it must hold while it is on, so coal and gas never fall to zero however cheap
+       demand gets. The made-up networks give their units no such minimum, which is part of why
+       their arithmetic comes out clean.</p>
     <p>The cost of running the fleet, in the panel beside the map, is the whole cost: the fuel
        burnt plus what each unit costs merely to be switched on. At low demand that standing cost
        is larger than everything demand pays, which is a real feature of electricity markets and

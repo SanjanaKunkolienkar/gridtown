@@ -4,23 +4,35 @@ Interactive, browser-only explainers of power grid behavior. Each one is a singl
 
 `oahu/` and `town/` are isometric dioramas about reliability: what breaks, and how fast. `carolina/` is a flat map about markets: what a megawatt costs, and why that is not one number.
 
-## `carolina/`: one full line, five hundred prices (undergraduate lesson)
+## `carolina/`: three buses, then six, then five hundred (undergraduate lesson)
 
-A 7-step guided lesson on locational marginal prices and congestion, run live on **ACTIVSg500**, a synthetic 500-bus grid placed on real South Carolina coordinates. A DC optimal power flow is solved in the browser, as a linear program, every time a slider moves.
+An 11-step guided lesson on locational marginal prices and congestion. It starts on a network small enough to work out with a pencil and ends on **ACTIVSg500**, a synthetic 500-bus grid placed on real South Carolina coordinates. A DC optimal power flow is solved in the browser, as a linear program, every time a slider moves.
 
-1. One price, because nothing is full
-2. The stack: which fuel is setting it
-3. The wire runs out
-4. A price for every place
-5. The cheap plant that has to stop
-6. Who pays what
-7. So build a bigger line, and watch the bottleneck move
+**Three buses.** A coalfield at $20, a gas plant at $50, a city, and three lines of equal reactance.
 
-Demand and the weather are the two levers. Lines can be taken out of service or widened from the map.
+1. Two plants and a city: one price
+2. Power takes both paths, two thirds and one third
+3. The line fills, and the cheap plant is held back
+4. Three buses, three prices: $20, $50, and $80 in the city, which is more than either generator charges
 
-The engine is checked against MATPOWER 7.1 on the same case: `node carolina/tests/opfref.js` prints PASS or FAIL, and agrees on every bus price to 0.00003 dollars per megawatt hour. `node carolina/tests/sweep.js` audits 32 cases for self-consistency.
+**Six buses.** The same triangle with a wind farm, a junction and a second town.
 
-The network is ACTIVSg500 from the ARPA-E GRID DATA programme at Texas A&M, published under CC BY 4.0. It represents no real utility.
+5. A bus with nothing on it still has a price
+6. Free power that cannot get out: the wind farm is worth $0
+7. Build a bigger line: the city gets cheaper, the town gets dearer
+
+**Five hundred buses.** South Carolina.
+
+8. The same thing on a real case, at low demand: one price
+9. One line fills, and every bus has its own price
+10. The cheap plant that has to stop, and who pays what
+11. Your turn
+
+Demand and the weather are the levers throughout. Lines can be taken out of service or widened from the map.
+
+Two tests, both with verdicts. `node carolina/tests/toy.js` checks the small networks against arithmetic done by hand before any code was written: 38 checks. `node carolina/tests/opfref.js` checks the 500-bus case against MATPOWER 7.1, agreeing on every bus price to 0.00003 dollars per megawatt hour. `node carolina/tests/sweep.js` audits 32 further cases for self-consistency.
+
+The big network is ACTIVSg500 from the ARPA-E GRID DATA programme at Texas A&M, published under CC BY 4.0. It represents no real utility. The two small ones are invented.
 
 ## `oahu/`: one tripped line, one blackout (undergraduate lesson)
 

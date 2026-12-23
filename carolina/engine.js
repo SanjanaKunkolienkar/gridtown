@@ -19,14 +19,21 @@
 // row in the program. That leaves a program of about 90 columns and usually
 // two rows, which solves in well under a millisecond.
 
+// THREE NETWORKS, ONE SOLVER. The lesson opens on a three-bus triangle you can
+// work out with a pencil, grows it to six, and ends on the 500-bus case. They
+// go through this same code, which is the point: the hand answer and the
+// solver's answer are the same number.
 var DEG = Math.PI / 180;
-var NB = BUSES.length;
-var NL = BR.length;
-var NG = GENS.length;
-var REFBUS = (function () {
-  for (var i = 0; i < NB; i++) if (BUSES[i].ref) return i;
-  return 0;
-})();
+var BUSES, BR, GENS, SUBS, NB, NL, NG, REFBUS, CURNET = null;
+function useNet(net) {
+  if (net === CURNET) return net;
+  CURNET = net;
+  SUBS = net.subs; BUSES = net.buses; BR = net.br; GENS = net.gens;
+  NB = BUSES.length; NL = BR.length; NG = GENS.length;
+  REFBUS = 0;
+  for (var i = 0; i < NB; i++) if (BUSES[i].ref) { REFBUS = i; break; }
+  return net;
+}
 
 // ---------------------------------------------------------------- network --
 // Dense LU of the susceptance matrix with the reference row and column
@@ -251,6 +258,7 @@ function lp(cost, up, rows, rhs) {
 // lines a row, repeat. Two or three passes is normal.
 function solve(S) {
   var i, k, q;
+  useNet(S.net);                     // S may have been built on another network
   var load = new Float64Array(NB), total = 0;
   for (i = 0; i < NB; i++) { load[i] = BUSES[i].load * S.load; total += load[i]; }
   var BK = blocks(S);
@@ -370,7 +378,9 @@ function solve(S) {
 //   rate  overrides for individual branch ratings (building a line)
 function newSim(cfg) {
   cfg = cfg || {};
+  var net = useNet(cfg.net || NET_SC);
   var S = {
+    net: net,
     load: cfg.load === undefined ? 1 : cfg.load,
     ren: cfg.ren === undefined ? 1 : cfg.ren,
     out: (cfg.out || []).slice(),
