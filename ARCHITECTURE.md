@@ -1816,14 +1816,14 @@ These are the things that are easy to break and expensive to notice.
 
 ## 10.1 In one paragraph
 
-Open `carolina/index.html` and you get a diagram of a power network with three circles
-on it: a coalfield, a gas plant and a city, joined by three lines. Beside it is an
-eleven-step lesson. It is not about anything breaking. It is about money: why a
-megawatt of electricity costs $20 in one place and $80 in another on the same grid at
-the same instant, and why that is not anybody overcharging. Four steps in, the network
-grows to six buses. Four steps after that it becomes a 500-bus model of South Carolina,
-and the lesson shows you that the thing you worked out on three circles is exactly what
-is happening across a whole state.
+Open `carolina/index.html` and you get a diagram of a power network with two circles on
+it: a coalfield and a city, joined by one line. Beside it is an eleven-step lesson. It
+is not about anything breaking. It is about money: why a megawatt of electricity costs
+$20 in one place and $80 in another on the same grid at the same instant, and why that
+is not anybody overcharging. Two steps in, a third circle appears and the answer
+changes. Two steps after that there are six, and four after that it becomes a 500-bus
+model of South Carolina, where the thing you worked out on two circles is still exactly
+what is happening.
 
 As with Oahu, nothing is pre-recorded. Every price on the page is calculated when you
 move the slider, by solving an optimisation problem over the costs of every generator
@@ -1844,7 +1844,7 @@ read that section, read it now; everything in this half depends on it. In Oahu i
 explains why removing a line overloads others. Here it explains why a single full line
 changes the price of electricity at five hundred different places.
 
-## 10.3 Why the lesson starts on three buses
+## 10.3 Why the lesson starts on two buses
 
 This was not the first design. The first version opened on all 500 buses, and it did not
 work, for a reason worth recording.
@@ -1858,8 +1858,17 @@ sell, is exactly the claim you cannot check.
 
 On three buses you can check it. You can count the megawatts on each line, confirm they
 split two to one, and work out every price on the page with a pencil. So the lesson now
-starts there and the real case becomes the payoff rather than the opening: *the thing
+starts small and the real case becomes the payoff rather than the opening: *the thing
 you just worked out by hand is what is happening here, to five hundred buses at once.*
+
+There is a second reason it starts at **two** buses rather than three. The triangle was
+doing two jobs at once: showing that a full line splits the price in two, and showing
+that power takes every path. Those are separate ideas, and the second is only
+surprising if you have already met the first. Two buses have one line and therefore no
+path to choose, so they teach the first idea cleanly and give the intuitive answer. The
+triangle then gives a *different* answer to the same question with the same generation,
+and the only thing that changed is the existence of a second route. See
+[11.4](#114-two-buses-then-three-worked-out-by-hand).
 
 ---
 
@@ -1919,12 +1928,36 @@ generators can actually reach it. Every bus on the network gets its own price. T
 price is called a **locational marginal price**, usually shortened to LMP, and it is the
 subject of the whole explainer.
 
-## 11.4 Three numbers, worked out by hand
+## 11.4 Two buses, then three, worked out by hand
 
-This is the three-bus network the lesson opens on, and it is small enough to do
-completely. A coalfield that will sell power at $20 a megawatt hour, a gas plant that
-wants $50, and a city that needs 120 MW. Three lines join them, all with the same
-reactance.
+### Two buses
+
+Start with the simplest congested network there is. A coalfield that will sell power at
+$20 a megawatt hour, a city that needs 120 MW and has a gas plant of its own that wants
+$50, and **one line** between them, able to carry 60 MW.
+
+There is nothing to work out about where the power goes: there is one route. The
+coalfield delivers what the line allows, 60 MW, and the gas plant in the city makes the
+other 60.
+
+The prices follow directly. At the coalfield, one more megawatt costs $20, because the
+coalfield is standing there with 140 MW spare. In the city, one more megawatt cannot
+come from the coalfield, because the line is full, so it comes from the gas plant and
+costs **$50**. Two prices, $20 behind the line and $50 in front of it, and **the city
+pays what its own dearest plant charges.**
+
+That is the answer anyone would guess, and guessing right is its purpose. Hold on to the
+$50.
+
+The money: the city pays `120 x $50 = $6,000`, the generators are paid
+`60 x $20 + 60 x $50 = $4,200`, and the $1,800 difference is the congestion rent. The
+line's shadow price is $30 and it carries 60 MW, which is the same $1,800 again.
+
+### Three buses
+
+Now move the gas plant out of the city. It is 80 km away with its own line, so there are
+three buses and three lines, all with the same reactance. Demand is still 120 MW and the
+coalfield's direct line still stops at 60 MW.
 
 First, how the power splits. Send power from the coalfield to the city and it has two
 routes: the direct line, and the way round through the gas plant, which is two lines
@@ -1966,6 +1999,30 @@ next megawatt costs.
 
 The same question asked at the other two buses gives $20 at the coalfield and $50 at the
 gas plant, because at each of those you can simply run the plant standing there.
+
+### What changed, and what did not
+
+Compare the two networks at the same 120 MW of demand:
+
+|  | two buses | three buses |
+|---|---|---|
+| coalfield makes | 60 MW | 60 MW |
+| gas plant makes | 60 MW | 60 MW |
+| the full line carries | 60 of 60 MW | 60 of 60 MW |
+| price in the city | **$50** | **$80** |
+| the full line is worth | $30/MWh | $90/MWh |
+| congestion rent | $1,800/h | $5,400/h |
+
+**The dispatch is identical.** The same generators produce the same megawatts and the
+same line is full to the same degree. Everything in the top half of that table matches,
+and everything in the bottom half does not.
+
+The entire difference is that on three buses the power has a second route, so an extra
+megawatt from the gas plant puts a third of itself on the line that is already full, and
+the cheap plant has to be backed off to make room for it. That is what the $30 extra is.
+This is the single most important thing on the page, and
+[`tests/toy.js`](#161-the-test-with-a-right-answer-at-two-and-three-buses) asserts every
+row of that table so the two networks cannot drift apart.
 
 ## 11.5 The shadow price of a line, and where the extra money goes
 
@@ -2029,19 +2086,19 @@ running whenever a line is full.
 
 ```
 carolina/
-  index.html     150 KB   the whole explainer, built; this is what you open
+  index.html     153 KB   the whole explainer, built; this is what you open
   head.html      2.5 KB   <head>: fonts, colours, the description search engines read
   body.html       12 KB   the page's structure and all its layout styling
   data.js         75 KB   the 500-bus South Carolina network, generated
-  toy.js         4.3 KB   the three-bus and six-bus networks, written by hand
+  toy.js         5.3 KB   the two, three and six-bus networks, written by hand
   engine.js       16 KB   the model: no drawing, no page, just the mathematics
-  ui.js           41 KB   the diagram, the panels and the lesson
+  ui.js           42 KB   the diagram, the panels and the lesson
   build.sh       468 B    glues the six files above into index.html
   tools/
     prep_sc.py    11 KB   builds data.js from the published case files
     mkref.m      1.9 KB   asks MATLAB for the right answer, for the test to check
   tests/
-    toy.js       5.3 KB   the small networks against arithmetic done by hand
+    toy.js       7.3 KB   the small networks against arithmetic done by hand
     opfref.js    6.3 KB   the big network against MATLAB
     sweep.js     4.6 KB   32 cases audited for self-consistency
     ref.json      15 KB   MATLAB's answer, saved
@@ -2063,8 +2120,8 @@ written down before anything uses it.
 
 ## 12.3 What is in `toy.js`
 
-Eighty lines, written by hand, holding the two small networks in exactly the same shape
-as the generated `data.js` uses:
+A hundred lines, written by hand, holding the three small networks in exactly the same
+shape as the generated `data.js` uses:
 
 ```js
 const NET_3 = {
@@ -2172,6 +2229,11 @@ feature of electricity markets, and the reason capacity markets exist. The About
 explains it. The panel is carefully not labelled "fuel".
 
 ## 13.5 The small networks: chosen, not derived
+
+The two-bus network is the smallest thing that can be congested at all, and its numbers
+are the triangle's so that the two can be compared directly: same costs, same demand,
+same 60 MW limit. That is what makes the identical-dispatch comparison in
+[11.4](#114-two-buses-then-three-worked-out-by-hand) possible.
 
 The three-bus network was designed backwards from the arithmetic. The reactances are
 equal so the split is exactly two to one; the limit is 60 MW and demand 120 MW so both
@@ -2358,7 +2420,7 @@ put some of those numbers behind hills.
 ## 15.2 Drawing the small networks
 
 When the network is one of the hand-made ones, the renderer switches into a different
-mode, because three circles leave room for things five hundred do not. Every line gets
+mode, because two or three circles leave room for things five hundred do not. Every line gets
 its megawatts and its limit written on it and an arrowhead showing which way the power
 is actually going; every bus gets its price in large type inside the circle, its name
 above, and what stands there written underneath.
@@ -2444,10 +2506,10 @@ The philosophy is [8.1](#81-what-testing-means-here)'s, with one difference: Car
 has two tests that **pass or fail**, where Oahu's mostly print numbers for a human to
 read. They can, because they have something exact to check against.
 
-## 16.1 The test with a right answer at three buses
+## 16.1 The test with a right answer at two and three buses
 
 `node carolina/tests/toy.js` checks the small networks against the arithmetic in
-[11.4](#114-three-numbers-worked-out-by-hand) and
+[11.4](#114-two-buses-then-three-worked-out-by-hand) and
 [11.5](#115-the-shadow-price-of-a-line-and-where-the-extra-money-goes), which was done
 with a pencil before any code was written. The hand answers are written into the test as
 literal numbers and the solver must reproduce them:
@@ -2464,7 +2526,14 @@ THREE BUSES
     ok   price in the city, above BOTH generators          80.00
     ok   congestion rent, which is mu x limit            5400.00
 
-PASS: all 38 checks against hand-computed values
+TWO BUSES AGAINST THREE, both at 100% of demand
+    ok   same coal output                                   0.00
+    ok   same gas output                                    0.00
+    ok   same flow on the full line                         0.00
+    ok   but the city pays $50 on two buses                50.00
+    ok   and $80 on three                                  80.00
+
+PASS: all 58 checks against hand-computed values
 ```
 
 This test does more than check the solver. **The lesson's text quotes those numbers**,
@@ -2549,11 +2618,16 @@ to both explainers.
    tests load it by reading the file and evaluating it, so everything they use must be
    a plain top-level function or `var`.
 
-3. **The toy numbers are load-bearing.** The lesson text quotes $20, $50, $80, $90 and
-   $5,400. Change a reactance, a rating or a cost in `toy.js` and `tests/toy.js` will
-   fail; fix the step text at the same time, not later.
+3. **The toy numbers are load-bearing.** The lesson text quotes $20, $50, $80, $30, $90,
+   $1,800 and $5,400. Change a reactance, a rating or a cost in `toy.js` and
+   `tests/toy.js` will fail; fix the step text at the same time, not later.
 
-4. **Run all three tests after any engine change.** `toy.js` must print PASS with 38
+   In particular, **the two-bus and three-bus networks must keep the same costs, demand
+   and line limit**, because the lesson's central claim is that they produce the same
+   dispatch at different prices. Changing one without the other breaks the comparison,
+   and the test says so.
+
+4. **Run all three tests after any engine change.** `toy.js` must print PASS with 58
    checks, `opfref.js` must print PASS, `sweep.js` must report 0 problems.
 
 5. **Do not centre the colour scale on lambda for a small network**, and do not show a

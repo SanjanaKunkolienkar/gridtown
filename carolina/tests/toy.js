@@ -21,6 +21,27 @@ function eq(what, got, want, tol) {
     + String((+got).toFixed(2)).padStart(9) + (ok ? '' : '   want ' + (+want).toFixed(2)));
 }
 
+// -- two buses --------------------------------------------------------------
+// One line, so no path to choose and no loop flow. The coalfield delivers what
+// the line allows, 60 MW, and the city's own gas plant makes the rest at its
+// own price. This is the intuitive answer, and it exists in the lesson so that
+// the triangle's answer can be surprising.
+console.log('\nTWO BUSES');
+console.log('  nothing full, at 40% of demand');
+let T = newSim({ net: NET_2, load: 0.4 });
+eq('the coalfield serves all 48 MW', T.pg[0], 48);
+eq('one price', Math.max(...T.lmp) - Math.min(...T.lmp), 0);
+eq('and it is $20', T.lmp[1], 20);
+
+console.log('  the line full, at 100% of demand');
+T = newSim({ net: NET_2, load: 1.0 });
+eq('coalfield held to the line\'s 60 MW', T.pg[0], 60);
+eq('the city\'s own gas plant makes 60', T.pg[1], 60);
+eq('price at the coalfield', T.lmp[0], 20);
+eq('price in the city, the gas plant\'s own cost', T.lmp[1], 50);
+eq('shadow price of the line', T.mu[0], 30);
+eq('congestion rent, mu x limit', T.payLoad - T.payGen, 1800);
+
 // -- three buses ------------------------------------------------------------
 // By hand, with C as reference and all three reactances equal:
 //   the direct line carries 2/3 of an injection at A and 1/3 of one at B,
@@ -52,6 +73,21 @@ eq('congestion rent, which is mu x limit', S.payLoad - S.payGen, 5400);
 // one more MW in the city means 2 MW more gas and 1 MW less coal
 eq('cost of one more MW in the city', 2 * 50 - 1 * 20, 80);
 
+// -- the contrast the two-bus network exists for ----------------------------
+// Identical dispatch, identical flow on the full line, and the city pays $50
+// on two buses and $80 on three. The whole first half of the lesson turns on
+// this, so it is asserted rather than left to the reader to notice.
+console.log('\nTWO BUSES AGAINST THREE, both at 100% of demand');
+const two = newSim({ net: NET_2, load: 1.0 });
+const three = newSim({ net: NET_3, load: 1.0 });
+eq('same coal output', three.pg[0] - two.pg[0], 0);
+eq('same gas output', three.pg[1] - two.pg[1], 0);
+eq('same flow on the full line', three.flow[0] - two.flow[0], 0);
+eq('but the city pays $50 on two buses', two.lmp[1], 50);
+eq('and $80 on three', three.lmp[2], 80);
+eq('because the line is worth $30 there', two.mu[0], 30);
+eq('and $90 here', three.mu[0], 90);
+
 // -- six buses --------------------------------------------------------------
 console.log('\nSIX BUSES');
 console.log('  full demand, full wind');
@@ -80,7 +116,9 @@ console.log('    note  city $' + S.lmp[2].toFixed(0) + ' -> $' + W.lmp[2].toFixe
 
 // -- the identities must hold on the small networks too ---------------------
 console.log('\nIDENTITIES, on every case above');
-for (const [tag, cfg] of [['3-bus 70%', { net: NET_3, load: 0.7 }],
+for (const [tag, cfg] of [['2-bus 40%', { net: NET_2, load: 0.4 }],
+                          ['2-bus 100%', { net: NET_2, load: 1 }],
+                          ['3-bus 70%', { net: NET_3, load: 0.7 }],
                           ['3-bus 100%', { net: NET_3, load: 1 }],
                           ['6-bus base', { net: NET_6, load: 1 }],
                           ['6-bus calm', { net: NET_6, load: 1, ren: 0.5 }],

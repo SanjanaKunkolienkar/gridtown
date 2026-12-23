@@ -16,6 +16,29 @@
 // one number and there is no must-run floor to explain. The real case has
 // neither luxury.
 
+// -- two buses --------------------------------------------------------------
+// The simplest congestion there is: one line, so no path to choose. Hold it to
+// 60 MW against 120 MW of demand and the coalfield sells 60, the gas plant in
+// the city makes the other 60, and the city pays $50, which is the gas plant's
+// own price. That is the intuitive answer, and it is why this network comes
+// first: the triangle gives $80 instead, and the only thing that changed is
+// that the power had somewhere else to go.
+const NET_2 = {
+  name: 'Two buses', toy: true,
+  subs: [{ n: 'Coalfield', x: 0, y: 46 }, { n: 'City', x: 40, y: 0 }],
+  buses: [
+    { n: 'Coalfield', kv: 345, sub: 0, x: 0, y: 46, load: 0, ref: 0 },
+    { n: 'City', kv: 345, sub: 1, x: 40, y: 0, load: 120, ref: 1 }
+  ],
+  br: [
+    [0, 1, 0.1, 60, 0]         // 0  the only line there is
+  ],
+  gens: [
+    { bus: 0, fuel: 'coal', type: 'Coal', pmax: 200, pmin: 0, run: 0, blk: [[200, 20]] },
+    { bus: 1, fuel: 'ng', type: 'Gas', pmax: 200, pmin: 0, run: 0, blk: [[200, 50]] }
+  ]
+};
+
 // -- three buses ------------------------------------------------------------
 // A triangle, every line the same reactance. Power from the coalfield to the
 // city therefore splits two ways: two thirds down the direct line, one third

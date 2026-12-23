@@ -56,7 +56,7 @@ node town/tests/t_kcl.js              # KCL and island-balance residuals (expect
 node town/tests/t_dyn.js              # every single-line outage, at two load levels
 node town/tests/t_sc.js heat heatop   # named scenarios from the table at the top of that file
 node oahu/tests/terrain.js            # heightfield sanity: land share, peak, no substation in water
-node carolina/tests/toy.js            # the 3-bus and 6-bus answers against arithmetic done by hand
+node carolina/tests/toy.js            # the 2, 3 and 6-bus answers against arithmetic done by hand
 node carolina/tests/opfref.js         # does the DC OPF reproduce MATPOWER's own answer? prints PASS or FAIL
 node carolina/tests/sweep.js          # audit every demand, weather, outage and rating case for self-consistency
 ```
@@ -229,11 +229,19 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
 - **A different subject from the other two.** `oahu/` and `town/` are about reliability: what breaks
   and how fast. `carolina/` is about price: why a megawatt costs a different amount in different
   places, and what congestion does to a dispatch. Nothing is shared, deliberately.
-- **Three networks, one solver.** The lesson runs on a three-bus triangle, then six buses, then the
-  500-bus case. The small two are in `toy.js`, hand-written, and exist because the real case can
+- **Four networks, one solver.** The lesson runs on two buses, then three, then six, then the
+  500-bus case. The small three are in `toy.js`, hand-written, and exist because the real case can
   show congestion but cannot teach it: with 597 branches a reader has to take the solver's word for
   where the power went, and the idea the whole subject rests on, that power takes every path at
   once, needs a network you can count. Do not fold them into the real case or drop them.
+  - `NET_2`: one line, so no path to choose. At 120 MW of demand against a 60 MW line the coalfield
+    sells 60, the city's own gas plant makes 60, prices are $20 and $50, the line is worth $30 and
+    the rent is $1,800. **This is the intuitive answer, and that is its whole job**: the city pays
+    what its own dearest plant charges. It exists so the triangle's $80 can be a surprise.
+  - **The two-bus and three-bus cases produce the identical dispatch at 100% demand**: coal 60, gas
+    60, the full line at 60. Only the prices differ, $50 against $80, because on three buses the
+    power has a second route. The lesson says so in those words and `tests/toy.js` asserts it, so
+    neither network's numbers can drift away from the other's.
   - `NET_3`: a triangle, all three reactances equal, so an injection at the coalfield splits two
     thirds down the direct line and one third the long way. Hold the direct line to 60 MW against
     120 MW of demand and **every number is a whole one**: both units make 60, the line's shadow
@@ -246,7 +254,7 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
     widening the full line moves the bottleneck rather than ending congestion, which makes the city
     cheaper ($86 to $27) and the town dearer ($38 to $73). One fix, one winner, one loser.
   - **The toy numbers are load-bearing: the lesson text quotes them.** `tests/toy.js` states the
-    hand-derived values as literals and fails if the solver drifts. Change a reactance or a rating
+    hand-derived values as literals, 58 checks, and fails if the solver drifts. Change a reactance or a rating
     in `toy.js` and that test, and the step text, both have to move.
   - Toy units have `pmin: 0` and one cost block each, so there is no must-run floor to explain and
     marginal cost is a single number. The real case has neither luxury.
@@ -317,9 +325,10 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
   list of what it has already placed and steps the next one clear.
 - **The page starts nearly bare and grows.** Each step in `STEPS` carries a `show` object naming
   the header numbers, panels and sliders it puts on screen, and `render()` applies it. Step 1 is
-  the system price, the map and two sentences; the stack arrives at 2, the full-line count at 3,
-  the spread at 4, money and rent at 6, the weather slider at 7. Showing all of it from the start
-  is what made the first build unreadable. Anything new on the page needs a place in `show`.
+  one number, the diagram and two sentences; the money panel and the demand slider arrive at 2,
+  the dispatch stack at 5, the weather slider at 6, the system price only when the lesson reaches
+  the real case at 8. Showing all of it from the start is what made the first build unreadable.
+  Anything new on the page needs a place in `show`.
 - **`[hidden]` is given `!important` in the CSS, and must stay that way.** An element with its own
   `display` rule ignores the attribute, because the browser's `[hidden]{display:none}` loses on
   specificity. Every panel this page reveals step by step has one.

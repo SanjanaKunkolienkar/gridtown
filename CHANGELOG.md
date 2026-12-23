@@ -3,6 +3,35 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Carolina 2.1
+
+### A two-bus network in front of the triangle
+The triangle was doing two jobs at once: teaching that a full line splits the
+price, and teaching that power takes every path. Separating them turns out to
+matter, because the second one is only surprising if you have already seen the
+first.
+
+- **Two buses, one line, no path to choose.** A coalfield at $20, a city with
+  its own gas plant at $50, and a 60 MW line. At 120 MW of demand the coalfield
+  sells 60, the gas plant makes 60, and the city pays **$50**: what its own
+  dearest plant charges. That is the answer anyone would guess, which is the
+  point of having it.
+- The triangle then gives **$80** for the same question, and the reason is now
+  isolated. At 100% demand the two networks produce the **identical dispatch**,
+  coal 60 and gas 60 with the full line at 60 MW. Nothing about the generation
+  changed. The only difference is that the power has a second route, and the
+  price goes from $50 to $80 and the line's worth from $30 to $90.
+- The lesson says exactly that, and `tests/toy.js` asserts it, so the two
+  networks' numbers cannot drift apart.
+
+Still eleven steps: the triangle's old "the line fills" and "three prices"
+steps merge, since the two-bus step now carries the first of them.
+
+### Also
+- Labels on the small diagrams were spaced 15 px apart while being 18 px tall,
+  so stacked captions overlapped by three pixels.
+- `tests/toy.js` is now 58 checks, up from 38.
+
 ## Carolina 2.0.1
 
 - `ARCHITECTURE.md` now covers `carolina/` as well as `oahu/`, and is retitled

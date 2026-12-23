@@ -4,16 +4,19 @@ Interactive, browser-only explainers of power grid behavior. Each one is a singl
 
 `oahu/` and `town/` are isometric dioramas about reliability: what breaks, and how fast. `carolina/` is a flat map about markets: what a megawatt costs, and why that is not one number.
 
-## `carolina/`: three buses, then six, then five hundred (undergraduate lesson)
+## `carolina/`: two buses, then three, then six, then five hundred (undergraduate lesson)
 
 An 11-step guided lesson on locational marginal prices and congestion. It starts on a network small enough to work out with a pencil and ends on **ACTIVSg500**, a synthetic 500-bus grid placed on real South Carolina coordinates. A DC optimal power flow is solved in the browser, as a linear program, every time a slider moves.
 
-**Three buses.** A coalfield at $20, a gas plant at $50, a city, and three lines of equal reactance.
+**Two buses.** A coalfield at $20, a city with its own gas plant at $50, one line between them.
 
-1. Two plants and a city: one price
-2. Power takes both paths, two thirds and one third
-3. The line fills, and the cheap plant is held back
-4. Three buses, three prices: $20, $50, and $80 in the city, which is more than either generator charges
+1. One line, one price
+2. The line fills: $20 behind it, $50 in front. The city pays what its own dearest plant charges
+
+**Three buses.** The gas plant turns out to be 80 km away, so there are two routes.
+
+3. Power takes both paths, two thirds and one third
+4. The same dispatch as step 2, and the city pays $80: more than either generator charges
 
 **Six buses.** The same triangle with a wind farm, a junction and a second town.
 
@@ -30,7 +33,7 @@ An 11-step guided lesson on locational marginal prices and congestion. It starts
 
 Demand and the weather are the levers throughout. Lines can be taken out of service or widened from the map.
 
-Two tests, both with verdicts. `node carolina/tests/toy.js` checks the small networks against arithmetic done by hand before any code was written: 38 checks. `node carolina/tests/opfref.js` checks the 500-bus case against MATPOWER 7.1, agreeing on every bus price to 0.00003 dollars per megawatt hour. `node carolina/tests/sweep.js` audits 32 further cases for self-consistency.
+Two tests, both with verdicts. `node carolina/tests/toy.js` checks the small networks against arithmetic done by hand before any code was written: 58 checks. `node carolina/tests/opfref.js` checks the 500-bus case against MATPOWER 7.1, agreeing on every bus price to 0.00003 dollars per megawatt hour. `node carolina/tests/sweep.js` audits 32 further cases for self-consistency.
 
 The big network is ACTIVSg500 from the ARPA-E GRID DATA programme at Texas A&M, published under CC BY 4.0. It represents no real utility. The two small ones are invented.
 

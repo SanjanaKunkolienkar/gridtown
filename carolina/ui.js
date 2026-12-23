@@ -1,6 +1,6 @@
 // Carolina: the map, the panels and the lesson. Everything that touches the
 // DOM lives here; engine.js knows nothing about any of it.
-const VERSION = '2.0';
+const VERSION = '2.1';
 
 const cv = document.getElementById('map');
 const ctx = cv.getContext('2d');
@@ -279,8 +279,8 @@ function toyLabels(inf) {
     ctx.font = font;
     const w = ctx.measureText(txt).width;
     for (let g = 0; g < 10; g++) {
-      if (!put.some(q => Math.abs(q.y - y) < 15 && Math.abs(q.x - x) < (q.w + w) / 2 + 5)) break;
-      y += 16;
+      if (!put.some(q => Math.abs(q.y - y) < 19 && Math.abs(q.x - x) < (q.w + w) / 2 + 5)) break;
+      y += 19;
     }
     put.push({ x: x, y: y, w: w });
     ctx.fillStyle = css('--bg'); ctx.globalAlpha = .92;
@@ -330,7 +330,7 @@ function toyLabels(inf) {
       const G = NET.gens[g];
       y = boxAt(G.type + ' ' + S.pg[g].toFixed(0) + ' of ' + S.cap[g].toFixed(0) + ' MW at $'
         + (G.blk.length ? G.blk[0][1] : 0), p[0], y,
-        '600 12px "Barlow Semi Condensed", sans-serif', FUEL[G.fuel].c) + 15;
+        '600 12px "Barlow Semi Condensed", sans-serif', FUEL[G.fuel].c) + 19;
     }
     if (t.load > 0.01) boxAt('needs ' + (t.load * S.load).toFixed(0) + ' MW', p[0], y,
       '600 12px "Barlow Semi Condensed", sans-serif', css('--mute'));
@@ -559,60 +559,73 @@ function det(q, a) { return '<details><summary>' + q + '</summary>' + a + '</det
 // real case can show congestion but cannot teach it, and the idea that power
 // takes every path at once needs a network you can follow with a pencil.
 const STEPS = [
-  // ---- three buses --------------------------------------------------------
+  // ---- two buses ----------------------------------------------------------
   {
-    t: 'Two plants and a city', set: { net: NET_3, load: 0.70 },
+    t: 'One line, one price', set: { net: NET_2, load: 0.40 },
     show: { spread: 1 },
-    body: '<p>A coalfield that makes power for $20 a megawatt hour, a gas plant that charges $50, '
-      + 'and a city that wants 84 of them. Three lines join them up.</p>'
-      + '<p>The coal is cheaper, so it runs and the gas plant stays off. Everybody pays $20: what '
-      + 'the last megawatt cost to make.</p>',
+    body: '<p>A coalfield that will sell power for $20 a megawatt hour, a city that needs 48 of '
+      + 'them tonight, and one line between. The city has a gas plant of its own, but it charges '
+      + '$50, so it stays off.</p>'
+      + '<p>Everybody pays $20: what the last megawatt cost to make.</p>'
+      + det('Why the last one, and not the average?',
+        '<p>A price answers one question: what would one more megawatt cost? That is whatever the '
+        + 'next generator in line charges. Everyone is paid it, including plants that cost less, '
+        + 'which is how they earn back what they cost to build. A system that paid each generator '
+        + 'its own running cost would never get anything built.</p>'),
     task: '<span class="g-fine">Point at</span><span class="g-coarse">Tap</span> the coalfield and '
       + 'then the city. Same price at both.',
     done: () => seenSites.size >= 2
   },
   {
+    t: 'The line fills', set: { net: NET_2, load: 1.0 },
+    show: { spread: 1, rent: 1, bind: 1, money: 1, dem: 1 },
+    body: '<p>Turn demand up to 120 MW. The line tops out at 60, so the coalfield can deliver only '
+      + '60 however cheap it is, and the city\'s gas plant has to make the other 60.</p>'
+      + '<p>Two prices now: $20 behind the line, $50 in front of it. The city pays what its own '
+      + 'dearest plant charges. Hold on to that number.</p>'
+      + det('The money no longer adds up, and that is correct',
+        '<p>The city pays 120 x $50 = $6,000. The generators are paid the price where they stand, '
+        + '60 x $20 plus 60 x $50 = $4,200. The $1,800 between them is the <b>congestion rent</b>, '
+        + 'and it belongs to whoever owns the full line, not to anyone who ran a plant. It is also '
+        + 'exactly what the line is worth, $30 a megawatt hour, times the 60 MW it carries.</p>'),
+    task: 'Drag demand to 100% and read the price at each end of the line.',
+    done: () => S.load >= 0.99 && !S.infeasible && S.binding.length > 0
+  },
+  // ---- three buses --------------------------------------------------------
+  {
     t: 'Power takes both paths', set: { net: NET_3, load: 0.70 },
     show: { spread: 1 },
-    body: '<p>The coalfield makes 84 MW, but the direct line to the city carries only 56. The '
-      + 'other 28 go the long way round, through the gas plant.</p>'
-      + '<p>Nothing chose that. Current divides between parallel paths by their reactance, and the '
-      + 'way round is two lines instead of one, so it takes half as much: two thirds go direct and '
-      + 'one third goes round.</p>'
-      + det('This is the idea the rest of the page rests on',
-        '<p>Because power uses every path, a line can fill up with electricity that was never '
-        + '"sent" along it. And holding one line back changes what every generator can sell, '
-        + 'including ones nowhere near it. On 500 buses you have to take that on trust. Here you '
-        + 'can count it.</p>'),
+    body: '<p>The gas plant is not really in the city. It is 80 km away, with its own line, and '
+      + 'that changes everything: there are now two routes from the coalfield to the city.</p>'
+      + '<p>Demand is back down and nothing is full. The coalfield makes 84 MW, but the direct '
+      + 'line carries only 56. The other 28 go the long way round, through the gas plant.</p>'
+      + det('Nothing chose that split',
+        '<p>Current divides between parallel paths by their reactance, and the way round is two '
+        + 'lines instead of one, so it offers twice the opposition and takes half as much: two '
+        + 'thirds go direct, one third goes round. You cannot steer it.</p>'
+        + '<p>This is the idea the rest of the page rests on. Because power uses every path, a '
+        + 'line can fill with electricity nobody sent along it, and holding one line back changes '
+        + 'what every generator can sell, including ones nowhere near it.</p>'),
     task: 'Read the megawatts on all three lines. Two thirds one way, one third the other.',
     done: () => seenBr.size >= 2
   },
   {
-    t: 'The line fills', set: { net: NET_3, load: 1.0 },
-    show: { spread: 1, bind: 1, dem: 1 },
-    body: '<p>Turn demand up to 120 MW and the direct line hits its 60 MW limit. The coalfield '
-      + 'cannot sell another megawatt, because two thirds of it would go down a line that is '
-      + 'already full.</p>'
-      + '<p>So the gas plant starts, at two and a half times the price. The coalfield ends up on '
-      + '60 MW with 140 MW of capacity standing idle.</p>',
-    task: 'Drag demand to 100% and watch the coalfield get held back.',
-    done: () => S.load >= 0.99 && !S.infeasible && S.binding.length > 0
-  },
-  {
-    t: 'Three buses, three prices', set: { net: NET_3, load: 1.0 },
+    t: 'The same dispatch, a different price', set: { net: NET_3, load: 1.0 },
     show: { spread: 1, rent: 1, bind: 1, money: 1, dem: 1 },
-    body: '<p>$20 at the coalfield, $50 at the gas plant, and $80 in the city. The city pays more '
-      + 'than either generator charges.</p>'
-      + '<p>Here is why. To serve one more megawatt in the city you cannot simply burn more coal: '
-      + 'that would overload the line. You must burn 2 MW more gas and 1 MW less coal, which keeps '
-      + 'the line where it is. That costs 2 x $50 minus $20, which is $80.</p>'
-      + det('Where the leftover money goes',
-        '<p>The city pays 120 x $80 = $9,600. The generators are paid $20 and $50 for 60 MW each, '
-        + 'which is $4,200. The $5,400 between them is the congestion rent, and it belongs to '
-        + 'whoever owns the line that is full. It is exactly the line\'s own value, $90 a megawatt '
-        + 'hour, times the 60 MW it carries.</p>'),
-    task: 'Point at all three buses and read the three prices.',
-    done: () => seenSites.size >= 3
+    body: '<p>Turn demand back up to 120 MW. Compare it with two steps ago: the coalfield is held '
+      + 'to 60, the gas plant makes 60, the full line carries 60. <b>Exactly the same dispatch.</b></p>'
+      + '<p>And the city pays $80, not $50. More than either generator on the system charges. The '
+      + 'only thing that changed is that the power now has somewhere else to go.</p>'
+      + det('Where the $80 comes from',
+        '<p>Ask what one more megawatt in the city costs. You cannot just turn the gas plant up, '
+        + 'because a third of its output also lands on the line that is full. The only way to get '
+        + 'one more megawatt there without overloading anything is to add 2 MW of gas and take '
+        + 'away 1 MW of coal, which cancels on the full line and nets one megawatt delivered. '
+        + 'That costs 2 x $50 minus $20, which is $80.</p>'
+        + '<p>The congestion rent has gone from $1,800 to $5,400 for the same reason: the line is '
+        + 'worth $90 a megawatt hour now instead of $30.</p>'),
+    task: 'Drag demand to 100%, then point at all three buses.',
+    done: () => S.load >= 0.99 && seenSites.size >= 3
   },
   // ---- six buses ----------------------------------------------------------
   {
