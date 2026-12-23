@@ -1,0 +1,1992 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carolina: what electricity costs, and where</title>
+<meta name="claude:search" content="Carolina is a guided lesson for undergraduates on locational marginal prices and transmission congestion, run live on a synthetic 500-bus model of South Carolina's grid with a real DC optimal power flow solved in the browser. Students watch the merit order fill from hydro and nuclear through coal to gas, turn demand up until a line fills, and see one statewide price break into a different price at every substation. They trip lines, change the weather, widen the congested line and watch the bottleneck move to the next one. It shows a map of South Carolina with substations coloured by price, a dispatch stack, and a panel tracking who pays what.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a1b24);--land:light-dark(#f3f6f4,#102731);--ink:light-dark(#10272e,#e4efec);--mute:light-dark(#4d656c,#9bb4b4);--line:light-dark(#d6e3e3,#234049);--soft:light-dark(#eef4f3,#12303a);--acc:#ff5a1f;--teal:light-dark(#0c7a78,#4cc7bd);--warn:light-dark(#b47a00,#f1c24a);--bad:light-dark(#d4361f,#ff7a5c);--good:light-dark(#1f8a4c,#5fd38d);--ok:light-dark(#7f9b57,#8fae68);--cheap:light-dark(#2166ac,#6fa8dc);--dear:light-dark(#b2182b,#ff6f61)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;display:grid;grid-template-rows:auto minmax(0,1fr)}
+h1,h2,h3,b,button,.k{font-family:"Barlow Semi Condensed",Barlow,system-ui,sans-serif}
+button{font:600 15px/1 "Barlow Semi Condensed",Barlow,sans-serif;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--teal)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+a{color:var(--teal)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (max-width:900px){html,body{height:auto}body{display:block}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--bg)}
+.brand h1{margin:0;font-size:19px;letter-spacing:.2px}
+.brand p{margin:0;font-size:13px;color:var(--mute)}
+.hud{display:flex;gap:18px;margin-left:auto;flex-wrap:wrap}
+.hud>div{display:flex;flex-direction:column;line-height:1.2}
+.hud span{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.6px}
+.hud b{font-size:18px;font-variant-numeric:tabular-nums}
+.hbtns{display:flex;gap:8px}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:0}
+.stage{position:relative;min-height:0;background:var(--land)}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+.legend{position:absolute;left:12px;bottom:12px;background:color-mix(in srgb,var(--bg) 88%,transparent);border:1px solid var(--line);border-radius:10px;padding:8px 10px;width:258px;opacity:.72;transition:opacity .15s}
+.legend:hover,.legend:focus-within{opacity:1}
+.legend>span:first-child{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.5px}
+.ramp{height:10px;border-radius:5px;margin:6px 0 3px}
+.legend .tick{display:flex;justify-content:space-between;font-size:11px;color:var(--mute);font-variant-numeric:tabular-nums}
+.legend .hint{display:block;margin-top:6px;font-size:11px;color:var(--mute)}
+.bar{position:absolute;left:12px;top:12px;display:flex;gap:8px}
+.zoom{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}
+.zoom button{min-height:34px;width:34px;padding:0;font-size:17px}
+.bar button,.zoom button{opacity:.72;transition:opacity .15s}
+.bar button:hover,.zoom button:hover,.bar button:focus-visible,.zoom button:focus-visible{opacity:1}
+.hcard{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;max-width:250px;box-shadow:0 6px 20px rgba(0,0,0,.14);z-index:5}
+.hcard b{display:block;font-size:14px;margin-bottom:3px}
+.hcard div{display:flex;justify-content:space-between;gap:12px;color:var(--mute)}
+.hcard div i{font-style:normal;color:var(--ink);font-variant-numeric:tabular-nums}
+/* Flex, not grid: an auto grid track gets squeezed by the scrolling one above
+   it, and the money panel ended up rendered outside its own box. */
+#side{border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:var(--bg)}
+#sideTop{flex:1 1 auto;min-height:0;overflow:auto;padding:14px}
+#sideBot{flex:0 0 auto;border-top:1px solid var(--line);padding:11px 14px;max-height:52%;overflow:auto}
+#lesson h2{margin:0 0 2px;font-size:17px}
+#lesson .step{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.6px}
+#lesson p{margin:9px 0}
+#lesson .task{border-left:3px solid var(--acc);background:var(--soft);padding:8px 11px;border-radius:0 8px 8px 0;margin:11px 0}
+#lesson .task b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--acc)}
+.nav{display:flex;gap:8px;margin-top:12px}
+.nav .next{margin-left:auto;opacity:.55}
+.nav .next.ready{opacity:1;border-color:var(--acc);background:var(--acc);color:#fff}
+.ctrls{display:grid;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.ctrl{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center}
+.ctrl label{font-size:13px;font-weight:600}
+.ctrl output{font-size:13px;font-variant-numeric:tabular-nums;color:var(--teal);font-weight:600}
+.ctrl input[type=range]{grid-column:1/3;width:100%;accent-color:var(--teal)}
+.ctrl small{grid-column:1/3;font-size:11px;color:var(--mute);margin-top:-2px}
+h3.sec{margin:0 0 7px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--mute)}
+.stack{display:grid;gap:3px;margin-bottom:12px}
+.srow{display:grid;grid-template-columns:58px 1fr 66px;gap:7px;align-items:center;font-size:12px;line-height:1.3}
+.srow i{font-style:normal;color:var(--mute)}
+.sbar{height:11px;border-radius:3px;background:var(--soft);overflow:hidden}
+.sbar span{display:block;height:100%}
+.srow b{text-align:right;font-variant-numeric:tabular-nums;font-weight:500}
+.setby{font-size:12px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
+.setby b{font-weight:600}
+.money{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:13px;font-variant-numeric:tabular-nums}
+.money i{font-style:normal;color:var(--mute)}
+.money b{text-align:right;font-weight:600}
+.money .tot{border-top:1px solid var(--line);padding-top:3px;margin-top:3px}
+#det:empty{display:none}
+#det{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:13px}
+#det h3{margin:0 0 5px;font-size:15px}
+#det .kv{display:grid;grid-template-columns:1fr auto;gap:1px 10px;font-variant-numeric:tabular-nums}
+#det .kv i{font-style:normal;color:var(--mute)}
+#det button{margin-top:9px;width:100%}
+.warn{background:color-mix(in srgb,var(--bad) 13%,transparent);border:1px solid var(--bad);border-radius:8px;padding:8px 10px;font-size:13px;margin:10px 0}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);max-width:560px;padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{margin:0 0 8px}
+dialog p{margin:8px 0}
+dialog summary{cursor:pointer;font-weight:600;margin-top:10px}
+.helloBtns{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.chip{display:inline-block;padding:1px 6px;border-radius:5px;font-size:11px;font-weight:600;color:#fff}
+/* There is no pointing on a touch screen, so copy about it has to swap. */
+.g-coarse{display:none}
+@media (pointer:coarse){.g-fine{display:none}.g-coarse{display:inline}}
+@media (max-width:900px){
+ .app{grid-template-columns:1fr}
+ .stage{height:62vh}
+ #side{border-left:0;border-top:1px solid var(--line);display:block}
+ #sideBot{max-height:none}
+ .hud{width:100%;margin-left:0;gap:14px}
+}
+</style>
+<header>
+  <div class="brand">
+    <h1>Carolina</h1>
+    <p>What a megawatt costs, and why it is not the same everywhere</p>
+  </div>
+  <div class="hud" id="hud" aria-live="polite">
+    <div><span>System price</span><b id="hLam">$0</b></div>
+    <div><span>Dearest minus cheapest</span><b id="hSpread">$0</b></div>
+    <div><span>Congestion rent</span><b id="hRent">$0/h</b></div>
+    <div><span>Full lines</span><b id="hBind">0</b></div>
+  </div>
+  <div class="hbtns"><button id="aboutBtn" type="button">About</button></div>
+</header>
+<main class="app">
+  <section class="stage" aria-label="Map of the grid">
+    <canvas id="map" role="img" aria-label="Map of a synthetic South Carolina transmission grid. Each substation is coloured by its price. The lesson panel and the panels beside the map give the same numbers in text."></canvas>
+    <div class="hcard" id="hcard" hidden aria-hidden="true"></div>
+    <div class="bar" id="bar"><button id="resetBtn" type="button">Reset this step</button></div>
+    <div class="zoom" id="zoomBtns">
+      <button id="zIn" type="button" aria-label="Zoom in">+</button>
+      <button id="zOut" type="button" aria-label="Zoom out">&minus;</button>
+      <button id="zFit" type="button" aria-label="Fit the whole state">&#9634;</button>
+    </div>
+    <div class="legend" id="legend">
+      <span id="legTitle">Price, dollars per megawatt hour</span>
+      <div class="ramp" id="ramp"></div>
+      <div class="tick" id="legTick"><span>low</span><span>high</span></div>
+      <span class="hint"><span class="g-fine">Drag to pan, scroll to zoom. Point at a substation or a line to name it.</span><span class="g-coarse">Drag to pan, pinch to zoom. Tap a substation or a line to name it.</span></span>
+    </div>
+  </section>
+  <aside id="side">
+    <div id="sideTop">
+      <section id="lesson" aria-live="polite"></section>
+      <section id="det"></section>
+    </div>
+    <div id="sideBot">
+      <h3 class="sec">What is running</h3>
+      <div class="stack" id="stack"></div>
+      <h3 class="sec">Who pays what, each hour</h3>
+      <div class="money" id="money"></div>
+    </div>
+  </aside>
+</main>
+<dialog id="hello">
+  <h2>One grid, many prices</h2>
+  <p>Electricity has a price the way anything does: it costs what the next megawatt costs to make.
+     On a grid with room to spare, that is one number for the whole state. This page is about what
+     happens when there is not room to spare.</p>
+  <p>It runs a real optimisation on a synthetic 500-bus model of South Carolina, in your browser,
+     every time you move a slider. Seven short steps, about fifteen minutes.</p>
+  <div class="helloBtns">
+    <button id="helloGo" type="button" autofocus>Start the lesson</button>
+  </div>
+</dialog>
+<dialog id="about">
+  <h2>About this page</h2>
+  <p>A lesson on why electricity costs different amounts in different places, built on a synthetic
+     grid that looks like South Carolina but is not anyone's actual network. Version <span id="ver"></span>.</p>
+  <details>
+    <summary>Where the numbers come from</summary>
+    <p>The network is ACTIVSg500, one of the synthetic grids built for the ARPA-E GRID DATA
+       programme at Texas A&amp;M. It has 500 buses at 208 substations placed on real South Carolina
+       coordinates, 597 lines and transformers, and 56 generating units with fuel types and cost
+       curves. It represents no real utility. It is published under CC BY 4.0.</p>
+    <p>Every price on this page is solved here and now: a DC optimal power flow, as a linear
+       program, over the cost curves of all 56 units and the ratings of all 597 branches. The
+       answers were checked against MATPOWER 7.1 on the same case. Bus prices agree to within
+       0.00003 dollars per megawatt hour.</p>
+  </details>
+  <details>
+    <summary>What the model leaves out</summary>
+    <p>This is a DC model, which is the standard simplification for market work: it tracks real
+       power only and assumes voltages are near nominal and angles small. So there are no losses,
+       no reactive power and no voltage limits. There is no unit commitment either, so nothing is
+       ever switched off and started up, and there are no start-up costs, no minimum run times and
+       no ramp limits. Reserves and the day-ahead market are absent entirely.</p>
+    <p>The cost of running the fleet, in the panel beside the map, is the whole cost: the fuel
+       burnt plus what each unit costs merely to be switched on. At low demand that standing cost
+       is larger than everything demand pays, which is a real feature of electricity markets and
+       not an error here. Prices on this page pay for the next megawatt, not for the last plant.</p>
+    <p>The cost curves are bent into straight segments, five points apiece, which is what makes the
+       problem a linear program. Against the original curves that moves a price by at most
+       0.02 dollars per megawatt hour.</p>
+  </details>
+  <div class="helloBtns"><button id="aboutClose" type="button">Close</button></div>
+</dialog>
+<script>
+{
+// Generated by carolina/tools/prep_sc.py. Do not hand-edit.
+// Network: ACTIVSg500, a synthetic 500-bus grid on the footprint of South
+// Carolina, from Texas A&M. It represents no real utility. Licensed
+// CC BY 4.0; cite Birchfield et al., IEEE Trans. Power Systems 32(4), 2017,
+// and Xu et al., HICSS 2017 for the generator cost models.
+const SUBS = [{"n":"Winnsboro","x":77.77,"y":15.53},
+  {"n":"Columbia 11","x":96.18,"y":-9.98},
+  {"n":"Smyrna","x":50.16,"y":86.5},
+  {"n":"Eastover 2","x":121.03,"y":-44.36},
+  {"n":"Chappells 2","x":5.98,"y":-4.44},
+  {"n":"Pelzer","x":-43.72,"y":45.47},
+  {"n":"Seneca 3","x":-88.82,"y":62.1},
+  {"n":"Monetta","x":31.75,"y":-46.58},
+  {"n":"Lexington 2","x":61.21,"y":-25.51},
+  {"n":"Wellford","x":-15.19,"y":77.63},
+  {"n":"Laurens","x":-10.58,"y":29.94},
+  {"n":"Columbia 10","x":90.66,"y":-33.27},
+  {"n":"Windsor","x":39.12,"y":-83.18},
+  {"n":"Prosperity","x":39.12,"y":-8.87},
+  {"n":"North Augusta 2","x":-4.14,"y":-68.76},
+  {"n":"Lando","x":85.13,"y":59.89},
+  {"n":"Gaffney 3","x":20.71,"y":97.59},
+  {"n":"Clarks Hill 2","x":-16.11,"y":-65.43},
+  {"n":"Jenkinsville","x":58.44,"y":6.65},
+  {"n":"Woodruff","x":-9.66,"y":58.78},
+  {"n":"Iva","x":-62.13,"y":3.33},
+  {"n":"Cayce","x":80.53,"y":-31.05},
+  {"n":"Troy","x":-13.35,"y":-28.83},
+  {"n":"Simpsonville 2","x":-27.15,"y":59.89},
+  {"n":"Mayo","x":6.9,"y":94.27},
+  {"n":"Belton 2","x":105.38,"y":-14.42},
+  {"n":"Bradley","x":-27.15,"y":-21.07},
+  {"n":"Enoree","x":3.22,"y":46.58},
+  {"n":"Honea Path 2","x":-40.04,"y":33.27},
+  {"n":"Springfield","x":58.44,"y":-79.85},
+  {"n":"Edgemoor","x":87.9,"y":63.21},
+  {"n":"Newry","x":-89.74,"y":55.45},
+  {"n":"Clarks Hill 1","x":-24.39,"y":-63.21},
+  {"n":"Newberry","x":28.07,"y":8.87},
+  {"n":"Aiken 3","x":30.83,"y":-64.32},
+  {"n":"Rock Hill 3","x":83.29,"y":78.74},
+  {"n":"Cameron","x":118.27,"y":-72.08},
+  {"n":"Seneca 2","x":-92.5,"y":45.47},
+  {"n":"Blair","x":55.68,"y":23.29},
+  {"n":"Walhalla","x":-105.38,"y":61.0},
+  {"n":"Anderson 4","x":-75.93,"y":25.51},
+  {"n":"Pacolet","x":20.71,"y":74.3},
+  {"n":"Abbeville","x":-45.56,"y":-5.54},
+  {"n":"Aiken 2","x":21.63,"y":-70.98},
+  {"n":"Johnston","x":12.43,"y":-43.25},
+  {"n":"Spartanburg 6","x":1.38,"y":73.19},
+  {"n":"Gaffney 2","x":31.75,"y":82.07},
+  {"n":"Leesville","x":44.64,"y":-34.38},
+  {"n":"Langley","x":6.9,"y":-79.85},
+  {"n":"Donalds","x":-37.28,"y":14.42},
+  {"n":"Greenville 7","x":-42.8,"y":68.76},
+  {"n":"Columbia 9","x":89.74,"y":-22.18},
+  {"n":"Salem 3","x":-98.02,"y":86.5},
+  {"n":"Greenville 6","x":-40.96,"y":59.89},
+  {"n":"Cowpens","x":12.43,"y":90.94},
+  {"n":"Westminster 2","x":-111.83,"y":46.58},
+  {"n":"Saint Matthews","x":105.38,"y":-59.89},
+  {"n":"Greenwood 2","x":-19.79,"y":1.11},
+  {"n":"Fingerville","x":-5.98,"y":100.92},
+  {"n":"Rock Hill 2","x":78.69,"y":82.07},
+  {"n":"York 2","x":79.61,"y":90.94},
+  {"n":"Chapin","x":54.76,"y":-11.09},
+  {"n":"Modoc","x":-19.79,"y":-53.23},
+  {"n":"Spartanburg 5","x":-6.9,"y":77.63},
+  {"n":"Boiling Springs","x":-4.14,"y":89.83},
+  {"n":"Greenville 5","x":-33.59,"y":69.87},
+  {"n":"Pelion","x":61.21,"y":-52.12},
+  {"n":"Graniteville","x":6.9,"y":-73.19},
+  {"n":"Irmo","x":66.73,"y":-9.98},
+  {"n":"Salem 2","x":-89.74,"y":80.96},
+  {"n":"West Union","x":-98.94,"y":61.0},
+  {"n":"Cross Hill","x":-2.3,"y":15.53},
+  {"n":"Fort Lawn","x":93.42,"y":53.23},
+  {"n":"North","x":78.69,"y":-66.54},
+  {"n":"Anderson 3","x":-75.93,"y":36.6},
+  {"n":"Blacksburg 2","x":42.8,"y":98.7},
+  {"n":"Liberty","x":-69.49,"y":59.89},
+  {"n":"Elloree","x":123.79,"y":-77.63},
+  {"n":"Wagener","x":47.4,"y":-63.21},
+  {"n":"Trenton","x":7.82,"y":-59.89},
+  {"n":"Batesburg","x":35.43,"y":-39.92},
+  {"n":"Columbia 8","x":65.81,"y":-18.85},
+  {"n":"Little Mountain","x":58.44,"y":-1.11},
+  {"n":"Clinton","x":11.5,"y":21.07},
+  {"n":"Warrenville","x":9.66,"y":-78.74},
+  {"n":"Simpsonville 1","x":-32.67,"y":51.01},
+  {"n":"Duncan","x":-16.11,"y":69.87},
+  {"n":"North Augusta 1","x":-0.46,"y":-77.63},
+  {"n":"Greenwood 1","x":-19.79,"y":-9.98},
+  {"n":"Belton 1","x":-50.16,"y":32.16},
+  {"n":"Vaucluse","x":10.58,"y":-68.76},
+  {"n":"Union 3","x":44.64,"y":47.69},
+  {"n":"Mountain Rest","x":-112.75,"y":69.87},
+  {"n":"Pickens","x":-73.17,"y":77.63},
+  {"n":"Westminster 1","x":-102.62,"y":23.29},
+  {"n":"West Columbia 3","x":72.25,"y":-32.16},
+  {"n":"Ward","x":20.71,"y":-36.6},
+  {"n":"Moore","x":-7.82,"y":70.98},
+  {"n":"Williston","x":47.4,"y":-92.05},
+  {"n":"Columbia 7","x":86.06,"y":-26.62},
+  {"n":"Waterloo","x":-14.27,"y":12.2},
+  {"n":"Blacksburg 1","x":46.48,"y":103.14},
+  {"n":"Taylors","x":-36.35,"y":84.28},
+  {"n":"Greenville 4","x":-39.12,"y":70.98},
+  {"n":"Salem 1","x":-96.18,"y":79.85},
+  {"n":"Columbia 6","x":82.37,"y":-27.73},
+  {"n":"Aiken 1","x":22.55,"y":-89.83},
+  {"n":"Pomaria","x":47.4,"y":11.09},
+  {"n":"Ridge Spring","x":23.47,"y":-49.9},
+  {"n":"Gaffney 1","x":29.91,"y":93.16},
+  {"n":"Columbia 5","x":83.29,"y":-26.62},
+  {"n":"Marietta","x":-54.76,"y":102.03},
+  {"n":"Anderson 2","x":-62.13,"y":31.05},
+  {"n":"Saluda","x":14.27,"y":-21.07},
+  {"n":"Fair Play","x":-98.02,"y":32.16},
+  {"n":"Hopkins","x":114.59,"y":-32.16},
+  {"n":"Sunset","x":-83.29,"y":84.28},
+  {"n":"Salley","x":56.6,"y":-69.87},
+  {"n":"Edgefield","x":-5.98,"y":-45.47},
+  {"n":"Buffalo","x":17.95,"y":53.23},
+  {"n":"Ware Shoals","x":-26.23,"y":19.96},
+  {"n":"York 1","x":68.57,"y":82.07},
+  {"n":"Piedmont","x":-48.32,"y":52.12},
+  {"n":"Calhoun Falls","x":-53.84,"y":-24.4},
+  {"n":"Anderson 1","x":-63.05,"y":23.29},
+  {"n":"Jackson","x":12.43,"y":-103.14},
+  {"n":"Cross Anchor","x":8.74,"y":46.58},
+  {"n":"Hickory Grove","x":44.64,"y":79.85},
+  {"n":"Great Falls 2","x":96.18,"y":41.03},
+  {"n":"Columbia 4","x":88.82,"y":-15.53},
+  {"n":"Mauldin","x":-33.59,"y":61.0},
+  {"n":"Greenville 3","x":-36.35,"y":64.32},
+  {"n":"Columbia 3","x":75.93,"y":-19.96},
+  {"n":"Pendleton","x":-72.25,"y":45.47},
+  {"n":"Spartanburg 4","x":8.74,"y":79.85},
+  {"n":"Converse","x":9.66,"y":83.18},
+  {"n":"Blackstock","x":75.93,"y":32.16},
+  {"n":"Fort Mill 3","x":86.98,"y":90.94},
+  {"n":"Landrum","x":-31.75,"y":100.92},
+  {"n":"Silverstreet","x":15.19,"y":0.0},
+  {"n":"Orangeburg","x":96.18,"y":-73.19},
+  {"n":"Greenville 2","x":-48.32,"y":66.54},
+  {"n":"Chappells 1","x":3.22,"y":-6.65},
+  {"n":"Ridgeway 2","x":97.1,"y":11.09},
+  {"n":"Fountain Inn","x":-23.47,"y":48.8},
+  {"n":"Starr","x":-72.25,"y":16.64},
+  {"n":"Spartanburg 3","x":-17.95,"y":85.39},
+  {"n":"Gaston 2","x":77.77,"y":-44.36},
+  {"n":"Six Mile","x":-84.21,"y":66.54},
+  {"n":"Seneca 1","x":-91.58,"y":57.67},
+  {"n":"Gilbert","x":51.08,"y":-32.16},
+  {"n":"Swansea","x":82.37,"y":-53.23},
+  {"n":"Inman","x":-12.43,"y":93.16},
+  {"n":"Great Falls 1","x":94.34,"y":37.71},
+  {"n":"Whitmire","x":30.83,"y":28.83},
+  {"n":"Gray Court","x":-17.03,"y":39.92},
+  {"n":"Williamston 2","x":-56.6,"y":44.36},
+  {"n":"Clemson","x":-83.29,"y":49.91},
+  {"n":"Beech Island 2","x":6.9,"y":-86.5},
+  {"n":"Clover","x":65.81,"y":97.59},
+  {"n":"Ninety Six","x":-4.14,"y":-13.31},
+  {"n":"Mc Connells","x":63.97,"y":69.87},
+  {"n":"Beech Island 1","x":2.3,"y":-87.61},
+  {"n":"Gadsden","x":109.99,"y":-47.69},
+  {"n":"Travelers Rest","x":-51.08,"y":88.72},
+  {"n":"Due West","x":-45.56,"y":7.76},
+  {"n":"Blythewood","x":86.06,"y":-3.33},
+  {"n":"Rock Hill 1","x":84.21,"y":73.19},
+  {"n":"Hodges","x":-27.15,"y":8.87},
+  {"n":"Chesnee 2","x":-3.22,"y":97.59},
+  {"n":"Williamston 1","x":-46.48,"y":41.03},
+  {"n":"Easley 2","x":-57.52,"y":61.0},
+  {"n":"Union 2","x":29.91,"y":49.91},
+  {"n":"Arcadia","x":2.3,"y":82.07},
+  {"n":"Catawba","x":94.34,"y":66.54},
+  {"n":"Gaston 1","x":84.21,"y":-39.92},
+  {"n":"Eastover 1","x":119.19,"y":-37.71},
+  {"n":"Fort Mill 2","x":92.5,"y":86.5},
+  {"n":"Campobello","x":-17.95,"y":98.7},
+  {"n":"Easley 1","x":-59.36,"y":72.09},
+  {"n":"Union 1","x":26.23,"y":54.34},
+  {"n":"Jonesville","x":26.23,"y":66.54},
+  {"n":"Chesnee 1","x":2.3,"y":99.81},
+  {"n":"Norris","x":-75.93,"y":58.78},
+  {"n":"Cleveland","x":-63.97,"y":94.27},
+  {"n":"Greer 2","x":-31.75,"y":87.61},
+  {"n":"Central","x":-79.61,"y":56.56},
+  {"n":"Spartanburg 2","x":8.74,"y":72.09},
+  {"n":"Long Creek","x":-123.79,"y":58.78},
+  {"n":"Greenville 1","x":-46.48,"y":76.52},
+  {"n":"Peak","x":55.68,"y":1.11},
+  {"n":"Columbia 2","x":86.06,"y":-22.18},
+  {"n":"Roebuck","x":7.82,"y":61.0},
+  {"n":"Sharon","x":42.8,"y":58.78},
+  {"n":"Ridgeway 1","x":113.67,"y":12.2},
+  {"n":"West Columbia 2","x":78.69,"y":-35.49},
+  {"n":"West Columbia 1","x":76.85,"y":-25.51},
+  {"n":"Townville","x":-86.06,"y":33.27},
+  {"n":"Greer 1","x":-29.91,"y":74.3},
+  {"n":"Plum Branch","x":-28.07,"y":-51.01},
+  {"n":"Honea Path 1","x":-39.12,"y":25.51},
+  {"n":"Columbia 1","x":82.37,"y":-14.42},
+  {"n":"Chester","x":64.89,"y":54.34},
+  {"n":"Carlisle","x":40.96,"y":36.6},
+  {"n":"Spartanburg 1","x":-2.3,"y":85.39},
+  {"n":"Fort Mill 1","x":85.13,"y":87.61},
+  {"n":"Lexington 1","x":63.97,"y":-37.71},
+  {"n":"Mc Cormick","x":-28.99,"y":-33.27}];
+const BUSES = [{"n":"Winnsboro 0","kv":138.0,"sub":0,"x":79.18,"y":16.94,"load":0.0,"ref":false},
+  {"n":"Winnsboro 1","kv":138.0,"sub":0,"x":76.36,"y":14.12,"load":42.8,"ref":false},
+  {"n":"Columbia 11 0","kv":138.0,"sub":1,"x":97.59,"y":-8.57,"load":0.0,"ref":false},
+  {"n":"Columbia 11 1","kv":138.0,"sub":1,"x":94.77,"y":-11.39,"load":132.69,"ref":false},
+  {"n":"Smyrna 0","kv":138.0,"sub":2,"x":51.57,"y":87.91,"load":0.0,"ref":false},
+  {"n":"Smyrna 1","kv":138.0,"sub":2,"x":48.75,"y":85.09,"load":3.21,"ref":false},
+  {"n":"Eastover 2 0","kv":345.0,"sub":3,"x":122.44,"y":-42.95,"load":0.0,"ref":false},
+  {"n":"Eastover 2 1","kv":138.0,"sub":3,"x":119.1,"y":-43.84,"load":0.0,"ref":false},
+  {"n":"Eastover 2 2","kv":13.8,"sub":3,"x":121.55,"y":-46.29,"load":0.0,"ref":false},
+  {"n":"Chappells 2 0","kv":138.0,"sub":4,"x":7.39,"y":-3.03,"load":0.0,"ref":false},
+  {"n":"Chappells 2 1","kv":138.0,"sub":4,"x":4.57,"y":-5.85,"load":2.47,"ref":false},
+  {"n":"Pelzer 0","kv":138.0,"sub":5,"x":-42.31,"y":46.88,"load":0.0,"ref":false},
+  {"n":"Pelzer 1","kv":138.0,"sub":5,"x":-45.13,"y":44.06,"load":37.16,"ref":false},
+  {"n":"Seneca 3 0","kv":345.0,"sub":6,"x":-87.41,"y":63.51,"load":0.0,"ref":false},
+  {"n":"Seneca 3 1","kv":138.0,"sub":6,"x":-89.73,"y":63.88,"load":0.0,"ref":false},
+  {"n":"Seneca 3 2","kv":13.8,"sub":6,"x":-90.8,"y":61.79,"load":0.0,"ref":false},
+  {"n":"Seneca 3 3","kv":13.8,"sub":6,"x":-89.13,"y":60.12,"load":0.0,"ref":true},
+  {"n":"Seneca 3 4","kv":13.8,"sub":6,"x":-87.04,"y":61.19,"load":0.0,"ref":false},
+  {"n":"Monetta 0","kv":138.0,"sub":7,"x":33.16,"y":-45.17,"load":0.0,"ref":false},
+  {"n":"Monetta 1","kv":138.0,"sub":7,"x":30.34,"y":-47.99,"load":4.54,"ref":false},
+  {"n":"Lexington 2 0","kv":138.0,"sub":8,"x":62.62,"y":-24.1,"load":0.0,"ref":false},
+  {"n":"Lexington 2 1","kv":138.0,"sub":8,"x":59.8,"y":-26.92,"load":148.7,"ref":false},
+  {"n":"Wellford 0","kv":345.0,"sub":9,"x":-13.78,"y":79.04,"load":0.0,"ref":false},
+  {"n":"Wellford 1","kv":138.0,"sub":9,"x":-16.6,"y":79.04,"load":0.0,"ref":false},
+  {"n":"Wellford 2","kv":138.0,"sub":9,"x":-16.6,"y":76.22,"load":2.28,"ref":false},
+  {"n":"Wellford 3","kv":138.0,"sub":9,"x":-13.78,"y":76.22,"load":21.66,"ref":false},
+  {"n":"Laurens 0","kv":138.0,"sub":10,"x":-9.17,"y":31.35,"load":0.0,"ref":false},
+  {"n":"Laurens 1","kv":138.0,"sub":10,"x":-11.99,"y":28.53,"load":62.93,"ref":false},
+  {"n":"Columbia 10 0","kv":138.0,"sub":11,"x":92.07,"y":-31.86,"load":0.0,"ref":false},
+  {"n":"Columbia 10 1","kv":138.0,"sub":11,"x":89.25,"y":-34.68,"load":99.97,"ref":false},
+  {"n":"Windsor 0","kv":138.0,"sub":12,"x":40.53,"y":-81.77,"load":0.0,"ref":false},
+  {"n":"Windsor 1","kv":138.0,"sub":12,"x":37.71,"y":-84.59,"load":9.76,"ref":false},
+  {"n":"Prosperity 0","kv":138.0,"sub":13,"x":40.53,"y":-7.46,"load":0.0,"ref":false},
+  {"n":"Prosperity 1","kv":138.0,"sub":13,"x":37.71,"y":-10.28,"load":25.0,"ref":false},
+  {"n":"North Augusta 2 0","kv":138.0,"sub":14,"x":-2.73,"y":-67.35,"load":0.0,"ref":false},
+  {"n":"North Augusta 2 1","kv":138.0,"sub":14,"x":-5.55,"y":-70.17,"load":43.35,"ref":false},
+  {"n":"Lando 0","kv":138.0,"sub":15,"x":86.54,"y":61.3,"load":0.0,"ref":false},
+  {"n":"Lando 1","kv":138.0,"sub":15,"x":83.72,"y":58.48,"load":0.13,"ref":false},
+  {"n":"Gaffney 3 0","kv":345.0,"sub":16,"x":22.12,"y":99.0,"load":0.0,"ref":false},
+  {"n":"Gaffney 3 1","kv":138.0,"sub":16,"x":18.78,"y":98.11,"load":0.0,"ref":false},
+  {"n":"Gaffney 3 2","kv":138.0,"sub":16,"x":21.23,"y":95.66,"load":57.99,"ref":false},
+  {"n":"Clarks Hill 2 0","kv":138.0,"sub":17,"x":-14.7,"y":-64.02,"load":0.0,"ref":false},
+  {"n":"Clarks Hill 2 1","kv":138.0,"sub":17,"x":-17.52,"y":-66.84,"load":4.46,"ref":false},
+  {"n":"Jenkinsville 0","kv":138.0,"sub":18,"x":59.85,"y":8.06,"load":0.0,"ref":false},
+  {"n":"Jenkinsville 1","kv":138.0,"sub":18,"x":57.03,"y":5.24,"load":2.03,"ref":false},
+  {"n":"Woodruff 0","kv":138.0,"sub":19,"x":-8.25,"y":60.19,"load":0.0,"ref":false},
+  {"n":"Woodruff 1","kv":138.0,"sub":19,"x":-11.07,"y":57.37,"load":43.41,"ref":false},
+  {"n":"Iva 0","kv":138.0,"sub":20,"x":-60.72,"y":4.74,"load":0.0,"ref":false},
+  {"n":"Iva 1","kv":13.8,"sub":20,"x":-62.44,"y":1.35,"load":0.0,"ref":false},
+  {"n":"Iva 2","kv":13.8,"sub":20,"x":-60.35,"y":2.42,"load":0.0,"ref":false},
+  {"n":"Iva 3","kv":138.0,"sub":20,"x":-63.04,"y":5.11,"load":0.35,"ref":false},
+  {"n":"Iva 4","kv":138.0,"sub":20,"x":-64.11,"y":3.02,"load":23.39,"ref":false},
+  {"n":"Cayce 0","kv":138.0,"sub":21,"x":81.94,"y":-29.64,"load":0.0,"ref":false},
+  {"n":"Cayce 1","kv":138.0,"sub":21,"x":79.12,"y":-32.46,"load":34.81,"ref":false},
+  {"n":"Troy 0","kv":138.0,"sub":22,"x":-11.94,"y":-27.42,"load":0.0,"ref":false},
+  {"n":"Troy 1","kv":138.0,"sub":22,"x":-14.76,"y":-30.24,"load":2.25,"ref":false},
+  {"n":"Simpsonville 2 0","kv":345.0,"sub":23,"x":-25.74,"y":61.3,"load":0.0,"ref":false},
+  {"n":"Simpsonville 2 1","kv":138.0,"sub":23,"x":-29.08,"y":60.41,"load":0.0,"ref":false},
+  {"n":"Simpsonville 2 2","kv":138.0,"sub":23,"x":-26.63,"y":57.96,"load":140.94,"ref":false},
+  {"n":"Mayo 0","kv":138.0,"sub":24,"x":8.31,"y":95.68,"load":0.0,"ref":false},
+  {"n":"Mayo 1","kv":138.0,"sub":24,"x":5.49,"y":92.86,"load":0.2,"ref":false},
+  {"n":"Belton 2 0","kv":138.0,"sub":25,"x":106.79,"y":-13.01,"load":0.0,"ref":false},
+  {"n":"Belton 2 1","kv":13.8,"sub":25,"x":105.9,"y":-16.35,"load":0.0,"ref":false},
+  {"n":"Belton 2 2","kv":138.0,"sub":25,"x":103.45,"y":-13.9,"load":34.78,"ref":false},
+  {"n":"Bradley 0","kv":345.0,"sub":26,"x":-25.74,"y":-19.66,"load":0.0,"ref":false},
+  {"n":"Bradley 1","kv":138.0,"sub":26,"x":-29.08,"y":-20.55,"load":0.0,"ref":false},
+  {"n":"Bradley 2","kv":138.0,"sub":26,"x":-26.63,"y":-23.0,"load":4.57,"ref":false},
+  {"n":"Enoree 0","kv":138.0,"sub":27,"x":4.63,"y":47.99,"load":0.0,"ref":false},
+  {"n":"Enoree 1","kv":138.0,"sub":27,"x":1.81,"y":45.17,"load":16.96,"ref":false},
+  {"n":"Honea Path 2 0","kv":138.0,"sub":28,"x":-38.63,"y":34.68,"load":0.0,"ref":false},
+  {"n":"Honea Path 2 1","kv":13.8,"sub":28,"x":-41.45,"y":34.68,"load":0.0,"ref":false},
+  {"n":"Honea Path 2 2","kv":13.8,"sub":28,"x":-41.45,"y":31.86,"load":0.0,"ref":false},
+  {"n":"Honea Path 2 3","kv":13.8,"sub":28,"x":-38.63,"y":31.86,"load":0.0,"ref":false},
+  {"n":"Springfield 0","kv":138.0,"sub":29,"x":59.85,"y":-78.44,"load":0.0,"ref":false},
+  {"n":"Springfield 1","kv":138.0,"sub":29,"x":57.03,"y":-81.26,"load":5.3,"ref":false},
+  {"n":"Edgemoor 0","kv":138.0,"sub":30,"x":89.31,"y":64.62,"load":0.0,"ref":false},
+  {"n":"Edgemoor 1","kv":138.0,"sub":30,"x":86.49,"y":61.8,"load":6.95,"ref":false},
+  {"n":"Newry 0","kv":138.0,"sub":31,"x":-88.33,"y":56.86,"load":0.0,"ref":false},
+  {"n":"Newry 1","kv":138.0,"sub":31,"x":-91.15,"y":54.04,"load":0.38,"ref":false},
+  {"n":"Clarks Hill 1 0","kv":345.0,"sub":32,"x":-22.98,"y":-61.8,"load":0.0,"ref":false},
+  {"n":"Clarks Hill 1 1","kv":138.0,"sub":32,"x":-26.32,"y":-62.69,"load":0.0,"ref":false},
+  {"n":"Clarks Hill 1 2","kv":13.8,"sub":32,"x":-23.87,"y":-65.14,"load":0.0,"ref":false},
+  {"n":"Newberry 0","kv":138.0,"sub":33,"x":29.48,"y":10.28,"load":0.0,"ref":false},
+  {"n":"Newberry 1","kv":138.0,"sub":33,"x":26.66,"y":7.46,"load":61.41,"ref":false},
+  {"n":"Aiken 3 0","kv":138.0,"sub":34,"x":32.24,"y":-62.91,"load":0.0,"ref":false},
+  {"n":"Aiken 3 1","kv":138.0,"sub":34,"x":29.42,"y":-65.73,"load":17.59,"ref":false},
+  {"n":"Rock Hill 3 0","kv":138.0,"sub":35,"x":84.7,"y":80.15,"load":0.0,"ref":false},
+  {"n":"Rock Hill 3 1","kv":138.0,"sub":35,"x":81.88,"y":77.33,"load":5.25,"ref":false},
+  {"n":"Cameron 0","kv":138.0,"sub":36,"x":119.68,"y":-70.67,"load":0.0,"ref":false},
+  {"n":"Cameron 1","kv":138.0,"sub":36,"x":116.86,"y":-73.49,"load":5.9,"ref":false},
+  {"n":"Seneca 2 0","kv":138.0,"sub":37,"x":-91.09,"y":46.88,"load":0.0,"ref":false},
+  {"n":"Seneca 2 1","kv":138.0,"sub":37,"x":-93.91,"y":44.06,"load":65.03,"ref":false},
+  {"n":"Blair 0","kv":138.0,"sub":38,"x":57.09,"y":24.7,"load":0.0,"ref":false},
+  {"n":"Blair 1","kv":138.0,"sub":38,"x":54.27,"y":21.88,"load":5.21,"ref":false},
+  {"n":"Walhalla 0","kv":138.0,"sub":39,"x":-103.97,"y":62.41,"load":0.0,"ref":false},
+  {"n":"Walhalla 1","kv":138.0,"sub":39,"x":-106.79,"y":59.59,"load":34.0,"ref":false},
+  {"n":"Anderson 4 0","kv":138.0,"sub":40,"x":-74.52,"y":26.92,"load":0.0,"ref":false},
+  {"n":"Anderson 4 1","kv":138.0,"sub":40,"x":-77.34,"y":24.1,"load":37.09,"ref":false},
+  {"n":"Pacolet 0","kv":138.0,"sub":41,"x":22.12,"y":75.71,"load":0.0,"ref":false},
+  {"n":"Pacolet 1","kv":138.0,"sub":41,"x":18.78,"y":74.82,"load":13.52,"ref":false},
+  {"n":"Pacolet 2","kv":138.0,"sub":41,"x":21.23,"y":72.37,"load":0.89,"ref":false},
+  {"n":"Abbeville 0","kv":138.0,"sub":42,"x":-44.15,"y":-4.13,"load":0.0,"ref":false},
+  {"n":"Abbeville 1","kv":138.0,"sub":42,"x":-46.97,"y":-6.95,"load":38.8,"ref":false},
+  {"n":"Aiken 2 0","kv":138.0,"sub":43,"x":23.04,"y":-69.57,"load":0.0,"ref":false},
+  {"n":"Aiken 2 1","kv":138.0,"sub":43,"x":20.22,"y":-72.39,"load":80.33,"ref":false},
+  {"n":"Johnston 0","kv":138.0,"sub":44,"x":13.84,"y":-41.84,"load":0.0,"ref":false},
+  {"n":"Johnston 1","kv":138.0,"sub":44,"x":11.02,"y":-44.66,"load":16.01,"ref":false},
+  {"n":"Spartanburg 6 0","kv":138.0,"sub":45,"x":2.79,"y":74.6,"load":0.0,"ref":false},
+  {"n":"Spartanburg 6 1","kv":138.0,"sub":45,"x":-0.03,"y":71.78,"load":47.58,"ref":false},
+  {"n":"Gaffney 2 0","kv":138.0,"sub":46,"x":33.16,"y":83.48,"load":0.0,"ref":false},
+  {"n":"Gaffney 2 1","kv":138.0,"sub":46,"x":30.34,"y":80.66,"load":62.29,"ref":false},
+  {"n":"Leesville 0","kv":138.0,"sub":47,"x":46.05,"y":-32.97,"load":0.0,"ref":false},
+  {"n":"Leesville 1","kv":138.0,"sub":47,"x":43.23,"y":-35.79,"load":45.99,"ref":false},
+  {"n":"Langley 0","kv":138.0,"sub":48,"x":8.31,"y":-78.44,"load":0.0,"ref":false},
+  {"n":"Langley 1","kv":138.0,"sub":48,"x":4.97,"y":-79.33,"load":5.06,"ref":false},
+  {"n":"Langley 2","kv":138.0,"sub":48,"x":7.42,"y":-81.78,"load":3.1,"ref":false},
+  {"n":"Donalds 0","kv":138.0,"sub":49,"x":-35.87,"y":15.83,"load":0.0,"ref":false},
+  {"n":"Donalds 1","kv":138.0,"sub":49,"x":-38.69,"y":13.01,"load":8.83,"ref":false},
+  {"n":"Greenville 7 0","kv":138.0,"sub":50,"x":-41.39,"y":70.17,"load":0.0,"ref":false},
+  {"n":"Greenville 7 1","kv":138.0,"sub":50,"x":-44.21,"y":67.35,"load":31.65,"ref":false},
+  {"n":"Columbia 9 0","kv":138.0,"sub":51,"x":91.15,"y":-20.77,"load":0.0,"ref":false},
+  {"n":"Columbia 9 1","kv":138.0,"sub":51,"x":88.33,"y":-23.59,"load":53.36,"ref":false},
+  {"n":"Salem 3 0","kv":345.0,"sub":52,"x":-96.61,"y":87.91,"load":0.0,"ref":false},
+  {"n":"Salem 3 1","kv":138.0,"sub":52,"x":-98.54,"y":88.43,"load":0.0,"ref":false},
+  {"n":"Salem 3 2","kv":13.8,"sub":52,"x":-99.95,"y":87.02,"load":0.0,"ref":false},
+  {"n":"Salem 3 3","kv":13.8,"sub":52,"x":-99.43,"y":85.09,"load":0.0,"ref":false},
+  {"n":"Salem 3 4","kv":13.8,"sub":52,"x":-97.5,"y":84.57,"load":0.0,"ref":false},
+  {"n":"Salem 3 5","kv":13.8,"sub":52,"x":-96.09,"y":85.98,"load":0.0,"ref":false},
+  {"n":"Greenville 6 0","kv":138.0,"sub":53,"x":-39.55,"y":61.3,"load":0.0,"ref":false},
+  {"n":"Greenville 6 1","kv":138.0,"sub":53,"x":-42.37,"y":58.48,"load":103.24,"ref":false},
+  {"n":"Cowpens 0","kv":138.0,"sub":54,"x":13.84,"y":92.35,"load":0.0,"ref":false},
+  {"n":"Cowpens 1","kv":138.0,"sub":54,"x":11.02,"y":89.53,"load":25.2,"ref":false},
+  {"n":"Westminster 2 0","kv":138.0,"sub":55,"x":-110.42,"y":47.99,"load":0.0,"ref":false},
+  {"n":"Westminster 2 1","kv":138.0,"sub":55,"x":-113.24,"y":45.17,"load":42.65,"ref":false},
+  {"n":"Saint Matthews 0","kv":138.0,"sub":56,"x":106.79,"y":-58.48,"load":0.0,"ref":false},
+  {"n":"Saint Matthews 1","kv":138.0,"sub":56,"x":103.97,"y":-61.3,"load":26.76,"ref":false},
+  {"n":"Greenwood 2 0","kv":138.0,"sub":57,"x":-18.38,"y":2.52,"load":0.0,"ref":false},
+  {"n":"Greenwood 2 1","kv":138.0,"sub":57,"x":-21.2,"y":-0.3,"load":78.71,"ref":false},
+  {"n":"Fingerville 0","kv":138.0,"sub":58,"x":-4.57,"y":102.33,"load":0.0,"ref":false},
+  {"n":"Fingerville 1","kv":138.0,"sub":58,"x":-7.39,"y":99.51,"load":0.26,"ref":false},
+  {"n":"Rock Hill 2 0","kv":138.0,"sub":59,"x":80.1,"y":83.48,"load":0.0,"ref":false},
+  {"n":"Rock Hill 2 1","kv":138.0,"sub":59,"x":77.28,"y":80.66,"load":161.34,"ref":false},
+  {"n":"York 2 0","kv":138.0,"sub":60,"x":81.02,"y":92.35,"load":0.0,"ref":false},
+  {"n":"York 2 1","kv":13.8,"sub":60,"x":77.68,"y":91.46,"load":0.0,"ref":false},
+  {"n":"York 2 2","kv":13.8,"sub":60,"x":80.13,"y":89.01,"load":0.0,"ref":false},
+  {"n":"Chapin 0","kv":345.0,"sub":61,"x":56.17,"y":-9.68,"load":0.0,"ref":false},
+  {"n":"Chapin 1","kv":138.0,"sub":61,"x":52.83,"y":-10.57,"load":0.0,"ref":false},
+  {"n":"Chapin 2","kv":138.0,"sub":61,"x":55.28,"y":-13.02,"load":57.42,"ref":false},
+  {"n":"Modoc 0","kv":138.0,"sub":62,"x":-18.38,"y":-51.82,"load":0.0,"ref":false},
+  {"n":"Modoc 1","kv":138.0,"sub":62,"x":-21.2,"y":-54.64,"load":1.5,"ref":false},
+  {"n":"Spartanburg 5 0","kv":345.0,"sub":63,"x":-5.49,"y":79.04,"load":0.0,"ref":false},
+  {"n":"Spartanburg 5 1","kv":138.0,"sub":63,"x":-8.83,"y":78.15,"load":0.0,"ref":false},
+  {"n":"Spartanburg 5 2","kv":138.0,"sub":63,"x":-6.38,"y":75.7,"load":93.15,"ref":false},
+  {"n":"Boiling Springs 0","kv":138.0,"sub":64,"x":-2.73,"y":91.24,"load":0.0,"ref":false},
+  {"n":"Boiling Springs 1","kv":138.0,"sub":64,"x":-5.55,"y":88.42,"load":66.84,"ref":false},
+  {"n":"Greenville 5 0","kv":138.0,"sub":65,"x":-32.18,"y":71.28,"load":0.0,"ref":false},
+  {"n":"Greenville 5 1","kv":138.0,"sub":65,"x":-35.0,"y":68.46,"load":105.45,"ref":false},
+  {"n":"Pelion 0","kv":138.0,"sub":66,"x":62.62,"y":-50.71,"load":0.0,"ref":false},
+  {"n":"Pelion 1","kv":138.0,"sub":66,"x":59.8,"y":-53.53,"load":22.85,"ref":false},
+  {"n":"Graniteville 0","kv":138.0,"sub":67,"x":8.31,"y":-71.78,"load":0.0,"ref":false},
+  {"n":"Graniteville 1","kv":138.0,"sub":67,"x":5.49,"y":-74.6,"load":25.95,"ref":false},
+  {"n":"Irmo 0","kv":345.0,"sub":68,"x":68.14,"y":-8.57,"load":0.0,"ref":false},
+  {"n":"Irmo 1","kv":138.0,"sub":68,"x":64.8,"y":-9.46,"load":0.0,"ref":false},
+  {"n":"Irmo 2","kv":138.0,"sub":68,"x":67.25,"y":-11.91,"load":98.15,"ref":false},
+  {"n":"Salem 2 0","kv":345.0,"sub":69,"x":-88.33,"y":82.37,"load":0.0,"ref":false},
+  {"n":"Salem 2 1","kv":138.0,"sub":69,"x":-90.65,"y":82.74,"load":0.0,"ref":false},
+  {"n":"Salem 2 2","kv":13.8,"sub":69,"x":-91.72,"y":80.65,"load":0.0,"ref":false},
+  {"n":"Salem 2 3","kv":13.8,"sub":69,"x":-90.05,"y":78.98,"load":0.0,"ref":false},
+  {"n":"Salem 2 4","kv":13.8,"sub":69,"x":-87.96,"y":80.05,"load":0.0,"ref":false},
+  {"n":"West Union 0","kv":138.0,"sub":70,"x":-97.53,"y":62.41,"load":0.0,"ref":false},
+  {"n":"West Union 1","kv":138.0,"sub":70,"x":-100.35,"y":59.59,"load":12.38,"ref":false},
+  {"n":"Cross Hill 0","kv":138.0,"sub":71,"x":-0.89,"y":16.94,"load":0.0,"ref":false},
+  {"n":"Cross Hill 1","kv":138.0,"sub":71,"x":-4.23,"y":16.05,"load":3.14,"ref":false},
+  {"n":"Cross Hill 2","kv":138.0,"sub":71,"x":-1.78,"y":13.6,"load":7.3,"ref":false},
+  {"n":"Fort Lawn 0","kv":345.0,"sub":72,"x":94.83,"y":54.64,"load":0.0,"ref":false},
+  {"n":"Fort Lawn 1","kv":138.0,"sub":72,"x":92.01,"y":54.64,"load":0.0,"ref":false},
+  {"n":"Fort Lawn 2","kv":138.0,"sub":72,"x":92.01,"y":51.82,"load":8.78,"ref":false},
+  {"n":"Fort Lawn 3","kv":138.0,"sub":72,"x":94.83,"y":51.82,"load":6.81,"ref":false},
+  {"n":"North 0","kv":138.0,"sub":73,"x":80.1,"y":-65.13,"load":0.0,"ref":false},
+  {"n":"North 1","kv":138.0,"sub":73,"x":77.28,"y":-67.95,"load":14.14,"ref":false},
+  {"n":"Anderson 3 0","kv":138.0,"sub":74,"x":-74.52,"y":38.01,"load":0.0,"ref":false},
+  {"n":"Anderson 3 1","kv":138.0,"sub":74,"x":-77.34,"y":35.19,"load":82.61,"ref":false},
+  {"n":"Blacksburg 2 0","kv":138.0,"sub":75,"x":44.21,"y":100.11,"load":0.0,"ref":false},
+  {"n":"Blacksburg 2 1","kv":138.0,"sub":75,"x":41.39,"y":97.29,"load":30.18,"ref":false},
+  {"n":"Liberty 0","kv":138.0,"sub":76,"x":-68.08,"y":61.3,"load":0.0,"ref":false},
+  {"n":"Liberty 1","kv":138.0,"sub":76,"x":-70.9,"y":58.48,"load":45.35,"ref":false},
+  {"n":"Elloree 0","kv":138.0,"sub":77,"x":125.2,"y":-76.22,"load":0.0,"ref":false},
+  {"n":"Elloree 1","kv":138.0,"sub":77,"x":122.38,"y":-79.04,"load":11.05,"ref":false},
+  {"n":"Wagener 0","kv":138.0,"sub":78,"x":48.81,"y":-61.8,"load":0.0,"ref":false},
+  {"n":"Wagener 1","kv":138.0,"sub":78,"x":45.99,"y":-64.62,"load":14.07,"ref":false},
+  {"n":"Trenton 0","kv":138.0,"sub":79,"x":9.23,"y":-58.48,"load":0.0,"ref":false},
+  {"n":"Trenton 1","kv":138.0,"sub":79,"x":6.41,"y":-61.3,"load":16.44,"ref":false},
+  {"n":"Batesburg 0","kv":138.0,"sub":80,"x":36.84,"y":-38.51,"load":0.0,"ref":false},
+  {"n":"Batesburg 1","kv":138.0,"sub":80,"x":34.02,"y":-41.33,"load":28.69,"ref":false},
+  {"n":"Columbia 8 0","kv":345.0,"sub":81,"x":67.22,"y":-17.44,"load":0.0,"ref":false},
+  {"n":"Columbia 8 1","kv":138.0,"sub":81,"x":64.9,"y":-17.07,"load":0.0,"ref":false},
+  {"n":"Columbia 8 2","kv":13.8,"sub":81,"x":65.5,"y":-20.83,"load":0.0,"ref":false},
+  {"n":"Columbia 8 3","kv":13.8,"sub":81,"x":67.59,"y":-19.76,"load":0.0,"ref":false},
+  {"n":"Columbia 8 4","kv":138.0,"sub":81,"x":63.83,"y":-19.16,"load":86.39,"ref":false},
+  {"n":"Little Mountain 0","kv":138.0,"sub":82,"x":59.85,"y":0.3,"load":0.0,"ref":false},
+  {"n":"Little Mountain 1","kv":138.0,"sub":82,"x":57.03,"y":-2.52,"load":8.89,"ref":false},
+  {"n":"Clinton 0","kv":138.0,"sub":83,"x":12.91,"y":22.48,"load":0.0,"ref":false},
+  {"n":"Clinton 1","kv":138.0,"sub":83,"x":9.57,"y":21.59,"load":4.69,"ref":false},
+  {"n":"Clinton 2","kv":138.0,"sub":83,"x":12.02,"y":19.14,"load":45.67,"ref":false},
+  {"n":"Warrenville 0","kv":138.0,"sub":84,"x":11.07,"y":-77.33,"load":0.0,"ref":false},
+  {"n":"Warrenville 1","kv":138.0,"sub":84,"x":7.73,"y":-78.22,"load":3.01,"ref":false},
+  {"n":"Warrenville 2","kv":138.0,"sub":84,"x":10.18,"y":-80.67,"load":22.57,"ref":false},
+  {"n":"Simpsonville 1 0","kv":138.0,"sub":85,"x":-31.26,"y":52.42,"load":0.0,"ref":false},
+  {"n":"Simpsonville 1 1","kv":138.0,"sub":85,"x":-34.08,"y":49.6,"load":81.85,"ref":false},
+  {"n":"Duncan 0","kv":138.0,"sub":86,"x":-14.7,"y":71.28,"load":0.0,"ref":false},
+  {"n":"Duncan 1","kv":138.0,"sub":86,"x":-17.52,"y":68.46,"load":34.28,"ref":false},
+  {"n":"North Augusta 1 0","kv":138.0,"sub":87,"x":0.95,"y":-76.22,"load":0.0,"ref":false},
+  {"n":"North Augusta 1 1","kv":138.0,"sub":87,"x":-1.87,"y":-79.04,"load":97.48,"ref":false},
+  {"n":"Greenwood 1 0","kv":138.0,"sub":88,"x":-18.38,"y":-8.57,"load":0.0,"ref":false},
+  {"n":"Greenwood 1 1","kv":138.0,"sub":88,"x":-21.2,"y":-11.39,"load":84.48,"ref":false},
+  {"n":"Belton 1 0","kv":138.0,"sub":89,"x":-48.75,"y":33.57,"load":0.0,"ref":false},
+  {"n":"Belton 1 1","kv":138.0,"sub":89,"x":-51.57,"y":30.75,"load":55.1,"ref":false},
+  {"n":"Vaucluse 0","kv":138.0,"sub":90,"x":11.99,"y":-67.35,"load":0.0,"ref":false},
+  {"n":"Vaucluse 1","kv":138.0,"sub":90,"x":9.17,"y":-70.17,"load":0.33,"ref":false},
+  {"n":"Union 3 0","kv":345.0,"sub":91,"x":46.05,"y":49.1,"load":0.0,"ref":false},
+  {"n":"Union 3 1","kv":138.0,"sub":91,"x":44.12,"y":49.62,"load":0.0,"ref":false},
+  {"n":"Union 3 2","kv":13.8,"sub":91,"x":42.71,"y":48.21,"load":0.0,"ref":false},
+  {"n":"Union 3 3","kv":13.8,"sub":91,"x":43.23,"y":46.28,"load":0.0,"ref":false},
+  {"n":"Union 3 4","kv":13.8,"sub":91,"x":45.16,"y":45.76,"load":0.0,"ref":false},
+  {"n":"Union 3 5","kv":13.8,"sub":91,"x":46.57,"y":47.17,"load":0.0,"ref":false},
+  {"n":"Mountain Rest 0","kv":138.0,"sub":92,"x":-111.34,"y":71.28,"load":0.0,"ref":false},
+  {"n":"Mountain Rest 1","kv":138.0,"sub":92,"x":-114.16,"y":68.46,"load":5.42,"ref":false},
+  {"n":"Pickens 0","kv":138.0,"sub":93,"x":-71.76,"y":79.04,"load":0.0,"ref":false},
+  {"n":"Pickens 1","kv":138.0,"sub":93,"x":-74.58,"y":76.22,"load":54.09,"ref":false},
+  {"n":"Westminster 1 0","kv":138.0,"sub":94,"x":-101.21,"y":24.7,"load":0.0,"ref":false},
+  {"n":"Westminster 1 1","kv":13.8,"sub":94,"x":-104.03,"y":21.88,"load":0.0,"ref":false},
+  {"n":"West Columbia 3 0","kv":345.0,"sub":95,"x":73.66,"y":-30.75,"load":0.0,"ref":false},
+  {"n":"West Columbia 3 1","kv":138.0,"sub":95,"x":70.32,"y":-31.64,"load":0.0,"ref":false},
+  {"n":"West Columbia 3 2","kv":138.0,"sub":95,"x":72.77,"y":-34.09,"load":59.96,"ref":false},
+  {"n":"Ward 0","kv":345.0,"sub":96,"x":22.12,"y":-35.19,"load":0.0,"ref":false},
+  {"n":"Ward 1","kv":138.0,"sub":96,"x":18.78,"y":-36.08,"load":0.0,"ref":false},
+  {"n":"Ward 2","kv":138.0,"sub":96,"x":21.23,"y":-38.53,"load":2.71,"ref":false},
+  {"n":"Moore 0","kv":138.0,"sub":97,"x":-6.41,"y":72.39,"load":0.0,"ref":false},
+  {"n":"Moore 1","kv":138.0,"sub":97,"x":-9.23,"y":69.57,"load":39.13,"ref":false},
+  {"n":"Williston 0","kv":138.0,"sub":98,"x":48.81,"y":-90.64,"load":0.0,"ref":false},
+  {"n":"Williston 1","kv":138.0,"sub":98,"x":45.99,"y":-93.46,"load":19.74,"ref":false},
+  {"n":"Columbia 7 0","kv":138.0,"sub":99,"x":87.47,"y":-25.21,"load":0.0,"ref":false},
+  {"n":"Columbia 7 1","kv":138.0,"sub":99,"x":84.65,"y":-28.03,"load":74.47,"ref":false},
+  {"n":"Waterloo 0","kv":138.0,"sub":100,"x":-12.86,"y":13.61,"load":0.0,"ref":false},
+  {"n":"Waterloo 1","kv":138.0,"sub":100,"x":-15.68,"y":10.79,"load":11.83,"ref":false},
+  {"n":"Blacksburg 1 0","kv":345.0,"sub":101,"x":47.89,"y":104.55,"load":0.0,"ref":false},
+  {"n":"Blacksburg 1 1","kv":138.0,"sub":101,"x":45.57,"y":104.92,"load":0.0,"ref":false},
+  {"n":"Blacksburg 1 2","kv":13.8,"sub":101,"x":44.5,"y":102.83,"load":0.0,"ref":false},
+  {"n":"Blacksburg 1 3","kv":13.8,"sub":101,"x":46.17,"y":101.16,"load":0.0,"ref":false},
+  {"n":"Blacksburg 1 4","kv":13.8,"sub":101,"x":48.26,"y":102.23,"load":0.0,"ref":false},
+  {"n":"Taylors 0","kv":138.0,"sub":102,"x":-34.94,"y":85.69,"load":0.0,"ref":false},
+  {"n":"Taylors 1","kv":138.0,"sub":102,"x":-37.76,"y":82.87,"load":118.68,"ref":false},
+  {"n":"Greenville 4 0","kv":138.0,"sub":103,"x":-37.71,"y":72.39,"load":0.0,"ref":false},
+  {"n":"Greenville 4 1","kv":13.8,"sub":103,"x":-40.81,"y":72.04,"load":0.0,"ref":false},
+  {"n":"Greenville 4 2","kv":13.8,"sub":103,"x":-41.01,"y":70.32,"load":0.0,"ref":false},
+  {"n":"Greenville 4 3","kv":13.8,"sub":103,"x":-39.78,"y":69.09,"load":0.0,"ref":false},
+  {"n":"Greenville 4 4","kv":13.8,"sub":103,"x":-38.06,"y":69.29,"load":0.0,"ref":false},
+  {"n":"Greenville 4 5","kv":13.8,"sub":103,"x":-37.13,"y":70.76,"load":0.0,"ref":false},
+  {"n":"Greenville 4 6","kv":138.0,"sub":103,"x":-39.34,"y":72.97,"load":8.16,"ref":false},
+  {"n":"Salem 1 0","kv":138.0,"sub":104,"x":-94.77,"y":81.26,"load":0.0,"ref":false},
+  {"n":"Salem 1 1","kv":138.0,"sub":104,"x":-97.59,"y":78.44,"load":18.68,"ref":false},
+  {"n":"Columbia 6 0","kv":345.0,"sub":105,"x":83.78,"y":-26.32,"load":0.0,"ref":false},
+  {"n":"Columbia 6 1","kv":138.0,"sub":105,"x":81.46,"y":-25.95,"load":0.0,"ref":false},
+  {"n":"Columbia 6 2","kv":13.8,"sub":105,"x":82.06,"y":-29.71,"load":0.0,"ref":false},
+  {"n":"Columbia 6 3","kv":13.8,"sub":105,"x":84.15,"y":-28.64,"load":0.0,"ref":false},
+  {"n":"Columbia 6 4","kv":138.0,"sub":105,"x":80.39,"y":-28.04,"load":61.78,"ref":false},
+  {"n":"Aiken 1 0","kv":138.0,"sub":106,"x":23.96,"y":-88.42,"load":0.0,"ref":false},
+  {"n":"Aiken 1 1","kv":138.0,"sub":106,"x":21.14,"y":-91.24,"load":117.15,"ref":false},
+  {"n":"Pomaria 0","kv":138.0,"sub":107,"x":48.81,"y":12.5,"load":0.0,"ref":false},
+  {"n":"Pomaria 1","kv":138.0,"sub":107,"x":45.99,"y":9.68,"load":6.8,"ref":false},
+  {"n":"Ridge Spring 0","kv":345.0,"sub":108,"x":24.88,"y":-48.49,"load":0.0,"ref":false},
+  {"n":"Ridge Spring 1","kv":138.0,"sub":108,"x":21.54,"y":-49.38,"load":0.0,"ref":false},
+  {"n":"Ridge Spring 2","kv":138.0,"sub":108,"x":23.99,"y":-51.83,"load":9.49,"ref":false},
+  {"n":"Gaffney 1 0","kv":138.0,"sub":109,"x":31.32,"y":94.57,"load":0.0,"ref":false},
+  {"n":"Gaffney 1 1","kv":13.8,"sub":109,"x":28.5,"y":91.75,"load":0.0,"ref":false},
+  {"n":"Columbia 5 0","kv":138.0,"sub":110,"x":84.7,"y":-25.21,"load":0.0,"ref":false},
+  {"n":"Columbia 5 1","kv":138.0,"sub":110,"x":81.36,"y":-26.1,"load":0.41,"ref":false},
+  {"n":"Columbia 5 2","kv":138.0,"sub":110,"x":83.81,"y":-28.55,"load":5.77,"ref":false},
+  {"n":"Marietta 0","kv":138.0,"sub":111,"x":-53.35,"y":103.44,"load":0.0,"ref":false},
+  {"n":"Marietta 1","kv":138.0,"sub":111,"x":-56.17,"y":100.62,"load":16.94,"ref":false},
+  {"n":"Anderson 2 0","kv":138.0,"sub":112,"x":-60.72,"y":32.46,"load":0.0,"ref":false},
+  {"n":"Anderson 2 1","kv":138.0,"sub":112,"x":-63.54,"y":29.64,"load":117.3,"ref":false},
+  {"n":"Saluda 0","kv":138.0,"sub":113,"x":15.68,"y":-19.66,"load":0.0,"ref":false},
+  {"n":"Saluda 1","kv":138.0,"sub":113,"x":12.86,"y":-22.48,"load":32.65,"ref":false},
+  {"n":"Fair Play 0","kv":138.0,"sub":114,"x":-96.61,"y":33.57,"load":0.0,"ref":false},
+  {"n":"Fair Play 1","kv":138.0,"sub":114,"x":-99.43,"y":30.75,"load":8.27,"ref":false},
+  {"n":"Hopkins 0","kv":138.0,"sub":115,"x":116.0,"y":-30.75,"load":0.0,"ref":false},
+  {"n":"Hopkins 1","kv":138.0,"sub":115,"x":113.18,"y":-33.57,"load":58.11,"ref":false},
+  {"n":"Sunset 0","kv":138.0,"sub":116,"x":-81.88,"y":85.69,"load":0.0,"ref":false},
+  {"n":"Sunset 1","kv":138.0,"sub":116,"x":-84.7,"y":82.87,"load":3.69,"ref":false},
+  {"n":"Salley 0","kv":138.0,"sub":117,"x":58.01,"y":-68.46,"load":0.0,"ref":false},
+  {"n":"Salley 1","kv":138.0,"sub":117,"x":55.19,"y":-71.28,"load":7.62,"ref":false},
+  {"n":"Edgefield 0","kv":138.0,"sub":118,"x":-4.57,"y":-44.06,"load":0.0,"ref":false},
+  {"n":"Edgefield 1","kv":138.0,"sub":118,"x":-7.39,"y":-46.88,"load":25.6,"ref":false},
+  {"n":"Buffalo 0","kv":138.0,"sub":119,"x":19.36,"y":54.64,"load":0.0,"ref":false},
+  {"n":"Buffalo 1","kv":138.0,"sub":119,"x":16.54,"y":51.82,"load":7.79,"ref":false},
+  {"n":"Ware Shoals 0","kv":345.0,"sub":120,"x":-24.82,"y":21.37,"load":0.0,"ref":false},
+  {"n":"Ware Shoals 1","kv":138.0,"sub":120,"x":-28.16,"y":20.48,"load":0.0,"ref":false},
+  {"n":"Ware Shoals 2","kv":138.0,"sub":120,"x":-25.71,"y":18.03,"load":14.57,"ref":false},
+  {"n":"York 1 0","kv":138.0,"sub":121,"x":69.98,"y":83.48,"load":0.0,"ref":false},
+  {"n":"York 1 1","kv":13.8,"sub":121,"x":67.16,"y":80.66,"load":0.0,"ref":false},
+  {"n":"York 1 2","kv":13.8,"sub":121,"x":69.98,"y":80.66,"load":0.0,"ref":false},
+  {"n":"York 1 3","kv":138.0,"sub":121,"x":67.16,"y":83.48,"load":86.76,"ref":false},
+  {"n":"Piedmont 0","kv":138.0,"sub":122,"x":-46.91,"y":53.53,"load":0.0,"ref":false},
+  {"n":"Piedmont 1","kv":13.8,"sub":122,"x":-49.73,"y":50.71,"load":0.0,"ref":false},
+  {"n":"Piedmont 2","kv":13.8,"sub":122,"x":-46.91,"y":50.71,"load":0.0,"ref":false},
+  {"n":"Piedmont 3","kv":138.0,"sub":122,"x":-49.73,"y":53.53,"load":76.04,"ref":false},
+  {"n":"Calhoun Falls 0","kv":138.0,"sub":123,"x":-52.43,"y":-22.99,"load":0.0,"ref":false},
+  {"n":"Calhoun Falls 1","kv":138.0,"sub":123,"x":-55.25,"y":-25.81,"load":9.03,"ref":false},
+  {"n":"Anderson 1 0","kv":138.0,"sub":124,"x":-61.64,"y":24.7,"load":0.0,"ref":false},
+  {"n":"Anderson 1 1","kv":138.0,"sub":124,"x":-64.46,"y":21.88,"load":43.83,"ref":false},
+  {"n":"Jackson 0","kv":138.0,"sub":125,"x":13.84,"y":-101.73,"load":0.0,"ref":false},
+  {"n":"Jackson 1","kv":138.0,"sub":125,"x":11.02,"y":-104.55,"load":12.44,"ref":false},
+  {"n":"Cross Anchor 0","kv":138.0,"sub":126,"x":10.15,"y":47.99,"load":0.0,"ref":false},
+  {"n":"Cross Anchor 1","kv":138.0,"sub":126,"x":7.33,"y":45.17,"load":0.43,"ref":false},
+  {"n":"Hickory Grove 0","kv":138.0,"sub":127,"x":46.05,"y":81.26,"load":0.0,"ref":false},
+  {"n":"Hickory Grove 1","kv":138.0,"sub":127,"x":43.23,"y":78.44,"load":3.75,"ref":false},
+  {"n":"Great Falls 2 0","kv":138.0,"sub":128,"x":97.59,"y":42.44,"load":0.0,"ref":false},
+  {"n":"Great Falls 2 1","kv":13.8,"sub":128,"x":94.77,"y":39.62,"load":0.0,"ref":false},
+  {"n":"Columbia 4 0","kv":138.0,"sub":129,"x":90.23,"y":-14.12,"load":0.0,"ref":false},
+  {"n":"Columbia 4 1","kv":138.0,"sub":129,"x":87.41,"y":-16.94,"load":150.42,"ref":false},
+  {"n":"Mauldin 0","kv":138.0,"sub":130,"x":-32.18,"y":62.41,"load":0.0,"ref":false},
+  {"n":"Mauldin 1","kv":138.0,"sub":130,"x":-35.0,"y":59.59,"load":45.27,"ref":false},
+  {"n":"Greenville 3 0","kv":138.0,"sub":131,"x":-34.94,"y":65.73,"load":0.0,"ref":false},
+  {"n":"Greenville 3 1","kv":138.0,"sub":131,"x":-37.76,"y":62.91,"load":103.46,"ref":false},
+  {"n":"Columbia 3 0","kv":138.0,"sub":132,"x":77.34,"y":-18.55,"load":0.0,"ref":false},
+  {"n":"Columbia 3 1","kv":138.0,"sub":132,"x":74.52,"y":-21.37,"load":121.07,"ref":false},
+  {"n":"Pendleton 0","kv":138.0,"sub":133,"x":-70.84,"y":46.88,"load":0.0,"ref":false},
+  {"n":"Pendleton 1","kv":138.0,"sub":133,"x":-73.66,"y":44.06,"load":26.02,"ref":false},
+  {"n":"Spartanburg 4 0","kv":138.0,"sub":134,"x":10.15,"y":81.26,"load":0.0,"ref":false},
+  {"n":"Spartanburg 4 1","kv":138.0,"sub":134,"x":7.33,"y":78.44,"load":57.17,"ref":false},
+  {"n":"Converse 0","kv":345.0,"sub":135,"x":11.07,"y":84.59,"load":0.0,"ref":false},
+  {"n":"Converse 1","kv":138.0,"sub":135,"x":8.25,"y":84.59,"load":0.0,"ref":false},
+  {"n":"Converse 2","kv":138.0,"sub":135,"x":8.25,"y":81.77,"load":0.5,"ref":false},
+  {"n":"Converse 3","kv":138.0,"sub":135,"x":11.07,"y":81.77,"load":0.83,"ref":false},
+  {"n":"Blackstock 0","kv":138.0,"sub":136,"x":77.34,"y":33.57,"load":0.0,"ref":false},
+  {"n":"Blackstock 1","kv":138.0,"sub":136,"x":74.52,"y":30.75,"load":5.67,"ref":false},
+  {"n":"Fort Mill 3 0","kv":138.0,"sub":137,"x":88.39,"y":92.35,"load":0.0,"ref":false},
+  {"n":"Fort Mill 3 1","kv":138.0,"sub":137,"x":85.57,"y":89.53,"load":75.1,"ref":false},
+  {"n":"Landrum 0","kv":138.0,"sub":138,"x":-30.34,"y":102.33,"load":0.0,"ref":false},
+  {"n":"Landrum 1","kv":138.0,"sub":138,"x":-33.16,"y":99.51,"load":24.22,"ref":false},
+  {"n":"Silverstreet 0","kv":138.0,"sub":139,"x":16.6,"y":1.41,"load":0.0,"ref":false},
+  {"n":"Silverstreet 1","kv":138.0,"sub":139,"x":13.26,"y":0.52,"load":2.51,"ref":false},
+  {"n":"Silverstreet 2","kv":138.0,"sub":139,"x":15.71,"y":-1.93,"load":2.43,"ref":false},
+  {"n":"Orangeburg 0","kv":138.0,"sub":140,"x":97.59,"y":-71.78,"load":0.0,"ref":false},
+  {"n":"Orangeburg 1","kv":138.0,"sub":140,"x":94.77,"y":-74.6,"load":47.58,"ref":false},
+  {"n":"Greenville 2 0","kv":138.0,"sub":141,"x":-46.91,"y":67.95,"load":0.0,"ref":false},
+  {"n":"Greenville 2 1","kv":138.0,"sub":141,"x":-49.73,"y":65.13,"load":86.4,"ref":false},
+  {"n":"Chappells 1 0","kv":138.0,"sub":142,"x":4.63,"y":-5.24,"load":0.0,"ref":false},
+  {"n":"Chappells 1 1","kv":13.8,"sub":142,"x":2.31,"y":-4.87,"load":0.0,"ref":false},
+  {"n":"Chappells 1 2","kv":13.8,"sub":142,"x":1.24,"y":-6.96,"load":0.0,"ref":false},
+  {"n":"Chappells 1 3","kv":13.8,"sub":142,"x":2.91,"y":-8.63,"load":0.0,"ref":false},
+  {"n":"Chappells 1 4","kv":13.8,"sub":142,"x":5.0,"y":-7.56,"load":0.0,"ref":false},
+  {"n":"Ridgeway 2 0","kv":138.0,"sub":143,"x":98.51,"y":12.5,"load":0.0,"ref":false},
+  {"n":"Ridgeway 2 1","kv":138.0,"sub":143,"x":95.69,"y":9.68,"load":19.97,"ref":false},
+  {"n":"Fountain Inn 0","kv":138.0,"sub":144,"x":-22.06,"y":50.21,"load":0.0,"ref":false},
+  {"n":"Fountain Inn 1","kv":138.0,"sub":144,"x":-24.88,"y":47.39,"load":55.73,"ref":false},
+  {"n":"Starr 0","kv":138.0,"sub":145,"x":-70.84,"y":18.05,"load":0.0,"ref":false},
+  {"n":"Starr 1","kv":138.0,"sub":145,"x":-73.66,"y":15.23,"load":14.59,"ref":false},
+  {"n":"Spartanburg 3 0","kv":138.0,"sub":146,"x":-16.54,"y":86.8,"load":0.0,"ref":false},
+  {"n":"Spartanburg 3 1","kv":13.8,"sub":146,"x":-19.93,"y":85.08,"load":0.0,"ref":false},
+  {"n":"Spartanburg 3 2","kv":13.8,"sub":146,"x":-18.26,"y":83.41,"load":0.0,"ref":false},
+  {"n":"Spartanburg 3 3","kv":13.8,"sub":146,"x":-16.17,"y":84.48,"load":0.0,"ref":false},
+  {"n":"Spartanburg 3 4","kv":138.0,"sub":146,"x":-18.86,"y":87.17,"load":30.44,"ref":false},
+  {"n":"Gaston 2 0","kv":138.0,"sub":147,"x":79.18,"y":-42.95,"load":0.0,"ref":false},
+  {"n":"Gaston 2 1","kv":138.0,"sub":147,"x":76.36,"y":-45.77,"load":56.49,"ref":false},
+  {"n":"Six Mile 0","kv":138.0,"sub":148,"x":-82.8,"y":67.95,"load":0.0,"ref":false},
+  {"n":"Six Mile 1","kv":138.0,"sub":148,"x":-85.62,"y":65.13,"load":11.45,"ref":false},
+  {"n":"Seneca 1 0","kv":138.0,"sub":149,"x":-90.17,"y":59.08,"load":0.0,"ref":false},
+  {"n":"Seneca 1 1","kv":138.0,"sub":149,"x":-92.99,"y":56.26,"load":35.6,"ref":false},
+  {"n":"Gilbert 0","kv":345.0,"sub":150,"x":52.49,"y":-30.75,"load":0.0,"ref":false},
+  {"n":"Gilbert 1","kv":138.0,"sub":150,"x":49.15,"y":-31.64,"load":0.0,"ref":false},
+  {"n":"Gilbert 2","kv":138.0,"sub":150,"x":51.6,"y":-34.09,"load":28.84,"ref":false},
+  {"n":"Swansea 0","kv":138.0,"sub":151,"x":83.78,"y":-51.82,"load":0.0,"ref":false},
+  {"n":"Swansea 1","kv":138.0,"sub":151,"x":80.96,"y":-54.64,"load":24.76,"ref":false},
+  {"n":"Inman 0","kv":138.0,"sub":152,"x":-11.02,"y":94.57,"load":0.0,"ref":false},
+  {"n":"Inman 1","kv":138.0,"sub":152,"x":-13.84,"y":91.75,"load":90.39,"ref":false},
+  {"n":"Great Falls 1 0","kv":138.0,"sub":153,"x":95.75,"y":39.12,"load":0.0,"ref":false},
+  {"n":"Great Falls 1 1","kv":138.0,"sub":153,"x":92.93,"y":36.3,"load":13.01,"ref":false},
+  {"n":"Whitmire 0","kv":138.0,"sub":154,"x":32.24,"y":30.24,"load":0.0,"ref":false},
+  {"n":"Whitmire 1","kv":138.0,"sub":154,"x":29.42,"y":27.42,"load":10.13,"ref":false},
+  {"n":"Gray Court 0","kv":138.0,"sub":155,"x":-15.62,"y":41.33,"load":0.0,"ref":false},
+  {"n":"Gray Court 1","kv":138.0,"sub":155,"x":-18.44,"y":38.51,"load":29.95,"ref":false},
+  {"n":"Williamston 2 0","kv":138.0,"sub":156,"x":-55.19,"y":45.77,"load":0.0,"ref":false},
+  {"n":"Williamston 2 1","kv":138.0,"sub":156,"x":-58.01,"y":42.95,"load":36.62,"ref":false},
+  {"n":"Clemson 0","kv":345.0,"sub":157,"x":-81.88,"y":51.32,"load":0.0,"ref":false},
+  {"n":"Clemson 1","kv":138.0,"sub":157,"x":-82.69,"y":51.82,"load":0.0,"ref":false},
+  {"n":"Clemson 2","kv":13.8,"sub":157,"x":-85.11,"y":50.73,"load":0.0,"ref":false},
+  {"n":"Clemson 3","kv":13.8,"sub":157,"x":-85.29,"y":49.79,"load":0.0,"ref":false},
+  {"n":"Clemson 4","kv":13.8,"sub":157,"x":-85.0,"y":48.88,"load":0.0,"ref":false},
+  {"n":"Clemson 5","kv":13.8,"sub":157,"x":-84.32,"y":48.2,"load":0.0,"ref":false},
+  {"n":"Clemson 6","kv":13.8,"sub":157,"x":-83.41,"y":47.91,"load":0.0,"ref":false},
+  {"n":"Clemson 7","kv":13.8,"sub":157,"x":-82.47,"y":48.09,"load":0.0,"ref":false},
+  {"n":"Clemson 8","kv":13.8,"sub":157,"x":-81.72,"y":48.68,"load":0.0,"ref":false},
+  {"n":"Clemson 9","kv":13.8,"sub":157,"x":-81.32,"y":49.55,"load":0.0,"ref":false},
+  {"n":"Clemson 10","kv":13.8,"sub":157,"x":-81.38,"y":50.51,"load":0.0,"ref":false},
+  {"n":"Clemson 11","kv":138.0,"sub":157,"x":-83.65,"y":51.88,"load":39.95,"ref":false},
+  {"n":"Clemson 12","kv":138.0,"sub":157,"x":-84.52,"y":51.48,"load":16.77,"ref":false},
+  {"n":"Beech Island 2 0","kv":138.0,"sub":158,"x":8.31,"y":-85.09,"load":0.0,"ref":false},
+  {"n":"Beech Island 2 1","kv":138.0,"sub":158,"x":5.49,"y":-87.91,"load":23.03,"ref":false},
+  {"n":"Clover 0","kv":138.0,"sub":159,"x":67.22,"y":99.0,"load":0.0,"ref":false},
+  {"n":"Clover 1","kv":138.0,"sub":159,"x":64.4,"y":96.18,"load":88.35,"ref":false},
+  {"n":"Ninety Six 0","kv":138.0,"sub":160,"x":-2.73,"y":-11.9,"load":0.0,"ref":false},
+  {"n":"Ninety Six 1","kv":138.0,"sub":160,"x":-5.55,"y":-14.72,"load":19.77,"ref":false},
+  {"n":"Mc Connells 0","kv":138.0,"sub":161,"x":65.38,"y":71.28,"load":0.0,"ref":false},
+  {"n":"Mc Connells 1","kv":138.0,"sub":161,"x":62.56,"y":68.46,"load":5.25,"ref":false},
+  {"n":"Beech Island 1 0","kv":345.0,"sub":162,"x":3.71,"y":-86.2,"load":0.0,"ref":false},
+  {"n":"Beech Island 1 1","kv":138.0,"sub":162,"x":2.3,"y":-85.61,"load":0.0,"ref":false},
+  {"n":"Beech Island 1 2","kv":13.8,"sub":162,"x":0.89,"y":-86.2,"load":0.0,"ref":false},
+  {"n":"Beech Island 1 3","kv":13.8,"sub":162,"x":0.3,"y":-87.61,"load":0.0,"ref":false},
+  {"n":"Beech Island 1 4","kv":13.8,"sub":162,"x":0.89,"y":-89.02,"load":0.0,"ref":false},
+  {"n":"Beech Island 1 5","kv":13.8,"sub":162,"x":2.3,"y":-89.61,"load":0.0,"ref":false},
+  {"n":"Beech Island 1 6","kv":13.8,"sub":162,"x":3.71,"y":-89.02,"load":0.0,"ref":false},
+  {"n":"Beech Island 1 7","kv":13.8,"sub":162,"x":4.3,"y":-87.61,"load":0.0,"ref":false},
+  {"n":"Gadsden 0","kv":138.0,"sub":163,"x":111.4,"y":-46.28,"load":0.0,"ref":false},
+  {"n":"Gadsden 1","kv":138.0,"sub":163,"x":108.58,"y":-49.1,"load":6.06,"ref":false},
+  {"n":"Travelers Rest 0","kv":138.0,"sub":164,"x":-49.67,"y":90.13,"load":0.0,"ref":false},
+  {"n":"Travelers Rest 1","kv":138.0,"sub":164,"x":-52.49,"y":87.31,"load":63.62,"ref":false},
+  {"n":"Due West 0","kv":138.0,"sub":165,"x":-44.15,"y":9.17,"load":0.0,"ref":false},
+  {"n":"Due West 1","kv":138.0,"sub":165,"x":-46.97,"y":6.35,"load":5.23,"ref":false},
+  {"n":"Blythewood 0","kv":138.0,"sub":166,"x":87.47,"y":-1.92,"load":0.0,"ref":false},
+  {"n":"Blythewood 1","kv":138.0,"sub":166,"x":84.65,"y":-4.74,"load":49.18,"ref":false},
+  {"n":"Rock Hill 1 0","kv":138.0,"sub":167,"x":85.62,"y":74.6,"load":0.0,"ref":false},
+  {"n":"Rock Hill 1 1","kv":138.0,"sub":167,"x":82.8,"y":71.78,"load":157.1,"ref":false},
+  {"n":"Hodges 0","kv":345.0,"sub":168,"x":-25.74,"y":10.28,"load":0.0,"ref":false},
+  {"n":"Hodges 1","kv":138.0,"sub":168,"x":-29.08,"y":9.39,"load":0.0,"ref":false},
+  {"n":"Hodges 2","kv":138.0,"sub":168,"x":-26.63,"y":6.94,"load":14.43,"ref":false},
+  {"n":"Chesnee 2 0","kv":345.0,"sub":169,"x":-1.81,"y":99.0,"load":0.0,"ref":false},
+  {"n":"Chesnee 2 1","kv":138.0,"sub":169,"x":-2.7,"y":99.52,"load":0.0,"ref":false},
+  {"n":"Chesnee 2 2","kv":13.8,"sub":169,"x":-3.74,"y":99.52,"load":0.0,"ref":false},
+  {"n":"Chesnee 2 3","kv":13.8,"sub":169,"x":-4.63,"y":99.0,"load":0.0,"ref":false},
+  {"n":"Chesnee 2 4","kv":13.8,"sub":169,"x":-5.15,"y":98.11,"load":0.0,"ref":false},
+  {"n":"Chesnee 2 5","kv":13.8,"sub":169,"x":-5.15,"y":97.07,"load":0.0,"ref":false},
+  {"n":"Chesnee 2 6","kv":13.8,"sub":169,"x":-4.63,"y":96.18,"load":0.0,"ref":false},
+  {"n":"Chesnee 2 7","kv":13.8,"sub":169,"x":-3.74,"y":95.66,"load":0.0,"ref":false},
+  {"n":"Chesnee 2 8","kv":13.8,"sub":169,"x":-2.7,"y":95.66,"load":0.0,"ref":false},
+  {"n":"Chesnee 2 9","kv":13.8,"sub":169,"x":-1.81,"y":96.18,"load":0.0,"ref":false},
+  {"n":"Chesnee 2 10","kv":13.8,"sub":169,"x":-1.29,"y":97.07,"load":0.0,"ref":false},
+  {"n":"Chesnee 2 11","kv":13.8,"sub":169,"x":-1.29,"y":98.11,"load":0.0,"ref":false},
+  {"n":"Williamston 1 0","kv":345.0,"sub":170,"x":-45.07,"y":42.44,"load":0.0,"ref":false},
+  {"n":"Williamston 1 1","kv":138.0,"sub":170,"x":-47.39,"y":42.81,"load":0.0,"ref":false},
+  {"n":"Williamston 1 2","kv":13.8,"sub":170,"x":-48.46,"y":40.72,"load":0.0,"ref":false},
+  {"n":"Williamston 1 3","kv":13.8,"sub":170,"x":-46.79,"y":39.05,"load":0.0,"ref":false},
+  {"n":"Williamston 1 4","kv":13.8,"sub":170,"x":-44.7,"y":40.12,"load":0.0,"ref":false},
+  {"n":"Easley 2 0","kv":138.0,"sub":171,"x":-56.11,"y":62.41,"load":0.0,"ref":false},
+  {"n":"Easley 2 1","kv":138.0,"sub":171,"x":-58.93,"y":59.59,"load":88.68,"ref":false},
+  {"n":"Union 2 0","kv":138.0,"sub":172,"x":31.32,"y":51.32,"load":0.0,"ref":false},
+  {"n":"Union 2 1","kv":138.0,"sub":172,"x":28.5,"y":48.5,"load":57.56,"ref":false},
+  {"n":"Arcadia 0","kv":138.0,"sub":173,"x":3.71,"y":83.48,"load":0.0,"ref":false},
+  {"n":"Arcadia 1","kv":138.0,"sub":173,"x":0.37,"y":82.59,"load":1.12,"ref":false},
+  {"n":"Arcadia 2","kv":138.0,"sub":173,"x":2.82,"y":80.14,"load":2.21,"ref":false},
+  {"n":"Catawba 0","kv":138.0,"sub":174,"x":94.34,"y":66.54,"load":11.16,"ref":false},
+  {"n":"Gaston 1 0","kv":345.0,"sub":175,"x":85.62,"y":-38.51,"load":0.0,"ref":false},
+  {"n":"Gaston 1 1","kv":138.0,"sub":175,"x":82.8,"y":-38.51,"load":0.0,"ref":false},
+  {"n":"Gaston 1 2","kv":13.8,"sub":175,"x":82.8,"y":-41.33,"load":0.0,"ref":false},
+  {"n":"Gaston 1 3","kv":13.8,"sub":175,"x":85.62,"y":-41.33,"load":0.0,"ref":false},
+  {"n":"Eastover 1 0","kv":138.0,"sub":176,"x":120.6,"y":-36.3,"load":0.0,"ref":false},
+  {"n":"Eastover 1 1","kv":13.8,"sub":176,"x":117.78,"y":-39.12,"load":0.0,"ref":false},
+  {"n":"Fort Mill 2 0","kv":138.0,"sub":177,"x":92.5,"y":86.5,"load":74.47,"ref":false},
+  {"n":"Campobello 0","kv":138.0,"sub":178,"x":-17.95,"y":98.7,"load":26.34,"ref":false},
+  {"n":"Easley 1 0","kv":138.0,"sub":179,"x":-59.36,"y":72.09,"load":91.72,"ref":false},
+  {"n":"Union 1 0","kv":138.0,"sub":180,"x":27.64,"y":55.75,"load":0.0,"ref":false},
+  {"n":"Union 1 1","kv":13.8,"sub":180,"x":24.82,"y":52.93,"load":0.0,"ref":false},
+  {"n":"Jonesville 0","kv":345.0,"sub":181,"x":27.64,"y":67.95,"load":0.0,"ref":false},
+  {"n":"Jonesville 1","kv":138.0,"sub":181,"x":24.82,"y":65.13,"load":12.52,"ref":false},
+  {"n":"Chesnee 1 0","kv":138.0,"sub":182,"x":2.3,"y":99.81,"load":43.34,"ref":false},
+  {"n":"Norris 0","kv":138.0,"sub":183,"x":-75.93,"y":58.78,"load":0.81,"ref":false},
+  {"n":"Cleveland 0","kv":138.0,"sub":184,"x":-63.97,"y":94.27,"load":3.76,"ref":false},
+  {"n":"Greer 2 0","kv":138.0,"sub":185,"x":-31.75,"y":87.61,"load":128.53,"ref":false},
+  {"n":"Central 0","kv":138.0,"sub":186,"x":-79.61,"y":56.56,"load":42.56,"ref":false},
+  {"n":"Spartanburg 2 0","kv":345.0,"sub":187,"x":10.15,"y":73.5,"load":0.0,"ref":false},
+  {"n":"Spartanburg 2 1","kv":138.0,"sub":187,"x":7.33,"y":70.68,"load":49.71,"ref":false},
+  {"n":"Long Creek 0","kv":138.0,"sub":188,"x":-123.79,"y":58.78,"load":1.0,"ref":false},
+  {"n":"Greenville 1 0","kv":138.0,"sub":189,"x":-46.48,"y":76.52,"load":167.22,"ref":false},
+  {"n":"Peak 0","kv":138.0,"sub":190,"x":55.68,"y":1.11,"load":0.16,"ref":false},
+  {"n":"Columbia 2 0","kv":138.0,"sub":191,"x":86.06,"y":-22.18,"load":59.86,"ref":false},
+  {"n":"Roebuck 0","kv":138.0,"sub":192,"x":7.82,"y":61.0,"load":31.33,"ref":false},
+  {"n":"Sharon 0","kv":138.0,"sub":193,"x":42.8,"y":58.78,"load":9.16,"ref":false},
+  {"n":"Ridgeway 1 0","kv":138.0,"sub":194,"x":115.08,"y":13.61,"load":0.0,"ref":false},
+  {"n":"Ridgeway 1 1","kv":13.8,"sub":194,"x":113.15,"y":14.13,"load":0.0,"ref":false},
+  {"n":"Ridgeway 1 2","kv":13.8,"sub":194,"x":111.74,"y":12.72,"load":0.0,"ref":false},
+  {"n":"Ridgeway 1 3","kv":13.8,"sub":194,"x":112.26,"y":10.79,"load":0.0,"ref":false},
+  {"n":"Ridgeway 1 4","kv":13.8,"sub":194,"x":114.19,"y":10.27,"load":0.0,"ref":false},
+  {"n":"Ridgeway 1 5","kv":13.8,"sub":194,"x":115.6,"y":11.68,"load":0.0,"ref":false},
+  {"n":"West Columbia 2 0","kv":138.0,"sub":195,"x":78.69,"y":-35.49,"load":27.88,"ref":false},
+  {"n":"West Columbia 1 0","kv":138.0,"sub":196,"x":76.85,"y":-25.51,"load":68.54,"ref":false},
+  {"n":"Townville 0","kv":138.0,"sub":197,"x":-86.06,"y":33.27,"load":11.67,"ref":false},
+  {"n":"Greer 1 0","kv":138.0,"sub":198,"x":-29.91,"y":74.3,"load":97.9,"ref":false},
+  {"n":"Plum Branch 0","kv":138.0,"sub":199,"x":-28.07,"y":-51.01,"load":3.68,"ref":false},
+  {"n":"Honea Path 1 0","kv":138.0,"sub":200,"x":-39.12,"y":25.51,"load":29.81,"ref":false},
+  {"n":"Columbia 1 0","kv":138.0,"sub":201,"x":82.37,"y":-14.42,"load":119.53,"ref":false},
+  {"n":"Chester 0","kv":138.0,"sub":202,"x":64.89,"y":54.34,"load":59.54,"ref":false},
+  {"n":"Carlisle 0","kv":138.0,"sub":203,"x":42.37,"y":38.01,"load":4.05,"ref":false},
+  {"n":"Carlisle 1","kv":13.8,"sub":203,"x":39.55,"y":35.19,"load":0.0,"ref":false},
+  {"n":"Spartanburg 1 0","kv":138.0,"sub":204,"x":-2.3,"y":85.39,"load":75.17,"ref":false},
+  {"n":"Fort Mill 1 0","kv":138.0,"sub":205,"x":86.54,"y":89.02,"load":0.0,"ref":false},
+  {"n":"Fort Mill 1 1","kv":13.8,"sub":205,"x":83.2,"y":88.13,"load":0.0,"ref":false},
+  {"n":"Fort Mill 1 2","kv":13.8,"sub":205,"x":85.65,"y":85.68,"load":0.0,"ref":false},
+  {"n":"Lexington 1 0","kv":138.0,"sub":206,"x":63.97,"y":-37.71,"load":122.33,"ref":false},
+  {"n":"Mc Cormick 0","kv":138.0,"sub":207,"x":-28.99,"y":-33.27,"load":23.43,"ref":false}];
+const BR = [[1,0,0.00314,76.5,0],[43,0,0.050257,320.3,0],[420,0,0.051555,320.3,0],[3,2,0.003518,225.1,0],[61,2,0.026098,320.3,0],[2,478,0.069699,320.3,0],[5,4,0.003563,4.5,0],[315,4,0.02348,320.3,0],[400,4,0.04692,320.3,0],[7,6,0.0129,567.0,1],[8,6,0.01362,680.0,1],[8,6,0.01362,680.0,1],[6,231,0.014808,1493.9,0],[6,261,0.013749,1493.9,0],[7,286,0.035786,320.3,0],[7,456,0.018955,320.3,0],[10,9,0.003201,4.0,0],[341,9,0.027123,320.3,0],[9,348,0.01346,320.3,0],[12,11,0.003134,65.5,0],[11,215,0.038048,320.3,0],[11,303,0.021191,320.3,0],[11,440,0.015025,320.3,0],[14,13,0.01122,682.0,1],[15,13,0.01202,596.0,1],[16,13,0.01438,674.0,1],[16,13,0.01438,674.0,1],[17,13,0.05115,340.0,1],[385,13,0.004547,1493.9,0],[385,13,0.00455,1493.9,0],[14,90,0.046085,320.3,0],[14,229,0.104607,320.3,0],[366,14,0.018416,320.3,0],[14,368,0.01701,320.3,0],[14,472,0.084621,320.3,0],[19,18,0.003886,7.5,0],[18,111,0.045345,320.3,0],[192,18,0.021323,320.3,0],[18,271,0.02202,320.3,0],[21,20,0.003174,254.2,0],[20,111,0.048896,320.3,0],[20,195,0.020247,320.3,0],[23,22,0.01764,626.0,1],[150,22,0.002607,1493.9,0],[22,385,0.023851,1493.9,0],[22,463,0.012532,1493.9,0],[22,470,0.007041,1493.9,0],[24,23,0.003629,3.6,0],[25,23,0.003729,29.5,0],[209,23,0.020344,320.3,0],[23,359,0.022714,320.3,0],[27,26,0.003963,108.6,0],[26,67,0.053845,320.3,0],[26,381,0.030912,320.3,0],[29,28,0.003298,157.0,0],[453,28,0.022656,320.3,0],[28,490,0.053837,320.3,0],[31,30,0.003429,15.7,0],[30,84,0.050926,320.3,0],[103,30,0.053062,320.3,0],[30,188,0.0548,320.3,0],[30,204,0.074869,320.3,0],[30,217,0.079446,320.3,0],[266,30,0.047021,320.3,0],[33,32,0.003284,43.4,0],[82,32,0.050764,320.3,0],[111,32,0.067808,320.3,0],[35,34,0.00303,62.9,0],[190,34,0.037042,320.3,0],[34,398,0.054123,320.3,0],[37,36,0.003823,0.2,0],[75,36,0.014156,320.3,0],[36,175,0.02918,320.3,0],[39,38,0.02531,428.0,1],[38,331,0.005786,1493.9,0],[38,427,0.006898,1493.9,0],[40,39,0.003923,97.5,0],[39,130,0.026681,320.3,0],[42,41,0.003119,7.7,0],[80,41,0.02166,320.3,0],[41,190,0.05842,320.3,0],[44,43,0.003876,2.8,0],[43,199,0.019311,320.3,0],[46,45,0.003454,63.0,0],[45,155,0.063482,320.3,0],[237,45,0.030093,320.3,0],[48,47,0.27853,57.0,1],[49,47,0.16356,70.0,1],[50,47,0.003672,0.6,0],[51,47,0.003342,38.0,0],[357,47,0.041283,320.3,0],[418,47,0.044525,320.3,0],[53,52,0.003061,51.3,0],[232,52,0.021667,320.3,0],[52,275,0.014424,320.3,0],[55,54,0.00331,3.1,0],[54,65,0.041575,320.3,0],[54,499,0.041102,320.3,0],[57,56,0.01762,675.0,1],[57,56,0.01762,675.0,1],[56,122,0.024427,1493.9,0],[439,56,0.008726,1493.9,0],[58,57,0.003848,252.9,0],[57,252,0.04352,320.3,0],[321,57,0.019385,320.3,0],[321,57,0.01939,320.3,0],[60,59,0.003518,0.3,0],[59,130,0.018208,320.3,0],[465,59,0.019314,320.3,0],[62,61,0.16353,70.0,1],[63,61,0.003274,45.6,0],[286,61,0.052365,320.3,0],[61,456,0.069786,320.3,0],[65,64,0.03088,405.0,1],[79,64,0.013773,1493.9,0],[64,296,0.013192,1493.9,0],[66,65,0.003359,6.7,0],[65,307,0.06895,320.3,0],[68,67,0.003998,27.6,0],[67,294,0.040995,320.3,0],[67,313,0.017334,320.3,0],[70,69,0.04472,133.0,1],[71,69,0.14481,60.0,1],[72,69,0.27303,49.0,1],[215,69,0.02381,320.3,0],[69,489,0.019512,320.3,0],[74,73,0.003339,8.8,0],[73,188,0.054084,320.3,0],[239,73,0.04067,320.3,0],[76,75,0.003313,12.2,0],[451,75,0.019322,320.3,0],[78,77,0.003279,0.5,0],[77,327,0.049829,320.3,0],[77,386,0.022609,320.3,0],[80,79,0.03481,529.0,1],[81,79,0.03113,628.0,1],[406,79,0.010825,1493.9,0],[148,80,0.02641,320.3,0],[83,82,0.003655,105.4,0],[82,341,0.03952,320.3,0],[85,84,0.003901,30.0,0],[271,84,0.04047,320.3,0],[87,86,0.003569,7.7,0],[86,140,0.017727,320.3,0],[86,142,0.035043,320.3,0],[422,86,0.017627,320.3,0],[89,88,0.003864,10.5,0],[88,186,0.020322,320.3,0],[88,456,0.082666,320.3,0],[91,90,0.003617,104.2,0],[90,132,0.048401,320.3,0],[93,92,0.003281,8.2,0],[268,92,0.035965,320.3,0],[335,92,0.053155,320.3,0],[95,94,0.003253,56.2,0],[94,169,0.020268,320.3,0],[94,368,0.039316,320.3,0],[97,96,0.003986,66.4,0],[180,96,0.028734,320.3,0],[357,96,0.024552,320.3,0],[99,98,0.00362,22.7,0],[100,98,0.003294,1.4,0],[98,464,0.02582,320.3,0],[471,98,0.031864,320.3,0],[102,101,0.003874,64.6,0],[101,307,0.054254,320.3,0],[418,101,0.034938,320.3,0],[104,103,0.003751,144.2,0],[103,190,0.047485,320.3,0],[106,105,0.003206,24.5,0],[105,190,0.042904,320.3,0],[235,105,0.029915,320.3,0],[108,107,0.00301,62.9,0],[107,471,0.019521,320.3,0],[107,494,0.034672,320.3,0],[110,109,0.003708,87.0,0],[273,109,0.030018,320.3,0],[109,315,0.033025,320.3,0],[112,111,0.003119,73.0,0],[192,111,0.027534,320.3,0],[111,235,0.060777,320.3,0],[111,282,0.08276,320.3,0],[371,111,0.019267,320.3,0],[111,498,0.051155,320.3,0],[114,113,0.00336,6.7,0],[115,113,0.003411,5.3,0],[113,190,0.053364,320.3,0],[113,311,0.063462,320.3,0],[117,116,0.003851,12.8,0],[116,425,0.029099,320.3,0],[489,116,0.027508,320.3,0],[119,118,0.003059,46.6,0],[118,128,0.021554,320.3,0],[252,118,0.01435,320.3,0],[121,120,0.003846,70.4,0],[120,275,0.024463,320.3,0],[120,286,0.068058,320.3,0],[123,122,0.01438,488.0,1],[124,122,0.04064,346.0,1],[125,122,0.02189,352.0,1],[126,122,0.04792,378.0,1],[127,122,0.01585,391.0,1],[164,122,0.003138,1493.9,0],[123,259,0.018709,320.3,0],[123,368,0.070568,320.3,0],[129,128,0.003221,166.0,0],[303,128,0.029412,320.3,0],[323,128,0.017231,320.3,0],[131,130,0.003615,41.6,0],[130,332,0.021386,320.3,0],[133,132,0.003083,66.0,0],[132,225,0.059077,320.3,0],[132,368,0.056462,320.3,0],[472,132,0.045657,320.3,0],[135,134,0.00366,45.6,0],[134,286,0.069421,320.3,0],[134,456,0.062973,320.3,0],[137,136,0.003788,122.9,0],[136,213,0.029961,320.3,0],[136,425,0.028792,320.3,0],[136,425,0.02879,320.3,0],[139,138,0.003182,0.4,0],[138,375,0.025697,320.3,0],[428,138,0.014094,320.3,0],[141,140,0.003417,209.8,0],[299,140,0.024495,320.3,0],[143,142,0.0766,336.0,1],[143,142,0.0766,336.0,1],[144,142,0.0337,322.0,1],[144,142,0.0337,322.0,1],[142,337,0.019409,320.3,0],[142,400,0.038957,320.3,0],[142,451,0.07237,320.3,0],[495,142,0.019581,320.3,0],[146,145,0.05565,272.0,1],[145,161,0.004083,1493.9,0],[145,194,0.004333,1493.9,0],[147,146,0.003935,102.4,0],[474,146,0.030585,320.3,0],[149,148,0.003693,2.4,0],[292,148,0.042112,320.3,0],[488,148,0.023466,320.3,0],[151,150,0.0203,570.0,1],[427,150,0.006011,1493.9,0],[152,151,0.003112,130.1,0],[237,151,0.02069,320.3,0],[154,153,0.003005,90.0,0],[153,428,0.020352,320.3,0],[153,487,0.07345,320.3,0],[156,155,0.003579,164.3,0],[487,155,0.017075,320.3,0],[158,157,0.003873,31.4,0],[157,232,0.055925,320.3,0],[157,290,0.049293,320.3,0],[160,159,0.003568,44.8,0],[159,211,0.02465,320.3,0],[159,398,0.036828,320.3,0],[162,161,0.01982,510.0,1],[162,161,0.01982,510.0,1],[161,194,0.003275,1493.9,0],[161,219,0.018388,1493.9,0],[161,231,0.007594,1493.9,0],[163,162,0.003987,174.5,0],[199,162,0.029965,320.3,0],[165,164,0.00871,606.0,1],[166,164,0.02157,411.0,1],[167,164,0.03549,445.0,1],[168,164,0.02558,543.0,1],[164,385,0.010423,1493.9,0],[165,227,0.044445,320.3,0],[259,165,0.01825,320.3,0],[165,288,0.020294,320.3,0],[170,169,0.003774,20.9,0],[169,225,0.042483,320.3,0],[172,171,0.003134,4.7,0],[173,171,0.003039,12.3,0],[201,171,0.039112,320.3,0],[171,243,0.031599,320.3,0],[175,174,0.03857,273.0,1],[174,219,0.01596,1493.9,0],[176,175,0.003649,12.9,0],[177,175,0.003156,10.7,0],[317,175,0.032909,320.3,0],[179,178,0.003302,25.2,0],[178,290,0.05727,320.3,0],[344,178,0.046608,320.3,0],[178,373,0.036236,320.3,0],[181,180,0.003715,145.7,0],[180,486,0.026421,320.3,0],[183,182,0.003008,40.5,0],[182,246,0.018868,320.3,0],[182,273,0.035265,320.3,0],[185,184,0.003066,76.9,0],[444,184,0.028201,320.3,0],[184,466,0.018496,320.3,0],[187,186,0.003145,19.9,0],[186,453,0.127035,320.3,0],[189,188,0.00301,22.9,0],[191,190,0.003764,27.2,0],[190,204,0.051141,320.3,0],[190,292,0.049592,320.3,0],[193,192,0.003802,49.3,0],[195,194,0.01443,560.0,1],[196,194,0.03102,597.0,1],[197,194,0.02185,527.0,1],[370,194,0.005966,1493.9,0],[198,195,0.003312,124.0,0],[200,199,0.003174,14.8,0],[202,201,0.003618,6.6,0],[203,201,0.003889,72.7,0],[379,201,0.05147,320.3,0],[205,204,0.003028,4.4,0],[206,204,0.0037,30.4,0],[204,311,0.062072,320.3,0],[208,207,0.003601,141.4,0],[321,207,0.027459,320.3,0],[355,207,0.024525,320.3,0],[210,209,0.003783,54.3,0],[487,209,0.035641,320.3,0],[212,211,0.003685,155.0,0],[211,398,0.032113,320.3,0],[407,211,0.027648,320.3,0],[214,213,0.003813,124.1,0],[213,402,0.040493,320.3,0],[216,215,0.003129,71.7,0],[218,217,0.003657,0.6,0],[217,398,0.043647,320.3,0],[220,219,0.02901,556.0,1],[221,219,0.02225,228.0,1],[222,219,0.03062,248.0,1],[223,219,0.02404,588.0,1],[223,219,0.02404,588.0,1],[224,219,0.01242,628.0,1],[224,219,0.01242,628.0,1],[219,470,0.014205,1493.9,0],[220,446,0.038119,320.3,0],[220,477,0.029155,320.3,0],[220,492,0.032773,320.3,0],[226,225,0.003347,8.9,0],[228,227,0.003589,77.9,0],[227,467,0.046972,320.3,0],[227,473,0.059749,320.3,0],[230,229,0.18877,65.0,1],[284,229,0.026397,320.3,0],[232,231,0.0207,628.0,1],[261,231,0.003627,1493.9,0],[231,370,0.006532,1493.9,0],[231,452,0.004292,1493.9,0],[233,232,0.003415,95.7,0],[232,485,0.021759,320.3,0],[235,234,0.02788,507.0,1],[234,270,0.004136,1493.9,0],[234,406,0.016366,1493.9,0],[236,235,0.003348,4.3,0],[282,235,0.041425,320.3,0],[238,237,0.003619,64.1,0],[240,239,0.003983,27.2,0],[239,271,0.10682,320.3,0],[242,241,0.003702,130.7,0],[241,286,0.067713,320.3,0],[241,319,0.029073,320.3,0],[244,243,0.003153,15.8,0],[243,425,0.033941,320.3,0],[246,245,0.06785,271.0,1],[247,245,0.05441,336.0,1],[248,245,0.05427,333.0,1],[249,245,0.02016,628.0,1],[249,245,0.02016,628.0,1],[245,331,0.01337,1493.9,0],[427,245,0.014563,1493.9,0],[245,470,0.014374,1493.9,0],[251,250,0.003863,171.6,0],[250,359,0.041546,320.3,0],[416,250,0.04093,320.3,0],[253,252,0.13453,134.0,1],[254,252,0.10598,75.0,1],[255,252,0.18871,65.0,1],[256,252,0.08097,142.0,1],[257,252,0.25929,52.0,1],[258,252,0.003579,11.9,0],[252,346,0.024489,320.3,0],[252,416,0.048916,320.3,0],[260,259,0.003316,31.4,0],[262,261,0.01827,656.0,1],[263,261,0.05005,255.0,1],[264,261,0.03379,241.0,1],[265,262,0.003406,107.2,0],[262,275,0.008296,320.3,0],[262,325,0.024229,320.3,0],[262,475,0.017343,320.3,0],[262,490,0.033251,320.3,0],[267,266,0.003575,206.9,0],[311,266,0.042984,320.3,0],[269,268,0.003977,10.9,0],[474,268,0.033937,320.3,0],[271,270,0.03765,484.0,1],[272,271,0.003997,15.4,0],[274,273,0.04081,225.0,1],[276,275,0.003663,0.7,0],[277,275,0.00385,8.4,0],[275,319,0.030825,320.3,0],[275,484,0.024118,320.3,0],[279,278,0.003081,24.6,0],[278,339,0.057279,320.3,0],[278,467,0.030766,320.3,0],[281,280,0.003617,203.7,0],[309,280,0.021614,320.3,0],[280,327,0.04556,320.3,0],[280,383,0.03678,320.3,0],[283,282,0.003988,48.1,0],[285,284,0.003266,13.4,0],[284,486,0.031094,320.3,0],[287,286,0.003818,89.9,0],[286,414,0.039274,320.3,0],[286,475,0.068262,320.3,0],[289,288,0.003807,5.9,0],[467,288,0.055406,320.3,0],[291,290,0.003221,12.6,0],[293,292,0.00329,35.7,0],[295,294,0.003433,10.8,0],[313,294,0.030657,320.3,0],[294,446,0.031369,320.3,0],[476,294,0.03347,320.3,0],[297,296,0.03135,348.0,1],[424,296,0.003997,1493.9,0],[296,439,0.009346,1493.9,0],[298,297,0.003634,20.1,0],[297,425,0.031118,320.3,0],[300,299,0.08126,67.0,1],[301,299,0.07834,75.0,1],[302,299,0.003997,139.2,0],[404,299,0.032399,320.3,0],[299,477,0.080315,320.3,0],[304,303,0.53593,28.0,1],[305,303,0.24992,63.0,1],[306,303,0.003467,122.2,0],[308,307,0.003995,13.6,0],[307,499,0.066685,320.3,0],[310,309,0.003587,60.5,0],[357,309,0.026886,320.3,0],[312,311,0.003976,17.9,0],[398,311,0.046299,320.3,0],[314,313,0.003143,0.7,0],[316,315,0.003045,5.5,0],[318,317,0.07586,120.0,1],[317,335,0.050154,320.3,0],[377,317,0.012497,320.3,0],[320,319,0.003619,269.4,0],[322,321,0.003109,75.5,0],[323,321,0.014419,320.3,0],[324,323,0.003712,146.4,0],[326,325,0.003193,159.8,0],[490,325,0.022943,320.3,0],[328,327,0.003034,40.7,0],[330,329,0.003882,77.4,0],[332,329,0.014574,320.3,0],[448,329,0.019909,320.3,0],[332,331,0.02644,508.0,1],[331,470,0.003415,1493.9,0],[333,332,0.003196,0.8,0],[334,332,0.003552,1.3,0],[336,335,0.003904,9.7,0],[377,335,0.048769,320.3,0],[491,335,0.060695,320.3,0],[338,337,0.003629,98.2,0],[337,458,0.017902,320.3,0],[340,339,0.003847,43.3,0],[459,339,0.035512,320.3,0],[342,341,0.003628,3.7,0],[343,341,0.003876,3.3,0],[345,344,0.003186,72.4,0],[344,414,0.065124,320.3,0],[347,346,0.003119,138.5,0],[346,416,0.050922,320.3,0],[349,348,0.0716,183.0,1],[350,348,0.07925,142.0,1],[351,348,0.07211,150.0,1],[352,348,0.0722,206.0,1],[348,402,0.025132,320.3,0],[354,353,0.00376,28.3,0],[420,353,0.04577,320.3,0],[478,353,0.042023,320.3,0],[356,355,0.003425,84.8,0],[355,381,0.027352,320.3,0],[358,357,0.003506,25.0,0],[360,359,0.33724,52.0,1],[361,359,0.11798,162.0,1],[362,359,0.11593,75.0,1],[363,359,0.003558,40.2,0],[359,416,0.078008,320.3,0],[365,364,0.003915,101.5,0],[364,373,0.027231,320.3,0],[364,453,0.022105,320.3,0],[367,366,0.003214,17.6,0],[366,460,0.058028,320.3,0],[366,467,0.076331,320.3,0],[369,368,0.003063,62.2,0],[371,370,0.03602,508.0,1],[372,371,0.003181,48.5,0],[374,373,0.003007,43.2,0],[376,375,0.003355,162.4,0],[375,428,0.026362,320.3,0],[375,459,0.021565,320.3,0],[375,468,0.045034,320.3,0],[375,494,0.031936,320.3,0],[378,377,0.003819,20.4,0],[380,379,0.00359,14.4,0],[492,379,0.032738,320.3,0],[382,381,0.003573,44.5,0],[384,383,0.003148,48.1,0],[440,383,0.028195,320.3,0],[386,385,0.01653,658.0,1],[386,385,0.01653,658.0,1],[387,385,0.04243,255.0,1],[388,385,0.03576,374.0,1],[389,385,0.02728,389.0,1],[390,385,0.02451,399.0,1],[391,385,0.03299,297.0,1],[392,385,0.03349,283.0,1],[393,385,0.022,318.0,1],[394,385,0.05624,312.0,1],[395,385,0.02168,313.0,1],[439,385,0.012265,1493.9,0],[396,386,0.0033,66.7,0],[397,386,0.003106,24.4,0],[386,466,0.028903,320.3,0],[386,469,0.019612,320.3,0],[399,398,0.003966,31.7,0],[407,398,0.015538,320.3,0],[401,400,0.003712,123.7,0],[403,402,0.003466,26.2,0],[405,404,0.003551,8.2,0],[491,404,0.041496,320.3,0],[407,406,0.01366,595.0,1],[408,406,0.0611,326.0,1],[409,406,0.04197,445.0,1],[410,406,0.02349,441.0,1],[411,406,0.02693,431.0,1],[412,406,0.04036,436.0,1],[413,406,0.04423,342.0,1],[415,414,0.003834,8.7,0],[417,416,0.003517,109.4,0],[416,467,0.032669,320.3,0],[416,468,0.044829,320.3,0],[416,473,0.033193,320.3,0],[419,418,0.003753,8.4,0],[421,420,0.003106,65.4,0],[423,422,0.003864,273.2,0],[422,495,0.035945,320.3,0],[425,424,0.03219,554.0,1],[426,425,0.003027,18.8,0],[428,427,0.00868,646.0,1],[429,427,0.06355,207.0,1],[430,427,0.03646,225.0,1],[431,427,0.03175,204.0,1],[432,427,0.09098,218.0,1],[433,427,0.02264,231.0,1],[434,427,0.02826,458.0,1],[435,427,0.01431,457.0,1],[436,427,0.01844,471.0,1],[437,427,0.02322,492.0,1],[438,427,0.01452,474.0,1],[428,465,0.016994,320.3,0],[440,439,0.02873,649.0,1],[441,439,0.04469,267.0,1],[442,439,0.02669,385.0,1],[443,439,0.08953,202.0,1],[445,444,0.003579,130.2,0],[444,460,0.031785,320.3,0],[447,446,0.003842,76.1,0],[449,448,0.003328,1.5,0],[450,448,0.003193,3.3,0],[494,448,0.016167,320.3,0],[453,452,0.03057,634.0,1],[454,452,0.01616,551.0,1],[455,452,0.01668,651.0,1],[484,453,0.019688,320.3,0],[457,456,0.07218,207.0,1],[458,495,0.019002,320.3,0],[462,461,0.09575,80.0,1],[461,464,0.031414,320.3,0],[461,476,0.048141,320.3,0],[464,463,0.02723,384.0,1],[470,463,0.006128,1493.9,0],[469,466,0.014967,320.3,0],[471,470,0.01869,501.0,1],[475,485,0.024018,320.3,0],[479,478,0.06304,221.0,1],[480,478,0.05504,160.0,1],[481,478,0.03182,187.0,1],[482,478,0.10067,187.0,1],[483,478,0.05489,140.0,1],[484,498,0.034616,320.3,0],[499,488,0.043073,320.3,0],[493,492,0.0643,75.0,1],[496,495,0.0647,204.0,1],[497,495,0.11755,150.0,1]];
+const GENS = [{"bus":8,"fuel":"coal","type":"ST","pmax":771.8,"pmin":231.54,"run":5930.96,"blk":[[180.0867,20.286333],[180.0867,21.00668],[180.0866,21.727027]]},
+  {"bus":15,"fuel":"nuclear","type":"NB","pmax":444.45,"pmin":133.33,"run":2048.72,"blk":[[311.12,5.867]]},
+  {"bus":16,"fuel":"nuclear","type":"NB","pmax":888.9,"pmin":266.67,"run":3562.36,"blk":[[622.23,8.412]]},
+  {"bus":17,"fuel":"nuclear","type":"NB","pmax":157.6,"pmin":47.28,"run":1514.73,"blk":[[110.32,9.275]]},
+  {"bus":48,"fuel":"coal","type":"ST","pmax":1.3,"pmin":0.39,"run":243.44,"blk":[[0.3033,19.002167],[0.3033,19.00338],[0.3034,19.004593]]},
+  {"bus":49,"fuel":"coal","type":"ST","pmax":2.6,"pmin":0.78,"run":250.89,"blk":[[0.6067,19.004333],[0.6067,19.00676],[0.6066,19.009187]]},
+  {"bus":70,"fuel":"hydro","type":"HY","pmax":4.0,"pmin":1.2,"run":0.0,"blk":[[2.8,0.0]]},
+  {"bus":71,"fuel":"hydro","type":"HY","pmax":2.0,"pmin":0.6,"run":0.0,"blk":[[1.4,0.0]]},
+  {"bus":72,"fuel":"hydro","type":"HY","pmax":1.4,"pmin":0.42,"run":0.0,"blk":[[0.98,0.0]]},
+  {"bus":81,"fuel":"hydro","type":"HY","pmax":361.9,"pmin":108.57,"run":0.0,"blk":[[253.33,0.0]]},
+  {"bus":126,"fuel":"hydro","type":"HY","pmax":162.0,"pmin":48.6,"run":0.0,"blk":[[113.4,0.0]]},
+  {"bus":127,"fuel":"hydro","type":"HY","pmax":162.0,"pmin":48.6,"run":0.0,"blk":[[113.4,0.0]]},
+  {"bus":143,"fuel":"nuclear","type":"NB","pmax":602.55,"pmin":180.76,"run":2605.7,"blk":[[421.79,6.87]]},
+  {"bus":144,"fuel":"nuclear","type":"NB","pmax":602.55,"pmin":180.76,"run":2532.12,"blk":[[421.79,8.143]]},
+  {"bus":166,"fuel":"hydro","type":"HY","pmax":193.5,"pmin":58.05,"run":0.0,"blk":[[135.45,0.0]]},
+  {"bus":167,"fuel":"hydro","type":"HY","pmax":193.5,"pmin":58.05,"run":0.0,"blk":[[135.45,0.0]]},
+  {"bus":168,"fuel":"hydro","type":"HY","pmax":387.0,"pmin":116.1,"run":0.0,"blk":[[270.9,0.0]]},
+  {"bus":196,"fuel":"coal","type":"ST","pmax":293.6,"pmin":88.08,"run":2770.06,"blk":[[68.5067,19.489333],[68.5067,19.76336],[68.5066,20.037387]]},
+  {"bus":197,"fuel":"coal","type":"ST","pmax":207.3,"pmin":62.19,"run":2068.43,"blk":[[48.37,19.3455],[48.37,19.53898],[48.37,19.73246]]},
+  {"bus":221,"fuel":"hydro","type":"HY","pmax":5.2,"pmin":1.56,"run":0.0,"blk":[[3.64,0.0]]},
+  {"bus":222,"fuel":"hydro","type":"HY","pmax":18.0,"pmin":5.4,"run":0.0,"blk":[[12.6,0.0]]},
+  {"bus":223,"fuel":"hydro","type":"HY","pmax":511.2,"pmin":153.36,"run":0.0,"blk":[[357.84,0.0]]},
+  {"bus":224,"fuel":"hydro","type":"HY","pmax":514.8,"pmin":154.44,"run":0.0,"blk":[[360.36,0.0]]},
+  {"bus":230,"fuel":"coal","type":"ST","pmax":2.9,"pmin":0.87,"run":252.61,"blk":[[0.6767,19.004833],[0.6767,19.00754],[0.6766,19.010247]]},
+  {"bus":257,"fuel":"coal","type":"ST","pmax":1.1,"pmin":0.33,"run":242.3,"blk":[[0.2567,19.001833],[0.2567,19.00286],[0.2566,19.003887]]},
+  {"bus":300,"fuel":"coal","type":"ST","pmax":2.9,"pmin":0.87,"run":252.61,"blk":[[0.6767,19.004833],[0.6767,19.00754],[0.6766,19.010247]]},
+  {"bus":301,"fuel":"coal","type":"ST","pmax":2.9,"pmin":0.87,"run":252.61,"blk":[[0.6767,19.004833],[0.6767,19.00754],[0.6766,19.010247]]},
+  {"bus":304,"fuel":"hydro","type":"HY","pmax":1.0,"pmin":0.3,"run":0.0,"blk":[[0.7,0.0]]},
+  {"bus":305,"fuel":"hydro","type":"HY","pmax":2.4,"pmin":0.72,"run":0.0,"blk":[[1.68,0.0]]},
+  {"bus":318,"fuel":"hydro","type":"HY","pmax":42.3,"pmin":12.69,"run":0.0,"blk":[[29.61,0.0]]},
+  {"bus":349,"fuel":"hydro","type":"HY","pmax":15.0,"pmin":4.5,"run":0.0,"blk":[[10.5,0.0]]},
+  {"bus":350,"fuel":"hydro","type":"HY","pmax":6.2,"pmin":1.86,"run":0.0,"blk":[[4.34,0.0]]},
+  {"bus":351,"fuel":"hydro","type":"HY","pmax":14.4,"pmin":4.32,"run":0.0,"blk":[[10.08,0.0]]},
+  {"bus":352,"fuel":"hydro","type":"HY","pmax":74.0,"pmin":22.2,"run":0.0,"blk":[[51.8,0.0]]},
+  {"bus":409,"fuel":"ng","type":"GT","pmax":136.95,"pmin":41.08,"run":1797.14,"blk":[[31.9567,24.287233],[31.9567,24.41506],[31.9566,24.542887]]},
+  {"bus":410,"fuel":"ng","type":"GT","pmax":136.95,"pmin":41.08,"run":1797.14,"blk":[[31.9567,24.287233],[31.9567,24.41506],[31.9566,24.542887]]},
+  {"bus":411,"fuel":"ng","type":"GT","pmax":136.95,"pmin":41.08,"run":1797.14,"blk":[[31.9567,24.287233],[31.9567,24.41506],[31.9566,24.542887]]},
+  {"bus":412,"fuel":"ng","type":"GT","pmax":136.95,"pmin":41.08,"run":1797.14,"blk":[[31.9567,24.287233],[31.9567,24.41506],[31.9566,24.542887]]},
+  {"bus":429,"fuel":"hydro","type":"HY","pmax":1.0,"pmin":0.3,"run":0.0,"blk":[[0.7,0.0]]},
+  {"bus":430,"fuel":"hydro","type":"HY","pmax":3.3,"pmin":0.99,"run":0.0,"blk":[[2.31,0.0]]},
+  {"bus":431,"fuel":"hydro","type":"HY","pmax":1.2,"pmin":0.36,"run":0.0,"blk":[[0.84,0.0]]},
+  {"bus":432,"fuel":"hydro","type":"HY","pmax":6.7,"pmin":2.01,"run":0.0,"blk":[[4.69,0.0]]},
+  {"bus":433,"fuel":"hydro","type":"HY","pmax":4.3,"pmin":1.29,"run":0.0,"blk":[[3.01,0.0]]},
+  {"bus":436,"fuel":"hydro","type":"HY","pmax":197.0,"pmin":59.1,"run":0.0,"blk":[[137.9,0.0]]},
+  {"bus":437,"fuel":"hydro","type":"HY","pmax":197.0,"pmin":59.1,"run":0.0,"blk":[[137.9,0.0]]},
+  {"bus":438,"fuel":"hydro","type":"HY","pmax":197.0,"pmin":59.1,"run":0.0,"blk":[[137.9,0.0]]},
+  {"bus":454,"fuel":"ng","type":"GT","pmax":222.83,"pmin":66.85,"run":2590.43,"blk":[[51.9933,25.012387],[51.9933,25.22036],[51.9934,25.428333]]},
+  {"bus":455,"fuel":"ng","type":"GT","pmax":445.67,"pmin":133.7,"run":4876.46,"blk":[[103.99,26.89478],[103.99,27.31074],[103.99,27.7267]]},
+  {"bus":457,"fuel":"solar","type":"PV","pmax":109.6,"pmin":32.88,"run":0.0,"blk":[[76.72,0.0]]},
+  {"bus":479,"fuel":"hydro","type":"HY","pmax":56.0,"pmin":16.8,"run":0.0,"blk":[[39.2,0.0]]},
+  {"bus":480,"fuel":"hydro","type":"HY","pmax":45.0,"pmin":13.5,"run":0.0,"blk":[[31.5,0.0]]},
+  {"bus":481,"fuel":"hydro","type":"HY","pmax":45.0,"pmin":13.5,"run":0.0,"blk":[[31.5,0.0]]},
+  {"bus":482,"fuel":"hydro","type":"HY","pmax":24.0,"pmin":7.2,"run":0.0,"blk":[[16.8,0.0]]},
+  {"bus":483,"fuel":"hydro","type":"HY","pmax":28.0,"pmin":8.4,"run":0.0,"blk":[[19.6,0.0]]},
+  {"bus":496,"fuel":"hydro","type":"HY","pmax":60.0,"pmin":18.0,"run":0.0,"blk":[[42.0,0.0]]},
+  {"bus":497,"fuel":"hydro","type":"HY","pmax":18.0,"pmin":5.4,"run":0.0,"blk":[[12.6,0.0]]}];
+const REF = {"npts":9,"cost":70791.74277626652,"lam":[24.401646,24.401646,24.400402,24.400402,12.648692,12.648693,24.401075,24.400612,24.401075,24.391704,24.391705,24.221399,24.221399,24.104837,24.105118,24.104837,24.104837,24.104837,24.352819,24.35282,24.391529,24.391529,23.892271,23.917348,23.917348,23.917348,24.775082,24.775082,24.3982,24.3982,24.319591,24.319591,24.377205,24.377205,24.311745,24.311745,19.0919,19.091924,23.813924,23.821946,23.821946,24.301368,24.301369,24.401945,24.401946,23.873772,23.873772,24.20076,24.20076,24.20076,24.200765,24.20076,24.399302,24.399302,24.273833,24.273834,24.188431,24.206521,24.206521,23.831736,23.831745,24.400246,24.400246,24.400246,24.276674,24.272111,24.272112,25.035865,25.035865,24.304585,24.304585,24.304585,24.304585,24.327336,24.327337,17.627606,17.627606,24.121995,24.122003,24.293446,24.297117,24.293446,24.383474,24.383474,24.329753,24.329753,4.535757,4.535757,24.399421,24.399422,24.105701,24.105701,25.557761,25.557761,24.107003,24.107003,24.174875,24.174875,24.011879,24.01188,24.011882,24.235411,24.235411,24.316025,24.316025,24.325984,24.325984,23.904944,23.904945,15.613329,15.613329,24.368831,24.368831,24.313244,24.313245,24.313245,24.367817,24.367817,24.164624,24.164624,24.399,24.399,24.123628,24.117505,24.123628,24.123628,24.123628,24.123628,24.200829,24.200829,23.830402,23.830402,24.106313,24.106313,24.400111,24.400111,24.405171,24.405171,23.851001,23.851014,39.277288,39.277288,8.143,8.143,8.143,24.420198,24.825646,24.825646,24.29472,24.294721,23.866043,23.86825,23.86825,23.84484,23.84484,23.880675,23.880675,24.3998,24.3998,24.309593,24.309593,24.402297,24.402238,24.402238,24.11664,24.107152,24.11664,24.11664,24.11664,24.106888,24.106888,24.916184,24.916185,24.916184,23.654685,22.110274,22.110275,22.110275,24.398982,24.398982,24.165649,24.165649,19.03852,19.03852,24.106231,24.106231,24.3992,24.3992,24.323489,24.323489,24.312834,24.312834,24.359807,24.359807,24.407627,24.400928,24.407627,24.407627,24.400928,24.40206,24.40206,25.220078,25.220079,25.220078,24.31497,24.314971,24.314971,24.374117,24.374117,23.904696,23.904696,24.309218,24.309218,24.401471,24.401471,24.272566,24.272566,24.3135,24.313503,24.293752,26.129003,24.293752,24.293752,24.293752,24.293752,24.106648,24.106648,24.075566,24.075566,24.138706,24.138706,24.401518,24.40023,24.40023,24.32069,24.335154,24.335154,23.8705,23.8705,24.330229,24.330229,24.399244,24.399244,24.670665,24.670665,23.588337,20.028464,23.588337,23.588337,23.588337,24.005029,24.005029,24.14052,24.14052,24.14052,24.14052,24.14052,24.14052,24.14052,24.112265,24.112265,24.401156,24.399442,24.401156,24.401156,24.399442,24.316531,24.316531,25.295732,25.295732,24.322386,24.337828,24.337828,17.188278,17.188278,24.398684,24.398688,24.398684,24.019972,24.019972,24.177181,24.177181,24.346387,24.346387,24.147182,24.147182,24.399878,24.399878,24.093784,24.093784,24.399422,24.399422,24.303038,24.303038,25.142944,25.142944,24.262558,24.335021,24.335021,35.458355,35.458355,35.458355,35.458355,24.212785,24.212785,24.212785,24.212785,24.259069,24.25907,24.179667,24.179667,24.313733,24.313733,25.074541,25.074546,13.880613,13.880613,24.196641,24.196641,24.398972,24.398972,24.241128,24.241128,24.222769,24.222769,24.399272,24.399272,24.150823,24.150823,23.847963,23.847963,23.819648,23.835612,23.835615,23.835615,25.94503,25.94503,7.877752,7.877752,23.950502,23.950502,24.388354,24.388355,24.388356,24.399258,24.399258,24.109723,24.109723,24.393366,24.393366,24.393366,24.393366,24.393366,24.401067,24.401067,24.492897,24.492897,24.182758,24.182758,23.963762,23.963762,23.963762,23.963762,23.963763,24.398118,24.398118,24.096984,24.096984,24.107225,24.107225,24.402795,24.380667,24.380667,24.398488,24.398488,23.881277,23.881277,24.553277,24.553277,25.619992,25.619993,24.625369,24.625369,24.194231,24.194231,24.10478,24.108914,24.10478,24.10478,24.10478,24.10478,24.10478,24.10478,24.10478,24.10478,24.10478,24.108914,24.108915,24.310153,24.310153,10.186949,10.186949,24.39647,24.39647,33.168272,33.168272,24.305487,24.307992,24.305487,24.305487,24.305487,24.305487,24.305487,24.305487,24.399645,24.399645,24.045684,24.045684,24.220176,24.220176,24.401339,24.401339,5.469441,5.469441,24.278506,24.406948,24.406949,23.804915,23.834396,23.804915,23.804915,23.804915,23.804915,23.804915,23.804915,23.804915,23.804915,23.804915,23.804915,24.193663,24.207301,24.193663,24.193663,24.193663,24.104022,24.104022,25.588081,25.588081,23.864836,23.864839,23.864837,15.628941,24.401062,24.397817,24.401062,24.401062,24.400322,24.400322,7.633099,23.907432,24.101531,24.380114,24.380114,23.910638,24.086483,23.833151,24.107681,24.057286,23.963668,24.108215,23.880045,23.919813,24.105894,24.056356,25.048478,24.399692,24.830095,28.613677,24.400816,24.400816,24.400816,24.400816,24.400816,24.400816,24.39491,24.399974,24.157165,23.882531,24.287954,24.330824,24.399112,30.23518,25.874362,25.874362,23.878537,7.373413,7.373413,7.373413,24.384385,24.275535],"pg":[771.799989,444.449999,888.899998,157.599998,1.299995,2.599995,3.999999,1.999999,1.399999,361.899999,161.999999,161.999999,602.549979,285.421131,193.499999,193.499999,386.999999,293.599994,207.299994,5.199999,17.999999,511.199999,514.799999,2.899995,1.099995,2.899998,2.899998,0.999999,2.399999,42.299999,14.999999,6.199999,14.399999,73.999999,54.975171,54.973556,54.968857,54.971332,0.999999,3.299999,1.199999,6.699999,4.299999,196.999999,196.999999,196.999999,66.850058,133.700012,109.599999,55.999999,44.999999,44.999999,23.999999,27.999999,59.999996,17.999996],"flow":[-42.8,35.79862,7.00138,-132.69,10.841385,-121.848615,-3.21,-115.429556,118.639556,-256.259185,385.899995,385.899995,230.845491,284.695314,197.668653,58.590532,-2.47,-54.23643,-56.70643,-37.16,32.141146,87.026596,-156.327742,-427.885597,444.449999,444.449999,444.449999,157.599998,-531.707487,-531.356911,62.160555,115.801503,-170.542264,58.10798,21.273294,-4.54,-26.527289,8.451797,30.439086,-148.7,59.490165,-208.190165,-296.811527,-67.67781,-240.613451,-14.918265,-108.957621,-2.28,-21.66,-124.322615,148.548911,-62.93,-97.224382,34.294382,-99.97,114.325119,14.355119,-9.76,-43.463263,-16.040454,4.065289,-6.993591,-29.703671,-50.294782,-25,-12.11357,37.11357,-43.35,9.62173,-33.72827,-0.13,108.661548,108.531548,-87.812848,-22.276582,-65.536266,-57.99,29.822848,-4.46,71.94643,67.48643,-2.03,-37.82862,-43.41,39.684183,83.094183,1.299995,2.599995,-0.35,-23.39,2.193519,17.646491,-34.81,98.628272,63.818272,-2.25,-37.996441,35.746441,-280.727939,-280.727939,-445.221643,116.234235,-140.94,93.430734,-163.563661,-163.521483,-0.2,-12.706083,-12.506083,0,-34.78,-22.754238,-68.375623,-99.808412,25.134021,-74.674391,-4.57,57.24197,-16.96,-61.72887,-52.455513,3.999999,1.999999,1.399999,-22.958854,-15.558857,-5.3,10.004711,15.304711,-6.95,115.611548,-0.38,159.029399,-159.409399,-134.181071,361.899999,-202.584907,-62.234641,-61.41,-49.29643,-17.59,61.053263,-5.25,320.289999,-291.42514,34.114859,-5.9,34.842044,-40.742044,-65.03,-2.869445,-5.21,-43.747902,48.957902,-34,12.275571,-46.275571,-37.09,16.151498,20.938502,-13.52,-0.89,-9.459697,4.950303,-38.8,-61.676491,-22.876491,-80.33,-64.289546,-16.01,44.29353,60.30353,-47.58,-97.223615,49.643615,-62.29,-49.389556,-111.679556,-45.99,-37.141797,10.717608,16.136492,162.366425,48.229833,-5.06,-3.1,-18.923071,10.763071,-8.83,-54.198857,-45.368857,-31.65,43.73388,75.38388,-53.36,-15.519401,-37.840599,-89.242523,0,0,161.999999,161.999999,210.464169,34.704353,54.538171,-103.24,14.386593,45.119526,-25.2,-8.083235,-42.65,5.524429,-30.77058,20.273294,-26.76,32.312865,-59.072865,-78.71,51.356434,-65.030958,-65.035476,-0.26,88.556012,88.816012,-161.34,-158.949999,301.27499,301.27499,142.710566,142.710566,122.963078,206.989556,126.771548,-139.821789,-20.632098,-19.454289,-1.177809,-57.42,36.787902,-1.5,-55.906561,-4.82808,-215.374183,147.696373,-93.15,-122.224183,-66.84,-140.463202,73.623202,-105.45,65.765817,-22.85,-47.6902,24.8402,-25.95,-12.590498,-13.359502,-72.43431,-72.43431,22.6957,-407.308813,220.290204,-98.15,-46.71862,-331.282688,193.499999,193.499999,386.999999,232.25314,209.143187,16.024353,138.163854,-12.38,-0.104429,-3.14,-7.3,24.750691,14.310691,37.736187,37.736187,-8.78,-6.81,-55.205361,-14.14,-17.2202,-7.875999,-4.795799,-82.61,-98.761498,-30.18,19.209556,-49.389556,-45.35,-89.371099,-134.721099,-11.05,23.792044,-14.07,-16.44,32.812174,-30.306561,-28.69,-294.580165,293.599994,207.299994,-227.837714,-86.39,-8.89,-4.69,-45.67,75.110691,-3.01,-22.57,0.238583,-81.85,133.235618,-51.385618,-34.28,-90.042615,-97.48,-5.656524,104.413974,-84.48,-33.123566,-55.1,-0.33,-30.033671,-208.892991,5.199999,17.999999,255.599999,255.599999,257.399999,257.399999,470.734378,153.509754,-33.907454,89.290691,-5.42,-54.09,20.420392,134.632795,2.899995,-118.701498,-294.655301,-136.728935,-36.63129,56.382748,-59.96,88.376828,-68.80943,75.148888,-143.958318,-2.71,-16.513508,-39.13,-19.74,-35.044711,-74.47,-88.495545,14.025545,-11.83,2.480691,19.209556,0,0,0,0,23.792622,0.348109,-4.234957,-118.68,-87.678599,31.001401,0,0,0,0,1.099995,-8.16,39.71055,-28.723701,-18.68,-421.424249,0,0,-61.78,115.901806,128.079996,17.497561,98.164885,-117.15,66.855218,-6.8,-36.947902,-75.148888,-9.49,0,-0.41,-5.77,136.394455,21.626222,-16.94,18.495597,-35.435597,-117.3,-81.552021,-133.009399,-65.842622,-32.65,-8.27,110.431498,-58.11,45.764001,22.52561,-3.69,-134.473854,-7.62,-25.6,-7.79,-52.885513,-95.949754,26.454628,-81.912235,-128.872365,-285.458991,-14.57,67.342235,2.899998,2.899998,-86.76,-34.922542,43.067454,0.999999,2.399999,-76.04,-9.03,-13.464521,-43.83,-37.722021,-12.44,68.293564,-0.43,-3.75,42.299999,47.92029,-49.58507,-150.42,-45.27,-148.579526,-103.46,-121.07,-7.009996,-26.02,-57.17,103.078097,-45.908097,-112.491332,-110.975292,-0.5,-0.83,-5.67,36.57507,-29.867458,-75.1,47.863078,-24.22,5.724403,-2.51,-2.43,-47.58,-39.704001,-86.4,-46.68945,14.999999,6.199999,14.399999,73.999999,52.893566,-19.97,-56.18138,76.15138,-55.73,-4.344382,-14.59,0,0,0,-30.44,30.430312,-56.49,29.555799,-86.045799,-11.45,91.028901,68.063363,-35.6,-191.206425,-28.84,-24.76,-90.39,-133.806112,32.064403,116.959433,-17.051712,-13.01,-10.13,85.240691,-29.95,-36.62,102.462622,-197.110249,-197.110249,0,0,0,0,0,0,0,0,0,-660.48359,-39.95,-16.77,86.972946,91.118152,-23.03,174.101531,-88.35,-19.77,-5.25,-29.672542,-278.515505,0,54.975171,54.973556,54.968857,54.971332,0,-6.06,-63.62,-183.762012,11.570567,32.587205,-5.23,-49.18,-157.1,-191.214859,-128.872365,-14.43,-393.919243,0.999999,3.299999,1.199999,6.699999,4.299999,0,0,196.999999,196.999999,196.999999,30.833917,-258.790364,0,0,0,-88.68,0.691099,-57.56,-1.12,-2.21,-42.578097,-256.932819,66.850058,133.700012,-80.353944,109.599999,-26.606922,0,-57.784628,57.784628,-79.764325,94.68259,48.558152,-151.883918,-19.836828,55.999999,44.999999,44.999999,23.999999,27.999999,74.100167,-1.14808,0,59.999996,17.999996],"mu":[0,0,0,0,0,0,1e-06,0,0,0,0,0,0,0,0,0,1e-06,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1e-06,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2.9e-05,0,0,0,0,0,0,0,0,0,0,2e-06,0,0,0,0,0,0,7e-06,0,0,0,0,0,0,2e-06,0,0,0,0,0,0,0,0,0,0,1.2e-05,0,0,0,0,0,0,0,0,0,1e-06,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1e-05,0,0,0,0,0,0,0,0,0,0,1e-06,37.505288,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3e-06,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1e-06,1e-06,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1.4e-05,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2e-06,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1e-06,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1e-06,0,0,1e-06,0,0,0,0,0,0,0,0,0,0,0,0,0,5e-06,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1e-06,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6e-06,1e-06,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1e-06,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6e-06,1e-06,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4e-06,3e-06,0,0,0,0,0,0,0,1e-06,2e-06,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1e-06,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4e-06,1e-06,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"pwl":[[0,1424.48,231.54,5930.961543,308.72,7480.776077,385.9,9054.41762,463.08,10651.886173,540.26,12273.181735,617.44,13918.304307,694.62,15587.253889,771.8,17280.03048],[0,1266.47,133.33,2048.71711,177.775714,2309.480116,222.221429,2570.243121,266.667143,2831.006127,311.112857,3091.769133,355.558571,3352.532139,400.004286,3613.295144,444.45,3874.05815],[0,1319.13,266.67,3562.35804,355.56,4310.10072,444.45,5057.8434,533.34,5805.58608,622.23,6553.32876,711.12,7301.07144,800.01,8048.81412,888.9,8796.5568],[0,1076.21,47.28,1514.732,63.04,1660.906,78.8,1807.08,94.56,1953.254,110.32,2099.428,126.08,2245.602,141.84,2391.776,157.6,2537.95],[0,236.03,0.39,243.440304,0.52,245.910541,0.65,248.380845,0.78,250.851217,0.91,253.321656,1.04,255.792163,1.17,258.262738,1.3,260.73338],[0,236.07,0.78,250.891217,1.04,255.832163,1.3,260.77338,1.56,265.714867,1.82,270.656625,2.08,275.598653,2.34,280.540951,2.6,285.48352],[0,0,1.2,0,1.6,0,2,0,2.4,0,2.8,0,3.2,0,3.6,0,4,0],[0,0,0.6,0,0.8,0,1,0,1.2,0,1.4,0,1.6,0,1.8,0,2,0],[0,0,0.42,0,0.56,0,0.7,0,0.84,0,0.98,0,1.12,0,1.26,0,1.4,0],[0,0,108.57,0,144.76,0,180.95,0,217.14,0,253.33,0,289.52,0,325.71,0,361.9,0],[0,0,48.6,0,64.8,0,81,0,97.2,0,113.4,0,129.6,0,145.8,0,162,0],[0,0,48.6,0,64.8,0,81,0,97.2,0,113.4,0,129.6,0,145.8,0,162,0],[0,1363.88,180.76,2605.7012,241.015714,3019.657957,301.271429,3433.614714,361.527143,3847.571471,421.782857,4261.528229,482.038571,4675.484986,542.294286,5089.441743,602.55,5503.3985],[0,1060.19,180.76,2532.11868,241.015714,3022.780961,301.271429,3513.443243,361.527143,4004.105524,421.782857,4494.767806,482.038571,4985.430087,542.294286,5476.092369,602.55,5966.75465],[0,0,58.05,0,77.4,0,96.75,0,116.1,0,135.45,0,154.8,0,174.15,0,193.5,0],[0,0,58.05,0,77.4,0,96.75,0,116.1,0,135.45,0,154.8,0,174.15,0,193.5,0],[0,0,116.1,0,154.8,0,193.5,0,232.2,0,270.9,0,309.6,0,348.3,0,387,0],[0,1081.02,88.08,2770.056173,117.44,3339.964307,146.8,3913.32048,176.16,4490.124691,205.52,5070.376941,234.88,5654.077229,264.24,6241.225555,293.6,6831.82192],[0,879.08,62.19,2068.425192,82.92,2468.311453,103.65,2869.916645,124.38,3273.240769,145.11,3678.283824,165.84,4085.045811,186.57,4493.52673,207.3,4903.72658],[0,0,1.56,0,2.08,0,2.6,0,3.12,0,3.64,0,4.16,0,4.68,0,5.2,0],[0,0,5.4,0,7.2,0,9,0,10.8,0,12.6,0,14.4,0,16.2,0,18,0],[0,0,153.36,0,204.48,0,255.6,0,306.72,0,357.84,0,408.96,0,460.08,0,511.2,0],[0,0,154.44,0,205.92,0,257.4,0,308.88,0,360.36,0,411.84,0,463.32,0,514.8,0],[0,236.08,0.87,252.611514,1.16,258.122691,1.45,263.634205,1.74,269.146055,2.03,274.658242,2.32,280.170765,2.61,285.683624,2.9,291.19682],[0,236.03,0.33,242.300218,0.44,244.390387,0.55,246.480605,0.66,248.570871,0.77,250.661186,0.88,252.751549,0.99,254.84196,1.1,256.93242],[0,236.08,0.87,252.611514,1.16,258.122691,1.45,263.634205,1.74,269.146055,2.03,274.658242,2.32,280.170765,2.61,285.683624,2.9,291.19682],[0,236.08,0.87,252.611514,1.16,258.122691,1.45,263.634205,1.74,269.146055,2.03,274.658242,2.32,280.170765,2.61,285.683624,2.9,291.19682],[0,0,0.3,0,0.4,0,0.5,0,0.6,0,0.7,0,0.8,0,0.9,0,1,0],[0,0,0.72,0,0.96,0,1.2,0,1.44,0,1.68,0,1.92,0,2.16,0,2.4,0],[0,0,12.69,0,16.92,0,21.15,0,25.38,0,29.61,0,33.84,0,38.07,0,42.3,0],[0,0,4.5,0,6,0,7.5,0,9,0,10.5,0,12,0,13.5,0,15,0],[0,0,1.86,0,2.48,0,3.1,0,3.72,0,4.34,0,4.96,0,5.58,0,6.2,0],[0,0,4.32,0,5.76,0,7.2,0,8.64,0,10.08,0,11.52,0,12.96,0,14.4,0],[0,0,22.2,0,29.6,0,37,0,44.4,0,51.8,0,59.2,0,66.6,0,74,0],[0,805.42,41.08,1797.138853,54.775714,2129.269668,68.471429,2462.150773,82.167143,2795.782169,95.862857,3130.163855,109.558571,3465.295831,123.254286,3801.178098,136.95,4137.810655],[0,805.42,41.08,1797.138853,54.775714,2129.269668,68.471429,2462.150773,82.167143,2795.782169,95.862857,3130.163855,109.558571,3465.295831,123.254286,3801.178098,136.95,4137.810655],[0,805.42,41.08,1797.138853,54.775714,2129.269668,68.471429,2462.150773,82.167143,2795.782169,95.862857,3130.163855,109.558571,3465.295831,123.254286,3801.178098,136.95,4137.810655],[0,805.42,41.08,1797.138853,54.775714,2129.269668,68.471429,2462.150773,82.167143,2795.782169,95.862857,3130.163855,109.558571,3465.295831,123.254286,3801.178098,136.95,4137.810655],[0,0,0.3,0,0.4,0,0.5,0,0.6,0,0.7,0,0.8,0,0.9,0,1,0],[0,0,0.99,0,1.32,0,1.65,0,1.98,0,2.31,0,2.64,0,2.97,0,3.3,0],[0,0,0.36,0,0.48,0,0.6,0,0.72,0,0.84,0,0.96,0,1.08,0,1.2,0],[0,0,2.01,0,2.68,0,3.35,0,4.02,0,4.69,0,5.36,0,6.03,0,6.7,0],[0,0,1.29,0,1.72,0,2.15,0,2.58,0,3.01,0,3.44,0,3.87,0,4.3,0],[0,0,59.1,0,78.8,0,98.5,0,118.2,0,137.9,0,157.6,0,177.3,0,197,0],[0,0,59.1,0,78.8,0,98.5,0,118.2,0,137.9,0,157.6,0,177.3,0,197,0],[0,0,59.1,0,78.8,0,98.5,0,118.2,0,137.9,0,157.6,0,177.3,0,197,0],[0,934.24,66.85,2590.428695,89.132857,3146.452065,111.415714,3704.461538,133.698571,4264.457115,155.981429,4826.438794,178.264286,5390.406575,200.547143,5956.36046,222.83,6524.300448],[0,1344.19,133.7,4876.46378,178.267143,6069.790668,222.834286,7271.062478,267.401429,8480.279208,311.968571,9697.440859,356.535714,10922.547431,401.102857,12155.598924,445.67,13396.595338],[0,0,32.88,0,43.84,0,54.8,0,65.76,0,76.72,0,87.68,0,98.64,0,109.6,0],[0,0,16.8,0,22.4,0,28,0,33.6,0,39.2,0,44.8,0,50.4,0,56,0],[0,0,13.5,0,18,0,22.5,0,27,0,31.5,0,36,0,40.5,0,45,0],[0,0,13.5,0,18,0,22.5,0,27,0,31.5,0,36,0,40.5,0,45,0],[0,0,7.2,0,9.6,0,12,0,14.4,0,16.8,0,19.2,0,21.6,0,24,0],[0,0,8.4,0,11.2,0,14,0,16.8,0,19.6,0,22.4,0,25.2,0,28,0],[0,0,18,0,24,0,30,0,36,0,42,0,48,0,54,0,60,0],[0,0,5.4,0,7.2,0,9,0,10.8,0,12.6,0,14.4,0,16.2,0,18,0]]};
+// Carolina: a DC optimal power flow and the prices that fall out of it.
+// Pure model code. No DOM, no imports: the tests in tests/ eval this file.
+//
+// WHAT THIS SOLVES. Pick the cheapest way to meet demand, subject to each
+// unit's limits and each line's rating, with power flows following the DC
+// approximation. The answer carries two kinds of price:
+//
+//   lambda   what one more megawatt of demand costs the system, anywhere
+//   mu_k     what one more megawatt of room on line k would save
+//
+// and the price at bus i is  LMP_i = lambda - sum_k mu_k * PTDF_i,k.
+// With nothing congested every mu is zero and every bus sees lambda: one
+// price. One binding line is enough to give all 500 buses a different one.
+//
+// HOW IT IS KEPT SMALL. Writing the whole thing as one linear program over
+// 500 voltage angles would be a few thousand constraints. Instead the network
+// is eliminated first: the susceptance matrix is factorised once, flows come
+// from a back substitution, and only the lines that actually overload get a
+// row in the program. That leaves a program of about 90 columns and usually
+// two rows, which solves in well under a millisecond.
+
+var DEG = Math.PI / 180;
+var NB = BUSES.length;
+var NL = BR.length;
+var NG = GENS.length;
+var REFBUS = (function () {
+  for (var i = 0; i < NB; i++) if (BUSES[i].ref) return i;
+  return 0;
+})();
+
+// ---------------------------------------------------------------- network --
+// Dense LU of the susceptance matrix with the reference row and column
+// struck out. 499 x 499: about 2 MB and 40 ms, done once per topology.
+function factor(out) {
+  var n = NB - 1, map = new Int32Array(NB), k = 0, i, j;
+  for (i = 0; i < NB; i++) map[i] = (i === REFBUS) ? -1 : k++;
+  var A = new Float64Array(n * n);
+  var live = [];
+  for (k = 0; k < NL; k++) {
+    if (out && out.indexOf(k) >= 0) continue;
+    var a = BR[k][0], b = BR[k][1], x = BR[k][2];
+    if (a === b || !x) continue;
+    live.push(k);
+    var g = 1 / x, ia = map[a], ib = map[b];
+    if (ia >= 0) A[ia * n + ia] += g;
+    if (ib >= 0) A[ib * n + ib] += g;
+    if (ia >= 0 && ib >= 0) { A[ia * n + ib] -= g; A[ib * n + ia] -= g; }
+  }
+  var piv = new Int32Array(n);
+  for (k = 0; k < n; k++) {
+    var p = k, big = Math.abs(A[k * n + k]);
+    for (i = k + 1; i < n; i++) {
+      var v = Math.abs(A[i * n + k]);
+      if (v > big) { big = v; p = i; }
+    }
+    piv[k] = p;
+    if (p !== k) for (j = 0; j < n; j++) {
+      var t = A[k * n + j]; A[k * n + j] = A[p * n + j]; A[p * n + j] = t;
+    }
+    var d = A[k * n + k];
+    if (Math.abs(d) < 1e-12) { A[k * n + k] = d = 1e-12; }
+    for (i = k + 1; i < n; i++) {
+      var m = A[i * n + k] / d;
+      if (!m) continue;
+      A[i * n + k] = m;
+      for (j = k + 1; j < n; j++) A[i * n + j] -= m * A[k * n + j];
+    }
+  }
+  return { n: n, map: map, A: A, piv: piv, live: live, out: (out || []).slice() };
+}
+
+// Solve B theta = p for one right-hand side. p is indexed by bus; the entry
+// at the reference bus is ignored and theta there comes back as zero.
+function solveB(F, p) {
+  var n = F.n, A = F.A, map = F.map, i, j, k;
+  var y = new Float64Array(n);
+  for (i = 0; i < NB; i++) if (map[i] >= 0) y[map[i]] = p[i];
+  for (k = 0; k < n; k++) {
+    var pk = F.piv[k];
+    if (pk !== k) { var t = y[k]; y[k] = y[pk]; y[pk] = t; }
+    for (i = k + 1; i < n; i++) y[i] -= A[i * n + k] * y[k];
+  }
+  for (k = n - 1; k >= 0; k--) {
+    var s = y[k];
+    for (j = k + 1; j < n; j++) s -= A[k * n + j] * y[j];
+    y[k] = s / A[k * n + k];
+  }
+  var th = new Float64Array(NB);
+  for (i = 0; i < NB; i++) th[i] = map[i] >= 0 ? y[map[i]] : 0;
+  return th;
+}
+
+// Branch flows in MW for an injection vector in MW.
+function branchFlows(F, inj) {
+  var p = new Float64Array(NB), i;
+  for (i = 0; i < NB; i++) p[i] = inj[i] / 100;
+  var th = solveB(F, p), f = new Float64Array(NL);
+  for (var q = 0; q < F.live.length; q++) {
+    var k = F.live[q];
+    f[k] = (th[BR[k][0]] - th[BR[k][1]]) / BR[k][2] * 100;
+  }
+  return f;
+}
+
+// One row of the PTDF matrix: how a megawatt injected at each bus, and taken
+// out at the reference, changes the flow on branch k. One back substitution.
+function ptdfRow(F, k) {
+  var e = new Float64Array(NB);
+  e[BR[k][0]] = 1; e[BR[k][1]] = -1;
+  var v = solveB(F, e), row = new Float64Array(NB), x = BR[k][2];
+  for (var i = 0; i < NB; i++) row[i] = v[i] / x;
+  return row;
+}
+
+// ------------------------------------------------------------ cost blocks --
+// Each unit is a must-run floor at Pmin plus a few blocks of increasing
+// price. Because the blocks of one unit get dearer as they go, the program
+// never wants a later block before an earlier one, so they need no ordering
+// constraint: they behave like separate little generators at the same bus.
+function blocks(S) {
+  var B = [], i, j;
+  for (i = 0; i < NG; i++) {
+    var g = GENS[i], avail = S.cap[i];
+    var floor = Math.min(g.pmin, avail), room = Math.max(0, avail - floor);
+    for (j = 0; j < g.blk.length && room > 1e-9; j++) {
+      var w = Math.min(g.blk[j][0], room);
+      B.push({ g: i, bus: g.bus, w: w, c: g.blk[j][1] });
+      room -= w;
+    }
+  }
+  return B;
+}
+
+// ------------------------------------------------------------------- LP ----
+// Bounded-variable revised simplex on a handful of rows. Columns are cost
+// blocks plus one slack per congested line; the basis is never bigger than
+// the number of rows, which is one plus the number of lines that bind.
+// Returns the block levels and the dual price of every row.
+function lp(cost, up, rows, rhs) {
+  var n = cost.length, m = rows.length, i, j, k, it;
+  // artificial start: one per row, so the first basis is the identity
+  var N = n + m;
+  var A = [];                                     // m x N, dense but tiny
+  for (i = 0; i < m; i++) {
+    var r = new Float64Array(N);
+    for (j = 0; j < n; j++) r[j] = rows[i][j];
+    A.push(r);
+  }
+  var b = rhs.slice();
+  var lo = new Float64Array(N), hi = new Float64Array(N);
+  for (j = 0; j < n; j++) { hi[j] = up[j]; }
+  var basis = new Int32Array(m);
+  // start every structural column at its lower bound and let artificials
+  // carry the residual, with a sign that keeps them non-negative
+  var at = new Int8Array(N);                      // 0 at lower, 1 at upper
+  for (i = 0; i < m; i++) {
+    var s = b[i];
+    A[i][n + i] = s >= 0 ? 1 : -1;
+    hi[n + i] = Math.abs(s) + 1e9;
+    basis[i] = n + i;
+  }
+  var Binv = [];
+  for (i = 0; i < m; i++) {
+    var e = new Float64Array(m); e[i] = A[i][n + i]; Binv.push(e);
+  }
+  // Binv starts diagonal with those signs, so invert the diagonal
+  for (i = 0; i < m; i++) Binv[i][i] = 1 / A[i][n + i];
+
+  function xb() {                                 // basic values
+    var rr = new Float64Array(m);
+    for (i = 0; i < m; i++) {
+      var s2 = b[i];
+      for (j = 0; j < N; j++) {
+        if (at[j] && hi[j] < 1e8) s2 -= A[i][j] * hi[j];
+      }
+      rr[i] = s2;
+    }
+    var v = new Float64Array(m);
+    for (i = 0; i < m; i++) { var t = 0; for (k = 0; k < m; k++) t += Binv[i][k] * rr[k]; v[i] = t; }
+    return v;
+  }
+  function run(c) {
+    for (it = 0; it < 4000; it++) {
+      var cb = new Float64Array(m);
+      for (i = 0; i < m; i++) cb[i] = c[basis[i]];
+      var y = new Float64Array(m);                // duals
+      for (k = 0; k < m; k++) { var t = 0; for (i = 0; i < m; i++) t += cb[i] * Binv[i][k]; y[k] = t; }
+      var ent = -1, dir = 0, best = 1e-9;
+      for (j = 0; j < N; j++) {
+        var inB = false;
+        for (i = 0; i < m; i++) if (basis[i] === j) { inB = true; break; }
+        if (inB) continue;
+        var d = c[j];
+        for (i = 0; i < m; i++) d -= y[i] * A[i][j];
+        if (!at[j] && d < -best) { best = -d; ent = j; dir = 1; }
+        else if (at[j] && d > best) { best = d; ent = j; dir = -1; }
+      }
+      if (ent < 0) return y;
+      var col = new Float64Array(m);
+      for (i = 0; i < m; i++) { var t2 = 0; for (k = 0; k < m; k++) t2 += Binv[i][k] * A[k][ent]; col[i] = t2; }
+      var v = xb();
+      var lim = (hi[ent] < 1e8 ? hi[ent] : 1e12), leave = -1, lv = 0;
+      for (i = 0; i < m; i++) {
+        var a2 = dir * col[i];
+        if (a2 > 1e-10) {
+          var ub = v[i] / a2;                      // basic falls to its lower bound 0
+          if (ub < lim) { lim = ub; leave = i; lv = 0; }
+        } else if (a2 < -1e-10) {
+          var cap = hi[basis[i]];
+          if (cap < 1e8) {
+            var ub2 = (cap - v[i]) / (-a2);
+            if (ub2 < lim) { lim = ub2; leave = i; lv = 1; }
+          }
+        }
+      }
+      if (leave < 0) { at[ent] = dir > 0 ? 1 : 0; continue; }   // bound flip
+      // pivot
+      var pivv = col[leave];
+      for (k = 0; k < m; k++) Binv[leave][k] /= pivv;
+      for (i = 0; i < m; i++) {
+        if (i === leave) continue;
+        var f2 = col[i];
+        if (!f2) continue;
+        for (k = 0; k < m; k++) Binv[i][k] -= f2 * Binv[leave][k];
+      }
+      at[basis[leave]] = lv;
+      basis[leave] = ent;
+      at[ent] = 0;
+    }
+    return null;
+  }
+  var c1 = new Float64Array(N);
+  for (j = n; j < N; j++) c1[j] = 1;               // phase 1: drive out artificials
+  if (!run(c1)) return null;
+  var v1 = xb(), inf = 0;
+  for (i = 0; i < m; i++) if (basis[i] >= n) inf += Math.abs(v1[i]);
+  if (inf > 1e-5) return null;                     // infeasible
+  for (j = n; j < N; j++) { hi[j] = 0; at[j] = 0; } // pin artificials at zero
+  var c2 = new Float64Array(N);
+  for (j = 0; j < n; j++) c2[j] = cost[j];
+  var y2 = run(c2);
+  if (!y2) return null;
+  var val = xb(), x = new Float64Array(n);
+  for (j = 0; j < n; j++) x[j] = at[j] ? hi[j] : 0;
+  for (i = 0; i < m; i++) if (basis[i] < n) x[basis[i]] = val[i];
+  return { x: x, y: y2 };
+}
+
+// ------------------------------------------------------------------ solve --
+// Lazy constraints: dispatch on price alone, see what overloads, give those
+// lines a row, repeat. Two or three passes is normal.
+function solve(S) {
+  var i, k, q;
+  var load = new Float64Array(NB), total = 0;
+  for (i = 0; i < NB; i++) { load[i] = BUSES[i].load * S.load; total += load[i]; }
+  var BK = blocks(S);
+  var n = BK.length;
+  var cost = new Float64Array(n), up = new Float64Array(n);
+  for (i = 0; i < n; i++) { cost[i] = BK[i].c; up[i] = BK[i].w; }
+
+  // must-run floor, fixed before the program sees anything
+  var base = new Float64Array(NB), floorMW = 0;
+  for (i = 0; i < NG; i++) {
+    var f = Math.min(GENS[i].pmin, S.cap[i]);
+    base[GENS[i].bus] += f; floorMW += f;
+  }
+  var need = total - floorMW;
+  S.infeasible = null;
+  if (need < -1e-6) { S.infeasible = 'minimum generation exceeds demand'; }
+
+  var con = [], rowsP = [], sign = [], res = null;
+  for (var pass = 0; pass < 12; pass++) {
+    var rows = [new Float64Array(n)], rhs = [need];
+    for (i = 0; i < n; i++) rows[0][i] = 1;
+    for (q = 0; q < con.length; q++) {
+      var row = new Float64Array(n), sg = sign[q], P = rowsP[q];
+      for (i = 0; i < n; i++) row[i] = sg * P[BK[i].bus];
+      // constant part: the must-run floor and the load
+      var c0 = 0;
+      for (i = 0; i < NB; i++) c0 += P[i] * (base[i] - load[i]);
+      rows.push(row);
+      rhs.push(S.rate[con[q]] - sg * c0);
+    }
+    // slack columns so each line row is an inequality
+    var nn = n + con.length;
+    var cost2 = new Float64Array(nn), up2 = new Float64Array(nn);
+    cost2.set(cost); up2.set(up);
+    var rows2 = [];
+    for (q = 0; q < rows.length; q++) {
+      var r2 = new Float64Array(nn); r2.set(rows[q]); rows2.push(r2);
+    }
+    for (q = 0; q < con.length; q++) { rows2[q + 1][n + q] = 1; up2[n + q] = 1e9; }
+    res = lp(cost2, up2, rows2, rhs);
+    if (!res) { S.infeasible = S.infeasible || 'no feasible dispatch'; return S; }
+
+    var inj = new Float64Array(NB);
+    for (i = 0; i < NB; i++) inj[i] = base[i] - load[i];
+    for (i = 0; i < n; i++) inj[BK[i].bus] += res.x[i];
+    var fl = branchFlows(S.F, inj);
+    var added = 0;
+    for (q = 0; q < S.F.live.length; q++) {
+      k = S.F.live[q];
+      var r = S.rate[k];
+      if (!(r > 0)) continue;
+      var over = Math.abs(fl[k]) - r;
+      if (over < 1e-4) continue;
+      var sg2 = fl[k] > 0 ? 1 : -1, seen = false;
+      for (i = 0; i < con.length; i++) if (con[i] === k && sign[i] === sg2) seen = true;
+      if (seen) continue;
+      con.push(k); sign.push(sg2); rowsP.push(ptdfRow(S.F, k)); added++;
+    }
+    if (!added) { S.flow = fl; S.inj = inj; break; }
+  }
+
+  // --------------- unpack: dispatch, prices, money ---------------
+  var pg = new Float64Array(NG), mcost = new Float64Array(NG);
+  for (i = 0; i < NG; i++) {
+    pg[i] = Math.min(GENS[i].pmin, S.cap[i]);
+    mcost[i] = GENS[i].blk.length ? GENS[i].blk[0][1] : 0;
+  }
+  for (i = 0; i < n; i++) {
+    if (res.x[i] > 1e-7) { pg[BK[i].g] += res.x[i]; mcost[BK[i].g] = BK[i].c; }
+  }
+  S.pg = pg; S.mc = mcost;
+  // Duals. A line row was written in the direction the flow was going, so its
+  // dual comes back as a magnitude; which way it pushes prices is carried by
+  // that direction. Keep the two apart: S.mu is the magnitude, the same thing
+  // MATPOWER reports, and the signed version is what the price formula wants.
+  S.lambda = res.y[0];
+  S.mu = {}; S.binding = [];
+  var muS = new Float64Array(con.length);
+  for (q = 0; q < con.length; q++) {
+    var muP = -res.y[q + 1];                    // >= 0 on a binding row
+    if (muP < 1e-6) continue;
+    muS[q] = muP * sign[q];
+    S.mu[con[q]] = (S.mu[con[q]] || 0) + muP;
+    if (S.binding.indexOf(con[q]) < 0) S.binding.push(con[q]);
+  }
+  var lmp = new Float64Array(NB);
+  for (i = 0; i < NB; i++) lmp[i] = S.lambda;
+  for (q = 0; q < con.length; q++) {
+    if (!muS[q]) continue;
+    var P2 = rowsP[q];
+    for (i = 0; i < NB; i++) lmp[i] -= muS[q] * P2[i];
+  }
+  S.lmp = lmp;
+
+  var cost$ = 0;
+  for (i = 0; i < NG; i++) cost$ += GENS[i].run * (pg[i] > 1e-9 ? 1 : 0);
+  for (i = 0; i < n; i++) cost$ += res.x[i] * BK[i].c;
+  S.cost = cost$;
+  var payL = 0, payG = 0;
+  for (i = 0; i < NB; i++) payL += lmp[i] * load[i];
+  for (i = 0; i < NG; i++) payG += lmp[GENS[i].bus] * pg[i];
+  S.payLoad = payL; S.payGen = payG; S.rent = payL - payG;
+  S.total = total;
+  S.byFuel = {};
+  for (i = 0; i < NG; i++) {
+    var ff = GENS[i].fuel, e2 = S.byFuel[ff] || (S.byFuel[ff] = { mw: 0, cap: 0, n: 0 });
+    e2.mw += pg[i]; e2.cap += S.cap[i]; e2.n++;
+  }
+  return S;
+}
+
+// ------------------------------------------------------------------- API ---
+// cfg: {load, ren, out:[branch], rate:{branch:MW}}
+//   load  multiplier on every bus load            (1 = the case as shipped)
+//   ren   multiplier on hydro and solar capacity  (the weather)
+//   out   branches switched out of service
+//   rate  overrides for individual branch ratings (building a line)
+function newSim(cfg) {
+  cfg = cfg || {};
+  var S = {
+    load: cfg.load === undefined ? 1 : cfg.load,
+    ren: cfg.ren === undefined ? 1 : cfg.ren,
+    out: (cfg.out || []).slice(),
+    rate: new Float64Array(NL)
+  };
+  for (var k = 0; k < NL; k++) S.rate[k] = BR[k][3];
+  if (cfg.rate) for (var key in cfg.rate) S.rate[key | 0] = cfg.rate[key];
+  S.cap = new Float64Array(NG);
+  for (var i = 0; i < NG; i++) {
+    var g = GENS[i], w = (g.fuel === 'hydro' || g.fuel === 'solar' || g.fuel === 'wind');
+    S.cap[i] = w ? g.pmax * S.ren : g.pmax;
+  }
+  S.F = factor(S.out);
+  return solve(S);
+}
+
+function loading(S, k) {
+  var r = S.rate[k];
+  return r > 0 ? Math.abs(S.flow[k]) / r : 0;
+}
+// Carolina: the map, the panels and the lesson. Everything that touches the
+// DOM lives here; engine.js knows nothing about any of it.
+const VERSION = '1.0';
+
+const cv = document.getElementById('map');
+const ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+
+// A custom property comes back as its raw token, and light-dark(...) means
+// nothing to a canvas: assigning one is silently ignored, so every stroke
+// quietly inherits the colour before it and the whole map comes out one hue.
+// Resolve through a probe element instead, and read back a real rgb().
+const probe = document.createElement('span');
+probe.style.cssText = 'display:none';
+document.body.appendChild(probe);
+let cmap = {};
+function css(n) {
+  if (cmap[n]) return cmap[n];
+  probe.style.color = 'var(' + n + ')';
+  return (cmap[n] = getComputedStyle(probe).color);
+}
+const dark = () => css('--bg') === css('--ink') ? false :
+  (parseInt(css('--bg').slice(4)) < 128);
+
+// ---------------------------------------------------------------- camera --
+const cam = { x: 0, y: 0, s: 3, w: 0, h: 0 };
+function toScr(wx, wy) {
+  return [(wx - cam.x) * cam.s + cam.w / 2, (cam.y - wy) * cam.s + cam.h / 2];
+}
+function toWorld(sx, sy) {
+  return [(sx - cam.w / 2) / cam.s + cam.x, cam.y - (sy - cam.h / 2) / cam.s];
+}
+// Frame a window about 70 km across on whatever is congested, so a reader who
+// cannot find a 3 km line has a button rather than a hunt.
+function showLine(k) {
+  const a = BUSES[BR[k][0]], b = BUSES[BR[k][1]];
+  cam.x = (a.x + b.x) / 2; cam.y = (a.y + b.y) / 2;
+  cam.s = Math.max(1, Math.min(60, cam.w / 70));
+  touched = true;
+  draw();
+}
+function fit() {
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const s of SUBS) {
+    x0 = Math.min(x0, s.x); x1 = Math.max(x1, s.x);
+    y0 = Math.min(y0, s.y); y1 = Math.max(y1, s.y);
+  }
+  cam.x = (x0 + x1) / 2; cam.y = (y0 + y1) / 2;
+  cam.s = Math.min(cam.w / (x1 - x0 + 40), cam.h / (y1 - y0 + 40));
+}
+let touched = false;              // has the reader moved the view by hand?
+function resize() {
+  const r = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
+  cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  cam.w = r.width; cam.h = r.height;
+}
+
+// ------------------------------------------------------------- structure --
+// One marker per substation. 205 of the 208 carry less than a dollar of price
+// difference between their own buses, so a substation can hold one colour
+// without hiding anything; the three that do not say so on the hover card.
+const SITE = SUBS.map((s, i) => ({ i: i, n: s.n, x: s.x, y: s.y, bus: [], load: 0, gen: [], cap: 0 }));
+BUSES.forEach((b, i) => { SITE[b.sub].bus.push(i); SITE[b.sub].load += b.load; });
+GENS.forEach((g, i) => { const s = SITE[BUSES[g.bus].sub]; s.gen.push(i); s.cap += g.pmax; });
+const SITE_OF_BUS = BUSES.map(b => b.sub);
+
+const FUEL = {
+  nuclear: { c: '#7b5ea7', n: 'Nuclear' }, coal: { c: '#6b6256', n: 'Coal' },
+  ng: { c: '#e08b2e', n: 'Gas' }, hydro: { c: '#2f8fd0', n: 'Hydro' },
+  solar: { c: '#e8c33a', n: 'Solar' }, wind: { c: '#57b894', n: 'Wind' }
+};
+const FUEL_ORDER = ['hydro', 'solar', 'wind', 'nuclear', 'coal', 'ng'];
+
+// ----------------------------------------------------------------- colour --
+function mix(a, b, t) {
+  return 'rgb(' + a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',') + ')';
+}
+const C_CHEAP = [33, 102, 172], C_MID = [238, 238, 232], C_DEAR = [178, 24, 43];
+const C_MID_D = [40, 58, 66];
+function priceColor(v, lam, half) {
+  const mid = dark() ? C_MID_D : C_MID;
+  let t = half > 0 ? (v - lam) / half : 0;
+  t = Math.max(-1, Math.min(1, t));
+  return t < 0 ? mix(mid, C_CHEAP, -t) : mix(mid, C_DEAR, t);
+}
+function loadColor(l) {
+  if (l >= 0.999) return css('--bad');
+  if (l > 0.9) return css('--warn');
+  if (l > 0.7) return css('--ok');
+  return css('--mute');
+}
+
+// ------------------------------------------------------------------ state --
+let S = null, sel = null, hov = null, cur = 0;
+let half = 1;                      // half-range of the price colour scale
+let seenSites = new Set(), seenLoad = { lo: false, hi: false }, everBound = false;
+let userRate = {}, userOut = [];
+
+function rebuild(cfg) {
+  const c = Object.assign({ load: 1, ren: 1 }, cfg || {});
+  c.out = userOut.slice();
+  c.rate = Object.assign({}, userRate);
+  S = newSim(c);
+  after();
+}
+function resolve() {                // same topology, cheap: reuse the factors
+  S.cap = new Float64Array(GENS.length);
+  for (let i = 0; i < GENS.length; i++) {
+    const g = GENS[i], w = g.fuel === 'hydro' || g.fuel === 'solar' || g.fuel === 'wind';
+    S.cap[i] = w ? g.pmax * S.ren : g.pmax;
+  }
+  solve(S);
+  after();
+}
+function after() {
+  half = 1;
+  if (!S.infeasible && S.lmp) for (const v of S.lmp) half = Math.max(half, Math.abs(v - S.lambda));
+  if (S.binding && S.binding.length) everBound = true;
+  SITE.forEach(s => {
+    if (S.infeasible || !S.lmp) { s.p = 0; return; }
+    let t = 0; for (const b of s.bus) t += S.lmp[b];
+    s.p = t / s.bus.length;
+  });
+}
+
+// ------------------------------------------------------------------- draw --
+function draw() {
+  ctx.clearRect(0, 0, cam.w, cam.h);
+  ctx.fillStyle = css('--land'); ctx.fillRect(0, 0, cam.w, cam.h);
+  const inf = !!S.infeasible;
+
+  // branches
+  for (const k of S.F.live) {
+    const a = BUSES[BR[k][0]], b = BUSES[BR[k][1]];
+    if (a.sub === b.sub) continue;                  // a transformer inside one yard
+    const p = toScr(a.x, a.y), q = toScr(b.x, b.y);
+    const l = inf ? 0 : loading(S, k);
+    const bind = !inf && S.binding.indexOf(k) >= 0;
+    ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
+    ctx.lineWidth = (a.kv >= 300 ? 2.6 : 1.4) * (bind ? 2.1 : 1);
+    ctx.strokeStyle = bind ? css('--bad') : loadColor(l);
+    ctx.globalAlpha = bind ? 1 : 0.55 + 0.45 * l;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    if (bind) {                                     // a full line gets a halo
+      ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
+      ctx.lineWidth = 9; ctx.strokeStyle = css('--bad'); ctx.globalAlpha = 0.17;
+      ctx.stroke(); ctx.globalAlpha = 1;
+    }
+  }
+  // branches that are out
+  for (let k = 0; k < BR.length; k++) {
+    if (S.F.live.indexOf(k) >= 0) continue;
+    const a = BUSES[BR[k][0]], b = BUSES[BR[k][1]];
+    if (a.sub === b.sub) continue;
+    const p = toScr(a.x, a.y), q = toScr(b.x, b.y);
+    ctx.save(); ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
+    ctx.lineWidth = 1.4; ctx.strokeStyle = css('--mute'); ctx.globalAlpha = .5; ctx.stroke();
+    ctx.restore();
+  }
+
+  // substations
+  for (const s of SITE) {
+    const p = toScr(s.x, s.y);
+    const r = Math.max(3.4, Math.min(13, 3.2 + Math.sqrt(s.load + s.cap * 0.35) * 0.5));
+    const off = inf ? 0 : Math.abs(s.p - S.lambda) / half;
+    ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7);
+    ctx.fillStyle = inf ? css('--soft') : priceColor(s.p, S.lambda, half);
+    ctx.fill();
+    // a place at the system price needs no emphasis; one away from it does
+    ctx.lineWidth = off > 0.25 ? 2 : 1;
+    ctx.strokeStyle = off > 0.25 ? (s.p > S.lambda ? css('--dear') : css('--cheap')) : css('--line');
+    ctx.stroke();
+    if (s.gen.length) {                              // a ring means it makes power
+      let mw = 0; for (const g of s.gen) mw += inf ? 0 : S.pg[g];
+      if (mw > 1) {
+        ctx.beginPath(); ctx.arc(p[0], p[1], r + 2.4, 0, 7);
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = FUEL[GENS[s.gen[0]].fuel] ? FUEL[GENS[s.gen[0]].fuel].c : css('--teal');
+        ctx.stroke();
+      }
+    }
+  }
+
+  // A full line is the point of the page, and this one is 3 km long on a 250 km
+  // map. Mark it at a size that does not depend on the zoom.
+  if (!inf) for (const k of S.binding) {
+    const a = BUSES[BR[k][0]], b = BUSES[BR[k][1]];
+    const p = toScr(a.x, a.y), q = toScr(b.x, b.y);
+    const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+    ctx.beginPath(); ctx.arc(mx, my, 13, 0, 7);
+    ctx.lineWidth = 3; ctx.strokeStyle = css('--bad'); ctx.stroke();
+    ctx.beginPath(); ctx.arc(mx, my, 13, 0, 7);
+    ctx.fillStyle = css('--bad'); ctx.globalAlpha = .13; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.moveTo(mx - 4.5, my); ctx.lineTo(mx + 4.5, my);
+    ctx.lineWidth = 3; ctx.stroke();
+  }
+
+  // names, only where asked for
+  const show = [];
+  if (hov && hov.t === 'site') show.push(hov.i);
+  if (sel && sel.t === 'site' && show.indexOf(sel.i) < 0) show.push(sel.i);
+  if (hov && hov.t === 'br') { show.push(SITE_OF_BUS[BR[hov.i][0]]); show.push(SITE_OF_BUS[BR[hov.i][1]]); }
+  if (sel && sel.t === 'br') { show.push(SITE_OF_BUS[BR[sel.i][0]]); show.push(SITE_OF_BUS[BR[sel.i][1]]); }
+  if (!inf) for (const k of S.binding) { show.push(SITE_OF_BUS[BR[k][0]]); show.push(SITE_OF_BUS[BR[k][1]]); }
+  ctx.font = '600 12px "Barlow Semi Condensed", sans-serif';
+  ctx.textAlign = 'center';
+  const placed = [];
+  const lab = [...new Set(show)].map(i => ({ i: i, p: toScr(SITE[i].x, SITE[i].y) }));
+  lab.sort((a, b) => a.p[1] - b.p[1]);
+  for (const L of lab) {
+    const s = SITE[L.i];
+    const txt = inf ? s.n : s.n + '  $' + s.p.toFixed(2);
+    const w = ctx.measureText(txt).width;
+    let y = L.p[1] - 19;
+    // step this one clear of any label already down near the same spot
+    for (let guard = 0; guard < 9; guard++) {
+      const clash = placed.some(q => Math.abs(q.y - y) < 15 && Math.abs(q.x - L.p[0]) < (q.w + w) / 2 + 6);
+      if (!clash) break;
+      y -= 16;
+    }
+    placed.push({ x: L.p[0], y: y, w: w });
+    ctx.fillStyle = css('--bg'); ctx.globalAlpha = .88;
+    ctx.fillRect(L.p[0] - w / 2 - 4, y - 11, w + 8, 16);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = css('--line'); ctx.lineWidth = 1;
+    ctx.strokeRect(L.p[0] - w / 2 - 4, y - 11, w + 8, 16);
+    ctx.fillStyle = css('--ink'); ctx.fillText(txt, L.p[0], y + 1);
+  }
+  // the selected branch
+  if (sel && sel.t === 'br') {
+    const a = BUSES[BR[sel.i][0]], b = BUSES[BR[sel.i][1]];
+    const p = toScr(a.x, a.y), q = toScr(b.x, b.y);
+    ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
+    ctx.lineWidth = 3; ctx.strokeStyle = css('--acc'); ctx.stroke();
+  }
+}
+
+// ------------------------------------------------------------ hit testing --
+function siteNear(sx, sy) {
+  let best = null, bd = 16;
+  for (const s of SITE) {
+    const p = toScr(s.x, s.y), d = Math.hypot(p[0] - sx, p[1] - sy);
+    if (d < bd) { bd = d; best = s.i; }
+  }
+  return best === null ? null : { t: 'site', i: best, d: bd };
+}
+function brNear(sx, sy) {
+  let best = null, bd = 7;
+  for (const k of S.F.live) {
+    const a = BUSES[BR[k][0]], b = BUSES[BR[k][1]];
+    if (a.sub === b.sub) continue;
+    const p = toScr(a.x, a.y), q = toScr(b.x, b.y);
+    const dx = q[0] - p[0], dy = q[1] - p[1], L = dx * dx + dy * dy;
+    if (!L) continue;
+    let t = ((sx - p[0]) * dx + (sy - p[1]) * dy) / L;
+    t = Math.max(0, Math.min(1, t));
+    const d = Math.hypot(p[0] + t * dx - sx, p[1] + t * dy - sy);
+    if (d < bd) { bd = d; best = k; }
+  }
+  return best === null ? null : { t: 'br', i: best, d: bd };
+}
+// Nearest wins, not sites first. The congested line joins two neighbouring
+// substations, so its whole length sits inside a site's grab radius: a
+// site-first test would make it unclickable, which is the one thing step 5
+// asks the reader to do. A site still wins when the pointer is on its disc.
+function hit(x, y) {
+  const a = siteNear(x, y), b = brNear(x, y);
+  if (!a) return b;
+  if (!b) return a;
+  return (a.d <= 7 || a.d <= b.d) ? a : b;
+}
+
+// ------------------------------------------------------------ hover card --
+function hcard(h, sx, sy) {
+  const el = $('hcard');
+  if (!h || S.infeasible) { el.hidden = true; return; }
+  let html = '';
+  if (h.t === 'site') {
+    const s = SITE[h.i];
+    const ps = s.bus.map(b => S.lmp[b]);
+    const lo = Math.min(...ps), hi = Math.max(...ps);
+    let mw = 0; for (const g of s.gen) mw += S.pg[g];
+    html = '<b>' + s.n + '</b>'
+      + row('Price', '$' + s.p.toFixed(2) + '/MWh')
+      + (hi - lo > 0.5 ? row('across its buses', '$' + lo.toFixed(2) + ' to $' + hi.toFixed(2)) : '')
+      + row('Compared with the system', (s.p >= S.lambda ? '+' : '') + (s.p - S.lambda).toFixed(2))
+      + (s.load > 0 ? row('Demand', s.load.toFixed(0) + ' MW') : '')
+      + (s.gen.length ? row('Generating', mw.toFixed(0) + ' of ' + s.cap.toFixed(0) + ' MW') : '')
+      + (s.gen.length ? row('Fuel', [...new Set(s.gen.map(g => FUEL[GENS[g].fuel].n))].join(', ')) : '');
+  } else {
+    const k = h.i, a = BUSES[BR[k][0]], b = BUSES[BR[k][1]];
+    const l = loading(S, k);
+    html = '<b>' + SITE[a.sub].n + ' to ' + SITE[b.sub].n + '</b>'
+      + row('Voltage', a.kv + ' kV')
+      + row('Carrying', Math.abs(S.flow[k]).toFixed(0) + ' of ' + S.rate[k].toFixed(0) + ' MW')
+      + row('Full', (l * 100).toFixed(0) + '%')
+      + (S.mu[k] ? row('Worth per extra MW', '$' + S.mu[k].toFixed(2) + '/MWh') : '');
+  }
+  el.innerHTML = html;
+  el.hidden = false;
+  const r = el.getBoundingClientRect();
+  el.style.left = Math.min(cam.w - r.width - 8, sx + 14) + 'px';
+  el.style.top = Math.max(4, Math.min(cam.h - r.height - 8, sy - r.height - 10)) + 'px';
+}
+const row = (k, v) => '<div><span>' + k + '</span><i>' + v + '</i></div>';
+
+// ----------------------------------------------------------- side panels --
+function panels() {
+  // the stack: what is running, cheapest fuel first
+  const st = $('stack');
+  if (S.infeasible) { st.innerHTML = '<p class="warn">' + capital(S.infeasible) + '.</p>'; }
+  else {
+    let h = '';
+    for (const f of FUEL_ORDER) {
+      const e = S.byFuel[f];
+      if (!e || !e.cap) continue;
+      const pct = e.cap > 0 ? e.mw / e.cap * 100 : 0;
+      let mc = 0;
+      GENS.forEach((g, i) => { if (g.fuel === f && S.pg[i] > g.pmin + 1e-6) mc = Math.max(mc, S.mc[i]); });
+      h += '<div class="srow"><i>' + FUEL[f].n + '</i>'
+        + '<div class="sbar"><span style="width:' + pct.toFixed(1) + '%;background:' + FUEL[f].c + '"></span></div>'
+        + '<b>' + e.mw.toFixed(0) + ' MW</b></div>';
+    }
+    const marg = margFuel();
+    h += '<div class="setby">Setting the price: <b>'
+      + (marg ? FUEL[marg].n + ', at $' + S.lambda.toFixed(2) + ' per MWh' : 'nothing, everything cheap is free')
+      + '</b></div>';
+    st.innerHTML = h;
+  }
+  // the money
+  const m = $('money');
+  if (S.infeasible) m.innerHTML = '';
+  else m.innerHTML =
+    '<i>Demand pays</i><b>$' + fmt(S.payLoad) + '</b>'
+    + '<i>Generators receive</i><b>$' + fmt(S.payGen) + '</b>'
+    + '<i class="tot">Left over, from congestion</i><b class="tot">$' + fmt(S.rent) + '</b>'
+    + '<i>Cost of running the fleet</i><b>$' + fmt(S.cost) + '</b>';
+  // the selected thing
+  const d = $('det');
+  if (!sel || S.infeasible) { d.innerHTML = ''; }
+  else if (sel.t === 'br') {
+    const k = sel.i, a = BUSES[BR[k][0]], b = BUSES[BR[k][1]];
+    const out = userOut.indexOf(k) >= 0;
+    const l = out ? 0 : loading(S, k);
+    d.innerHTML = '<h3>' + SITE[a.sub].n + ' to ' + SITE[b.sub].n + '</h3><div class="kv">'
+      + kv('Voltage', a.kv + ' kV')
+      + (out ? kv('Status', 'out of service')
+        : kv('Carrying', Math.abs(S.flow[k]).toFixed(0) + ' of ' + S.rate[k].toFixed(0) + ' MW ('
+          + (l * 100).toFixed(0) + '%)'))
+      + (S.mu[k] ? kv('An extra MW would save', '$' + S.mu[k].toFixed(2) + '/MWh') : '')
+      + (S.rate[k] !== BR[k][3] ? kv('Built up from', BR[k][3].toFixed(0) + ' MW') : '')
+      + '</div>'
+      + '<button type="button" data-act="' + (out ? 'in' : 'out') + '">'
+      + (out ? 'Put this line back in service' : 'Take this line out of service') + '</button>'
+      + (out ? '' : '<button type="button" data-act="wide">Make this line 25% bigger</button>')
+      + (S.rate[k] !== BR[k][3] ? '<button type="button" data-act="orig">Back to its real rating</button>' : '');
+    d.querySelectorAll('button').forEach(btn => btn.onclick = () => lineAct(k, btn.dataset.act));
+  } else {
+    const s = SITE[sel.i];
+    let mw = 0, cap = 0;
+    for (const g of s.gen) { mw += S.pg[g]; cap += S.cap[g]; }
+    d.innerHTML = '<h3>' + s.n + '</h3><div class="kv">'
+      + kv('Price here', '$' + s.p.toFixed(2) + '/MWh')
+      + kv('The system price', '$' + S.lambda.toFixed(2) + '/MWh')
+      + kv('Difference', (s.p >= S.lambda ? '+$' : '-$') + Math.abs(s.p - S.lambda).toFixed(2))
+      + (s.load ? kv('Demand', s.load.toFixed(0) + ' MW, costing $' + fmt(s.load * s.p)) : '')
+      + (s.gen.length ? kv('Generating', mw.toFixed(0) + ' of ' + cap.toFixed(0) + ' MW') : '')
+      + (s.gen.length ? kv('Earning', '$' + fmt(mw * s.p)) : '')
+      + '</div>';
+  }
+  // the header
+  $('hLam').textContent = S.infeasible ? '--' : '$' + S.lambda.toFixed(2);
+  const sp = S.infeasible ? 0 : Math.max(...S.lmp) - Math.min(...S.lmp);
+  $('hSpread').textContent = S.infeasible ? '--' : '$' + sp.toFixed(2);
+  $('hRent').textContent = S.infeasible ? '--' : '$' + fmt(S.rent) + '/h';
+  $('hBind').textContent = S.infeasible ? '--' : S.binding.length;
+  legend();
+}
+const kv = (a, b) => '<i>' + a + '</i><span>' + b + '</span>';
+const fmt = v => Math.round(v).toLocaleString('en-US');
+const capital = s => s.charAt(0).toUpperCase() + s.slice(1);
+function margFuel() {
+  let best = null, bc = -1;
+  GENS.forEach((g, i) => {
+    if (S.pg[i] > g.pmin + 1e-6 && S.pg[i] < S.cap[i] - 1e-6 && S.mc[i] > bc) { bc = S.mc[i]; best = g.fuel; }
+  });
+  return best;
+}
+function legend() {
+  if (S.infeasible) return;
+  const lo = S.lambda - half, hi = S.lambda + half;
+  const stops = [];
+  for (let i = 0; i <= 8; i++) {
+    const v = lo + (hi - lo) * i / 8;
+    stops.push(priceColor(v, S.lambda, half) + ' ' + (i / 8 * 100) + '%');
+  }
+  $('ramp').style.background = 'linear-gradient(90deg,' + stops.join(',') + ')';
+  $('legTick').innerHTML = '<span>$' + lo.toFixed(0) + '</span><span>$' + S.lambda.toFixed(2)
+    + '</span><span>$' + hi.toFixed(0) + '</span>';
+  $('legTitle').textContent = half < 0.02
+    ? 'One price everywhere: $' + S.lambda.toFixed(2) + ' per MWh'
+    : 'Price, dollars per megawatt hour';
+}
+function lineAct(k, act) {
+  if (act === 'out') { if (userOut.indexOf(k) < 0) userOut.push(k); }
+  else if (act === 'in') { userOut = userOut.filter(v => v !== k); }
+  else if (act === 'wide') { userRate[k] = (S.rate[k] || BR[k][3]) * 1.25; }
+  else if (act === 'orig') { delete userRate[k]; }
+  rebuild({ load: S.load, ren: S.ren });
+  refresh();
+}
+
+// ----------------------------------------------------------- the lesson --
+// Each step rebuilds the model from its own config, so its words may assume
+// only what that config produces. done() is what lights the Next button.
+const BASE = newSim({});
+const K0 = BASE.binding.length ? BASE.binding[0] : 0;      // the line that fills first
+const SITE_A = SITE_OF_BUS[BR[K0][0]], SITE_B = SITE_OF_BUS[BR[K0][1]];
+const NAME_A = SUBS[SITE_A].n, NAME_B = SUBS[SITE_B].n;
+
+const STEPS = [
+  {
+    t: 'One price', set: { load: 0.70, ren: 1 },
+    body: '<p>Every generator has a price it will run at, set by what its fuel costs. To meet '
+      + 'demand you use the cheapest ones first. The last one you have to switch on sets the price '
+      + 'for everybody, because that is what one more megawatt would cost.</p>'
+      + '<p>Right now demand is low, nothing on the grid is full, and so there is exactly one price '
+      + 'in the whole state. The map is one flat colour, and the legend says so.</p>',
+    task: '<span class="g-fine">Point at</span><span class="g-coarse">Tap</span> two substations '
+      + 'far apart, say one near the coast and one in the hills, and read their prices. They are the '
+      + 'same number.',
+    done: () => seenSites.size >= 2
+  },
+  {
+    t: 'The stack', set: { load: 0.70, ren: 1 },
+    body: '<p>Look at <b>What is running</b> below. Hydro and solar cost nothing to run once built, '
+      + 'so they go first and stay full. Then nuclear, cheap but not free. Then coal. Gas is the '
+      + 'dearest here and runs last.</p>'
+      + '<p>Drag demand up and down and watch the stack fill from the bottom. The price follows the '
+      + 'most expensive thing you had to switch on, and nothing else.</p>'
+      + '<p>You will notice coal and gas never reach zero. Nothing is ever shut down here: a unit '
+      + 'that is on has a minimum it must produce, and deciding what to switch off overnight is a '
+      + 'harder problem that this page does not solve.</p>',
+    task: 'Take demand down near 40% and then up to 100%, and watch which fuel is setting the price '
+      + 'at each end.',
+    done: () => seenLoad.lo && seenLoad.hi
+  },
+  {
+    t: 'The wire runs out', help: 'Show me', set: { load: 0.80, ren: 1 },
+    body: '<p>So far power has gone wherever it was needed. But a line can only carry so much, and '
+      + 'once one is full the cheap generator behind it cannot sell any more, however cheap it is. '
+      + 'Something dearer has to run instead.</p>'
+      + '<p>One line is already at its limit, drawn in red. Push demand higher and watch the price '
+      + 'stop being one number.</p>',
+    task: 'Raise demand to 100% and find the red line on the map.',
+    done: () => S.load >= 0.99 && !S.infeasible && S.binding.length > 0
+  },
+  {
+    t: 'A price for every place', help: 'Take me there', set: { load: 1.0, ren: 1 },
+    body: '<p>One full line is enough to give all 500 buses a different price. Behind the line, '
+      + 'where power cannot get out, electricity is nearly free. In front of it, where the cheap '
+      + 'power cannot reach, it is dear.</p>'
+      + '<p>Notice that this is not two zones with a border. Every substation gets its own number, '
+      + 'and how far a place is from the full line in miles tells you very little. What matters is '
+      + 'how much of your power has to cross it.</p>',
+    task: 'Find the cheapest and the dearest substation on the map. They are '
+      + NAME_A + ' and ' + NAME_B + ', and they are neighbours.',
+    done: () => seenSites.has(SITE_A) && seenSites.has(SITE_B)
+  },
+  {
+    t: 'The cheap plant that has to stop', help: 'Show me the line', set: { load: 1.0, ren: 1 },
+    body: '<p>Here is the part that surprises people. Look at the stack: coal is flat out, and '
+      + 'nuclear, which costs less than half as much to run, is not. Nobody decided that. The '
+      + 'nuclear units sit behind the full line, so the grid physically cannot take any more of '
+      + 'their output, and dearer coal has to make up the difference.</p>'
+      + '<p>This is what congestion costs. Not a fee anybody charges: just cheap power that cannot '
+      + 'get to where it is wanted.</p>',
+    task: '<span class="g-fine">Click</span><span class="g-coarse">Tap</span> the red line on '
+      + 'the map, the one with the ring around it, and read what one more megawatt of room on it '
+      + 'would be worth.',
+    done: () => sel && sel.t === 'br' && S.binding.indexOf(sel.i) >= 0
+  },
+  {
+    t: 'Who pays what', set: { load: 1.0, ren: 1 },
+    body: '<p>Everyone buying power pays the price where they are. Everyone selling it is paid the '
+      + 'price where they are. Because those are now different numbers, demand pays more in total '
+      + 'than generators receive.</p>'
+      + '<p>The gap is in the panel below. It is not profit for anyone who ran a plant. It belongs '
+      + 'to whoever owns the full line, and in a real market it is paid out to the people who hold '
+      + 'rights on it. Push demand up and watch it grow.</p>',
+    task: 'Move demand between 90% and 110% and watch the leftover money change.',
+    done: () => S.load >= 1.05
+  },
+  {
+    t: 'So build a bigger line', help: 'Show me the line', set: { load: 1.0, ren: 1 },
+    body: '<p>If one thin wire is costing this much, widen it. Select the red line and make it '
+      + 'bigger, a quarter at a time, and watch the spread between the cheapest and dearest '
+      + 'price fall.</p>'
+      + '<p>Keep going. After about one and a quarter times its original size the spread stops '
+      + 'falling, because the queue has simply moved: a different line out of the same substation '
+      + 'is now the one that is full. That is the honest shape of the problem, and it is why grid '
+      + 'planning is hard.</p>',
+    task: 'Widen the full line until making it bigger stops helping.',
+    done: () => Object.keys(userRate).length > 0 && S.binding.length > 0 && S.binding.indexOf(K0) < 0
+  }
+];
+
+function goStep(i) {
+  cur = Math.max(0, Math.min(STEPS.length - 1, i));
+  const st = STEPS[cur];
+  sel = null; hov = null;
+  seenSites = new Set(); seenLoad = { lo: false, hi: false }; everBound = false;
+  userRate = {}; userOut = [];
+  rebuild(st.set);
+  fit(); touched = false;
+  try { localStorage.setItem('gridtown-carolina-step', cur); } catch (e) {}
+  render();
+}
+function render() {
+  const st = STEPS[cur];
+  $('lesson').innerHTML =
+    '<div class="step">Step ' + (cur + 1) + ' of ' + STEPS.length + '</div>'
+    + '<h2>' + st.t + '</h2>' + st.body
+    + '<div class="task"><b>Try this</b>' + st.task + '</div>'
+    + '<div class="nav">'
+    + (cur > 0 ? '<button type="button" id="prevB">Back</button>' : '')
+    + (st.help && !S.infeasible && S.binding.length ? '<button type="button" id="helpB">' + st.help + '</button>' : '')
+    + '<button type="button" id="nextB" class="next">'
+    + (cur === STEPS.length - 1 ? 'Start again' : 'Next') + '</button></div>'
+    + '<div class="ctrls">'
+    + '<div class="ctrl"><label for="dem">Demand</label><output id="demO"></output>'
+    + '<input id="dem" type="range" min="40" max="112" step="1">'
+    + '<small>As a share of the case\'s own peak, 7,751 MW</small></div>'
+    + '<div class="ctrl"><label for="wx">Hydro and solar available</label><output id="wxO"></output>'
+    + '<input id="wx" type="range" min="0" max="100" step="5">'
+    + '<small>The weather. Below a point there is not enough left to serve demand.</small></div>'
+    + '</div>';
+  $('dem').value = Math.round(S.load * 100);
+  $('wx').value = Math.round(S.ren * 100);
+  $('dem').oninput = e => {
+    S.load = +e.target.value / 100;
+    if (S.load <= 0.5) seenLoad.lo = true;
+    if (S.load >= 0.95) seenLoad.hi = true;
+    resolve(); refresh();
+  };
+  $('wx').oninput = e => { S.ren = +e.target.value / 100; resolve(); refresh(); };
+  if (cur > 0) $('prevB').onclick = () => goStep(cur - 1);
+  if ($('helpB')) $('helpB').onclick = () => showLine(S.binding[0]);
+  $('nextB').onclick = () => goStep(cur === STEPS.length - 1 ? 0 : cur + 1);
+  refresh();
+}
+function refresh() {
+  $('demO').textContent = Math.round(S.load * 100) + '%  (' + fmt(S.total) + ' MW)';
+  $('wxO').textContent = Math.round(S.ren * 100) + '%';
+  panels();
+  const n = $('nextB');
+  if (n) n.classList.toggle('ready', !!STEPS[cur].done());
+  draw();
+}
+
+// ------------------------------------------------------------- the mouse --
+let drag = null, moved = 0;
+cv.addEventListener('pointerdown', e => {
+  drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; moved = 0;
+  cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener('pointermove', e => {
+  const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
+  if (drag) {
+    moved = Math.max(moved, Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y));
+    cam.x = drag.cx - (e.clientX - drag.x) / cam.s;
+    cam.y = drag.cy + (e.clientY - drag.y) / cam.s;
+    if (moved > 4) touched = true;
+    draw(); return;
+  }
+  const h = hit(sx, sy);
+  const same = h && hov && h.t === hov.t && h.i === hov.i;
+  hov = h;
+  if (h && h.t === 'site') { seenSites.add(h.i); }
+  hcard(h, sx, sy);
+  if (!same) refresh(); else draw();
+});
+cv.addEventListener('pointerup', e => {
+  const r = cv.getBoundingClientRect();
+  if (drag && moved <= 4) {
+    sel = hit(e.clientX - r.left, e.clientY - r.top);
+    if (sel && sel.t === 'site') seenSites.add(sel.i);
+    refresh();
+  }
+  drag = null;
+});
+cv.addEventListener('pointerleave', () => { hov = null; $('hcard').hidden = true; draw(); });
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
+  const w = toWorld(sx, sy);
+  cam.s *= Math.exp(-e.deltaY * 0.0014);
+  cam.s = Math.max(0.6, Math.min(60, cam.s));
+  touched = true;
+  const w2 = toWorld(sx, sy);
+  cam.x += w[0] - w2[0]; cam.y += w[1] - w2[1];
+  draw();
+}, { passive: false });
+
+// ------------------------------------------------------------------ boot --
+$('zIn').onclick = () => { cam.s = Math.min(60, cam.s * 1.3); touched = true; draw(); };
+$('zOut').onclick = () => { cam.s = Math.max(0.6, cam.s / 1.3); touched = true; draw(); };
+$('zFit').onclick = () => { fit(); touched = false; draw(); };
+$('resetBtn').onclick = () => goStep(cur);
+$('aboutBtn').onclick = () => $('about').showModal();
+$('aboutClose').onclick = () => $('about').close();
+$('ver').textContent = VERSION;
+$('helloGo').onclick = () => { $('hello').close(); try { localStorage.setItem('gridtown-carolina-hello', '1'); } catch (e) {} };
+
+addEventListener('resize', () => { resize(); if (!touched) fit(); draw(); });
+new MutationObserver(() => { cmap = {}; refresh(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+resize(); fit();
+let start = 0;
+try { start = +localStorage.getItem('gridtown-carolina-step') || 0; } catch (e) {}
+goStep(start);
+try { if (!localStorage.getItem('gridtown-carolina-hello')) $('hello').showModal(); } catch (e) { $('hello').showModal(); }
+}
+</script>
+</body>
+</html>

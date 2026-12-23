@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carolina: what electricity costs, and where</title>
+<meta name="claude:search" content="Carolina is a guided lesson for undergraduates on locational marginal prices and transmission congestion, run live on a synthetic 500-bus model of South Carolina's grid with a real DC optimal power flow solved in the browser. Students watch the merit order fill from hydro and nuclear through coal to gas, turn demand up until a line fills, and see one statewide price break into a different price at every substation. They trip lines, change the weather, widen the congested line and watch the bottleneck move to the next one. It shows a map of South Carolina with substations coloured by price, a dispatch stack, and a panel tracking who pays what.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a1b24);--land:light-dark(#f3f6f4,#102731);--ink:light-dark(#10272e,#e4efec);--mute:light-dark(#4d656c,#9bb4b4);--line:light-dark(#d6e3e3,#234049);--soft:light-dark(#eef4f3,#12303a);--acc:#ff5a1f;--teal:light-dark(#0c7a78,#4cc7bd);--warn:light-dark(#b47a00,#f1c24a);--bad:light-dark(#d4361f,#ff7a5c);--good:light-dark(#1f8a4c,#5fd38d);--ok:light-dark(#7f9b57,#8fae68);--cheap:light-dark(#2166ac,#6fa8dc);--dear:light-dark(#b2182b,#ff6f61)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;display:grid;grid-template-rows:auto minmax(0,1fr)}
+h1,h2,h3,b,button,.k{font-family:"Barlow Semi Condensed",Barlow,system-ui,sans-serif}
+button{font:600 15px/1 "Barlow Semi Condensed",Barlow,sans-serif;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--teal)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+a{color:var(--teal)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (max-width:900px){html,body{height:auto}body{display:block}}
+</style>
+</head>
+<body>
