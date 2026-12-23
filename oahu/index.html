@@ -1706,7 +1706,7 @@ $('det').addEventListener('click', e => {
 // The page's own version, reported by the About box. Bump it with anything a reader
 // would notice, and name that version in CHANGELOG.md. The page itself carries no
 // change log: it was taken back out, so there is nothing else to keep in step.
-const VERSION = '1.7';
+const VERSION = '1.8';
 
 // ===== Lesson =====
 const STEPS = [
@@ -1770,11 +1770,11 @@ const STEPS = [
     ok: () => `You held it: ${S.line.filter(s => !s.on).length === 1 ? 'one line out' : 'only a little damage'} and every customer keeps power. Anywhere from about 15 MW up works. The dial stops at 65 MW because that is every megawatt of spare capacity Kalaeloa has: you cannot move more power to a plant than it is able to make.</p><p>Real control rooms do not do this in the 18 seconds after a trip. They work out the redispatch in advance and run that way all day, so that losing any one line would hurt nothing. That is called security-constrained dispatch, and it is not free: the cheapest set of plants to run is hardly ever the set that is safe to run, and the difference is on everybody's bill.` },
   { t: 'Explore on your own', set: { load: 1 },
     body: () => `<p>Everything is unlocked. Change demand, trip any line, and switch the operator on or off.</p>
-      <div class="row"><label for="dem">Demand</label><output id="demV"></output><input id="dem" type="range" min="80" max="125" cur="1"></div>
+      <div class="row"><label for="dem">Demand</label><output id="demV"></output><input id="dem" type="range" min="80" max="106" cur="1"></div>
       <label class="sw"><input id="opT" type="checkbox"> Operator steps in to relieve overloads</label>
       <div class="btns"><button class="go" id="n1Btn" type="button">Run the N-1 check</button></div><div id="n1Out"></div>
       <div id="gen"></div>
-      <p class="note">Things to try: find a single outage that splits the grid in two. Find the demand at which the grid overloads with nothing out at all. Trip the Turtle transformer at 110% and see who it affects.</p>` },
+      <p class="note">Things to try: find a single outage that splits the grid in two. Trip the Turtle transformer and see who it affects. Push demand to 106% and run the N-1 check: nine single outages leave something over its limit, against two at the demand today.</p>` },
 ];
 let cur = 0; const done = STEPS.map(() => 0);
 function n1Sum(r, long) {

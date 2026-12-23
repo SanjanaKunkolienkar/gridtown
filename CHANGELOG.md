@@ -3,6 +3,25 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## 1.8
+
+### Demand on the free-play step stops at 106%
+- **The demand slider in step 9 ran to 125%, and the step's own suggestions sent the
+  reader to 110%.** Nothing above 106% has an answer. The step 8 exercise, shifting up
+  to 65 MW from Waipahu to Kalaeloa, saves the grid at 100% through 106% demand and at
+  no demand above that: Kalaeloa has 47 MW of spare capacity at 106% and 43 at 107%,
+  and by then the shift the corridor needs is larger than the plant can make. Measured
+  at every whole per cent from 100 to 112.
+- The slider now runs 80 to 106%, so every demand a reader can set is one where the
+  thing the lesson just taught still works.
+- The step's suggestions changed with it. "Find the demand at which the grid overloads
+  with nothing out at all" was never reachable: max base loading is 0.80 at 100% and
+  still 0.99 at 124%, so the grid does not overload with nothing out at any demand the
+  slider ever offered. It is replaced with the N-1 count at 106%, which is 9 against 2
+  at 100%.
+- No model code changed. `acref.js`, both `cascade.js` scans and `terrain.js` give the
+  same numbers as 1.7.
+
 ## 1.7
 
 ### The case now comes from PowerWorld, not GridKit

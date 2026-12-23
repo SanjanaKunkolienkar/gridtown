@@ -77,7 +77,9 @@ latent.
 `S.gset = BUSES.map((b, i) => b.gen + head[i] / H * extra)`.
 With every plant at `pmax`, `H` is 0 and every `gset` becomes `NaN`, which propagates
 silently through the entire solve. The shipped case has 1,136 MW of load against
-substantially more `pmax`, and the UI caps demand at 125%, so it cannot happen today.
+substantially more `pmax`, and the UI caps demand at 106%, so it cannot happen today.
+Dispatchable headroom first reaches zero at about 118% demand, which the slider no
+longer reaches.
 
 ### B6. The `structuredClone` fallback would silently corrupt undo
 

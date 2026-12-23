@@ -289,8 +289,8 @@ served 100% fmin 60.00 fmax 60.00 out 1
 - **`oahu/`'s operator beyond one scenario.** Only `1.1 / 55 / op=1` is ever run. The
   load-shedding branch of `operator()` (`engine.js:424-436`) may never execute in any
   test.
-- **Any load factor other than 1.0, 1.1 and the two `town/` levels.** The demand slider
-  ranges 0.80–1.25.
+- **Any load factor other than 1.0, 1.02 and the two `town/` levels.** The demand slider
+  ranges 0.80–1.06.
 - **The `quiet` parameter of `network()`.** Nothing passes it.
 - **`town/`'s battery, AGC and hydro paths individually.** They run inside `t_dyn.js` but
   nothing isolates or asserts their behaviour.

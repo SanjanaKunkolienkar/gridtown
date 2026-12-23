@@ -93,6 +93,10 @@ no third-party package either. Delete that cache to refetch.
     a limit is slow, and step 7's text says so because the reader watches it in real time.
   - A shift of about 15 MW or more from Waipahu to Kalaeloa stops it, with no upper edge: the slider
     stops at 65 MW because that is Kalaeloa's whole spare capacity. The automatic operator picks 40 MW.
+  - **The free-play step's demand slider stops at 106%**, not 125%. That is the last demand at
+    which a shift inside the dial's 65 MW travel still saves the grid. Measured at every whole
+    per cent from 100 to 112: the window is 0 to 65 MW at 100%, 15 to 65 at 102%, 50 to 65 at
+    105%, 60 to 65 at 106%, and empty from 107% up. Do not widen it without re-running that sweep.
   - That cascade's first trip is at t = 35.3 s and its last event at t = 84.1 s, with a 17 s pause
     from t = 65.9 s. The step 7 `done()` waits for the lull **and** for nothing to be over its limit,
     and fires at t = 90.2 s, so the lesson's closing text matches the header.
