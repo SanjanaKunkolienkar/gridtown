@@ -25,10 +25,13 @@
 // that the power had somewhere else to go.
 const NET_2 = {
   name: 'Two buses', toy: true,
-  subs: [{ n: 'Coalfield', x: 0, y: 46 }, { n: 'City', x: 40, y: 0 }],
+  // Straight across. There are two places and one line, and an angle would be
+  // saying something: these coordinates are only a drawing, and on this
+  // network there is nothing for a direction to mean.
+  subs: [{ n: 'Coalfield', x: 0, y: 0 }, { n: 'City', x: 90, y: 0 }],
   buses: [
-    { n: 'Coalfield', kv: 345, sub: 0, x: 0, y: 46, load: 0, ref: 0 },
-    { n: 'City', kv: 345, sub: 1, x: 40, y: 0, load: 120, ref: 1 }
+    { n: 'Coalfield', kv: 345, sub: 0, x: 0, y: 0, load: 0, ref: 0 },
+    { n: 'City', kv: 345, sub: 1, x: 90, y: 0, load: 120, ref: 1 }
   ],
   br: [
     [0, 1, 0.1, 60, 0]         // 0  the only line there is

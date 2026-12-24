@@ -2086,13 +2086,13 @@ running whenever a line is full.
 
 ```
 carolina/
-  index.html     158 KB   the whole explainer, built; this is what you open
+  index.html     164 KB   the whole explainer, built; this is what you open
   head.html      2.5 KB   <head>: fonts, colours, the description search engines read
   body.html       12 KB   the page's structure and all its layout styling
   data.js         75 KB   the 500-bus South Carolina network, generated
   toy.js         5.3 KB   the two, three and six-bus networks, written by hand
   engine.js       16 KB   the model: no drawing, no page, just the mathematics
-  ui.js           48 KB   the diagram, the panels and the lesson
+  ui.js           53 KB   the diagram, the panels and the lesson
   build.sh       468 B    glues the six files above into index.html
   tools/
     prep_sc.py    11 KB   builds data.js from the published case files
@@ -2438,9 +2438,32 @@ thing there is to know. The city is both at once, and both facts were in the sam
 of captions under one identical circle.
 
 So the small diagrams now use the convention every one-line diagram uses. A generator
-**hangs off the bus on a short stub**, drawn as a circle with the sine wave that means
-an AC source, in its fuel's colour. Demand is **an arrow leaving the bus**. Neither is
-decoration: a reader meets both symbols again in any power systems textbook.
+**hangs off the bus on a short stub**, drawn as a circle in its fuel's colour. Demand is
+**an arrow leaving the bus**. Neither is decoration: a reader meets both symbols again in
+any power systems textbook.
+
+Inside the generator's circle is a small picture of the plant: a shed with two stacks for
+coal, a flame for gas, a turbine for wind, and a sun, water or orbits for the rest. The
+demand arrow points into a **skyline**, sized by how much the place uses. The lesson talks
+about a coalfield, a wind farm and a city as places, so the diagram should look like it is
+talking about the same things, and in the six-bus network the junction visibly has nothing
+on it at all, which is what that step asks the reader to notice.
+
+There is deliberately **no terrain**, and this is the one place where Carolina could copy
+Oahu and does not. Oahu's heightfield is real, measured, and the subject of its lesson:
+the island is why the grid is shaped as it is. These three networks are invented and have
+no geography whatever. Drawing hills behind them would be decoration that makes a claim,
+namely that where a place sits in the landscape has something to do with what power costs
+there. On this page it does not. What sets the price is reactance and a line's rating.
+
+Labels used to be written over all of this. The routine that places them stepped each one
+clear of the labels already placed, but it knew nothing about the shapes, so the city's
+own captions were drawn across its disc and its arrow. Shapes now claim their space first,
+which is why the drawing happens in two passes: one that works out where every symbol goes
+and holds its space, and one that draws. A label placed before the next bus's arrow exists
+has no way to step clear of it. Only solid shapes are held. A label carries its own
+background and may cross a two-pixel stub, and holding the stubs pushed the city's plant
+captions down past its own town.
 
 The symbols are placed by angle rather than at fixed positions, because the networks
 have different shapes. For each bus the renderer collects the directions already spoken

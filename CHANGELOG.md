@@ -3,6 +3,33 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Carolina 2.3
+
+### The two-bus line ran at an angle for no reason
+`NET_2` began as two corners of the triangle, so it inherited a diagonal.
+There is one line and nothing for a direction to mean, so it now runs straight
+across.
+
+### Pictures of places
+The diagrams named a coalfield, a wind farm and a city and drew three
+identical circles. Now the generator circle holds a picture of the plant, a
+shed with two stacks for coal, a flame for gas, a turbine for wind, and the
+demand arrow points into a skyline sized by the load.
+
+There is still **no terrain**, deliberately. These networks are invented and
+have no geography, and hills would suggest that distance sets the price when
+on this page reactance and line limits do.
+
+### Labels stopped being written over the drawing
+`boxAt()` stepped each label clear of other labels, but knew nothing about the
+shapes, so the city's own captions were written across its disc and its arrow.
+Shapes now claim their space first, which needed the site loop split into a
+pass that works out where everything goes and a pass that draws: a label
+placed before the next bus's arrow exists cannot step clear of it. Only solid
+shapes are held, not the thin stubs, because a label carrying its own
+background can cross a 2 px line and holding those pushed the city's plant
+captions down past its town.
+
 ## Carolina 2.2
 
 ### You could not tell a generator from a load

@@ -234,7 +234,9 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
   show congestion but cannot teach it: with 597 branches a reader has to take the solver's word for
   where the power went, and the idea the whole subject rests on, that power takes every path at
   once, needs a network you can count. Do not fold them into the real case or drop them.
-  - `NET_2`: one line, so no path to choose. At 120 MW of demand against a 60 MW line the coalfield
+  - `NET_2`: one line, so no path to choose, and it is drawn **straight across**: the coordinates
+    are only a drawing, and on two buses there is nothing a direction could mean. It began as two
+    corners of the triangle and inherited a diagonal that said nothing. At 120 MW of demand against a 60 MW line the coalfield
     sells 60, the city's own gas plant makes 60, prices are $20 and $50, the line is worth $30 and
     the rent is $1,800. **This is the intuitive answer, and that is its whole job**: the city pays
     what its own dearest plant charges. It exists so the triangle's $80 can be a surprise.
@@ -326,9 +328,15 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
 - **What stands at a bus is drawn, not just captioned.** The disc's colour already means price, so
   it cannot also say what is there; a line of grey text under the circle did not work, and on two
   buses, where the city is both a plant and a load, a reader could not tell which was which. So a
-  generator hangs off the bus on a stub as a circle with an AC sine wave in its fuel colour, and
-  demand is an arrow leaving the bus. Standard one-line diagram symbols, which they meet again in
-  any textbook. The legend hint says so, and swaps back on the real case where there are none.
+  generator hangs off the bus on a stub as a circle in its fuel colour, and demand is an arrow
+  leaving the bus. Standard one-line diagram symbols, which they meet again in any textbook. The
+  legend hint says so, and swaps back on the real case where there are none.
+  - Inside the circle is a **picture of the plant**, from `fuelGlyph()`: a shed with two stacks for
+    coal, a flame for gas, a turbine for wind, a sun, water, orbits. The arrow points into a
+    **skyline** from `skyline()`, sized by the demand. The lesson calls these places, so the diagram
+    should look like it is talking about the same things. There is deliberately **no terrain**: a
+    made-up three-bus network has no geography, and drawing hills would suggest that distance sets
+    the price here when reactance and line limits do.
   - Symbols are placed in the **widest angular gap** between the lines landing at that bus and
     straight up, where the name sits. A bus with both a plant and a load **shares out one gap**
     instead of taking the widest and then the next: taking them in turn put the city's load arrow

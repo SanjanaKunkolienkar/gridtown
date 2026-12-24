@@ -1,6 +1,6 @@
 // Carolina: the map, the panels and the lesson. Everything that touches the
 // DOM lives here; engine.js knows nothing about any of it.
-const VERSION = '2.2';
+const VERSION = '2.3';
 
 const cv = document.getElementById('map');
 const ctx = cv.getContext('2d');
@@ -96,6 +96,87 @@ const FUEL = {
   solar: { c: '#e8c33a', n: 'Solar' }, wind: { c: '#57b894', n: 'Wind' }
 };
 const FUEL_ORDER = ['hydro', 'solar', 'wind', 'nuclear', 'coal', 'ng'];
+
+// --------------------------------------------------- pictures of a place --
+// Only the small networks use these. A circle on a stub says "a generator is
+// here", which is correct and tells a reader nothing about the place; the
+// lesson talks about a coalfield, a wind farm and a city as places, so the
+// diagram should look like it is talking about the same things. They are
+// drawn at a fixed size in screen pixels, like every other toy label.
+function fuelGlyph(f, cx, cy, c) {
+  ctx.save();
+  ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+  if (f === 'wind') {                                     // a turbine
+    ctx.lineWidth = 1.9;
+    ctx.beginPath(); ctx.moveTo(cx, cy - 1.5); ctx.lineTo(cx, cy + 8.5); ctx.stroke();
+    for (let j = 0; j < 3; j++) {
+      const a = -Math.PI / 2 + j * 2 * Math.PI / 3;
+      ctx.beginPath(); ctx.moveTo(cx, cy - 1.5);
+      ctx.lineTo(cx + Math.cos(a) * 8, cy - 1.5 + Math.sin(a) * 8); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(cx, cy - 1.5, 2.1, 0, 7); ctx.fill();
+  } else if (f === 'solar') {                             // a sun
+    ctx.beginPath(); ctx.arc(cx, cy, 3.3, 0, 7); ctx.fill();
+    ctx.lineWidth = 1.4;
+    for (let j = 0; j < 8; j++) {
+      const a = j * Math.PI / 4;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 5.4, cy + Math.sin(a) * 5.4);
+      ctx.lineTo(cx + Math.cos(a) * 7.6, cy + Math.sin(a) * 7.6); ctx.stroke();
+    }
+  } else if (f === 'hydro') {                             // water
+    ctx.lineWidth = 1.5;
+    for (let r = -3.5; r <= 3.5; r += 3.5) {
+      ctx.beginPath(); ctx.moveTo(cx - 7, cy + r);
+      ctx.quadraticCurveTo(cx - 3.5, cy + r - 2.7, cx, cy + r);
+      ctx.quadraticCurveTo(cx + 3.5, cy + r + 2.7, cx + 7, cy + r);
+      ctx.stroke();
+    }
+  } else if (f === 'nuclear') {                           // orbits
+    ctx.beginPath(); ctx.arc(cx, cy, 1.9, 0, 7); ctx.fill();
+    ctx.lineWidth = 1.2;
+    for (let j = 0; j < 3; j++) {
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(j * Math.PI / 3);
+      ctx.beginPath(); ctx.ellipse(0, 0, 7.4, 2.7, 0, 0, 7); ctx.stroke(); ctx.restore();
+    }
+  } else if (f === 'ng') {                                // a flame
+    ctx.beginPath();
+    ctx.moveTo(cx + 0.2, cy + 8.2);
+    ctx.quadraticCurveTo(cx - 7.2, cy + 2.6, cx - 2.8, cy - 3.6);
+    ctx.quadraticCurveTo(cx - 1.8, cy - 8.0, cx + 1.0, cy - 9.2);
+    ctx.quadraticCurveTo(cx + 0.1, cy - 4.0, cx + 3.5, cy - 5.5);
+    ctx.quadraticCurveTo(cx + 7.0, cy + 0.5, cx + 0.2, cy + 8.2);
+    ctx.fill();
+  } else {                                   // a plant: a shed and two stacks
+    ctx.fillRect(cx - 8.5, cy + 1.5, 17, 7.5);
+    ctx.fillRect(cx - 6, cy - 8.5, 3.6, 10);
+    ctx.fillRect(cx - 0.8, cy - 4.5, 3.4, 6);
+    ctx.beginPath(); ctx.arc(cx - 2.6, cy - 11, 2.6, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 1.6, cy - 7.4, 1.9, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// A place that uses power, drawn where its arrow points. Bigger demand gets a
+// bigger skyline, which is the only thing on the diagram sized by a number
+// rather than fixed, and it is deliberately rough: it says "a town is here",
+// not "this town is 1.5 times that one".
+const SKYLINE = [[-2.9, 1.05, 1.45], [-1.7, 1.0, 2.35], [-0.6, 0.95, 1.75],
+  [0.45, 1.15, 2.8], [1.7, 1.0, 1.3], [2.8, 0.9, 1.9]];
+function skyline(cx, gy, u, c) {
+  ctx.save();
+  ctx.fillStyle = c;
+  for (const b of SKYLINE) ctx.fillRect(cx + b[0] * u, gy - b[2] * u, b[1] * u, b[2] * u);
+  ctx.fillStyle = css('--bg'); ctx.globalAlpha = 0.85;   // a few lit windows
+  for (const b of SKYLINE) {
+    for (let r = 0.45; r < b[2] - 0.25; r += 0.62) {
+      ctx.fillRect(cx + (b[0] + 0.26) * u, gy - (r + 0.22) * u, 0.2 * u, 0.2 * u);
+      if (b[1] > 1.0) ctx.fillRect(cx + (b[0] + 0.62) * u, gy - (r + 0.22) * u, 0.2 * u, 0.2 * u);
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
 
 // ----------------------------------------------------------------- colour --
 function mix(a, b, t) {
@@ -315,6 +396,14 @@ function toyLabels(inf) {
     ctx.fillStyle = ink; ctx.fillText(txt, x, y + 5);
     return y;
   }
+  // A drawn shape is not a label, so boxAt knew nothing about it and wrote
+  // over the city's own disc and over its arrow. Anything with a position on
+  // the diagram claims its space here first, and the labels route around all
+  // of it, not just around each other.
+  function hold(x, y, w, h) {
+    for (let v = -h / 2; v <= h / 2; v += 16) put.push({ x: x, y: y + v, w: w });
+  }
+
   for (k = 0; k < NET.br.length; k++) {
     if (S.F.live.indexOf(k) < 0) continue;
     const a = NET.buses[NET.br[k][0]], b = NET.buses[NET.br[k][1]];
@@ -344,14 +433,18 @@ function toyLabels(inf) {
   // disc itself can only say what a megawatt costs here, because that is what
   // its colour means, so on its own it cannot tell you where the power is made
   // and where it goes. On two buses the city is both at once.
+  // Two passes. The first works out where every symbol goes and lets each
+  // claim its space; the second draws. One pass cannot work: a label placed
+  // before the next bus's arrow exists has no way to step clear of it, and
+  // that is how the city's own labels ended up written across its disc.
+  const plan = [];
   for (const t of SITE) {
-    const p = toScr(t.x, t.y);
+    const e = { t: t, p: toScr(t.x, t.y), gen: [], load: null };
+    const p = e.p;
     boxAt(t.n, p[0], p[1] - 30, '700 15px "Barlow Semi Condensed", sans-serif', css('--ink'));
+    plan.push(e);
     if (inf) continue;
-    // the price goes inside the disc, which is already its own background
-    ctx.font = '700 17px "Barlow Semi Condensed", sans-serif';
-    ctx.fillStyle = css('--ink');
-    ctx.fillText('$' + t.p.toFixed(0), p[0], p[1] + 6);
+    hold(p[0], p[1], 40, 18);                      // the price disc
 
     // Hang the symbols in the widest gaps between the things already leaving
     // this bus, so a stub never lies along a conductor or under the name.
@@ -364,11 +457,11 @@ function toyLabels(inf) {
       const q = toScr(NET.buses[o].x, NET.buses[o].y);
       taken.push(Math.atan2(q[1] - p[1], q[0] - p[0]));
     }
-    taken.sort((a, b) => a - b);
-    const gaps = taken.map((a, j) => {
-      const b = j + 1 < taken.length ? taken[j + 1] : taken[0] + 2 * Math.PI;
-      return { mid: (a + b) / 2, w: b - a };
-    }).sort((a, b) => b.w - a.w);
+    taken.sort((x, y) => x - y);
+    const gaps = taken.map((x, j) => {
+      const y = j + 1 < taken.length ? taken[j + 1] : taken[0] + 2 * Math.PI;
+      return { mid: (x + y) / 2, w: y - x };
+    }).sort((x, y) => y.w - x.w);
     // A bus with both a plant and demand needs two directions that are each
     // clear, not the widest one and then whatever is left: taking them in turn
     // put the city's load arrow in the wedge between its line and its name.
@@ -386,50 +479,73 @@ function toyLabels(inf) {
     const nextDir = () => dirs.length ? dirs[Math.min(slot++, dirs.length - 1)] : -Math.PI / 2;
 
     for (const g of t.gen) {
-      const G = NET.gens[g], c = FUEL[G.fuel].c;
       const a = nextDir(), ux = Math.cos(a), uy = Math.sin(a);
-      const cx = p[0] + ux * 46, cy = p[1] + uy * 46;
+      e.gen.push({ g: g, ux: ux, uy: uy, cx: p[0] + ux * 48, cy: p[1] + uy * 48 });
+      hold(p[0] + ux * 48, p[1] + uy * 48, 34, 12);
+    }
+    if (t.load > 0.01) {
+      const a = nextDir(), ux = Math.cos(a), uy = Math.sin(a);
+      const mw = t.load * S.load;
+      const u = tight ? 5 : Math.max(5.5, Math.min(8, 4.4 + Math.sqrt(mw) * 0.33));
+      const tx = p[0] + ux * 48, ty = p[1] + uy * 48;
+      const sx = tx + ux * 28, gy = ty + uy * 28 + u * 1.6;
+      e.load = { ux: ux, uy: uy, mw: mw, u: u, tx: tx, ty: ty, sx: sx, gy: gy };
+      // Only solid shapes are held. A label crossing the thin stub is fine and
+      // carries its own background; holding it pushed the city's plant labels
+      // down past the town, leaving "using 120 MW" stranded below them.
+      hold(sx, gy - u * 1.4, u * 7.2, u * 2.4);       // the town
+    }
+  }
+
+  for (const e of plan) {
+    if (inf) continue;
+    const t = e.t, p = e.p;
+    // the price goes inside the disc, which is already its own background
+    ctx.font = '700 17px "Barlow Semi Condensed", sans-serif';
+    ctx.fillStyle = css('--ink');
+    ctx.fillText('$' + t.p.toFixed(0), p[0], p[1] + 6);
+
+    for (const q of e.gen) {
+      const G = NET.gens[q.g], c = FUEL[G.fuel].c, cx = q.cx, cy = q.cy;
       ctx.strokeStyle = c; ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(p[0] + ux * 17, p[1] + uy * 17);
-      ctx.lineTo(cx - ux * 12, cy - uy * 12);
+      ctx.moveTo(p[0] + q.ux * 17, p[1] + q.uy * 17);
+      ctx.lineTo(cx - q.ux * 15, cy - q.uy * 15);
       ctx.stroke();
-      ctx.beginPath(); ctx.arc(cx, cy, 12, 0, 7);
+      ctx.beginPath(); ctx.arc(cx, cy, 15, 0, 7);
       ctx.fillStyle = css('--bg'); ctx.fill();
       ctx.lineWidth = 2.2; ctx.stroke();
-      ctx.beginPath();                              // the AC source squiggle
-      for (let u = -6; u <= 6; u++) {
-        const yy = cy - Math.sin(u / 6 * Math.PI) * 3.6;
-        if (u === -6) ctx.moveTo(cx + u, yy); else ctx.lineTo(cx + u, yy);
-      }
-      ctx.lineWidth = 1.7; ctx.stroke();
-      const mw = S.pg[g].toFixed(0), cap = S.cap[g].toFixed(0);
+      fuelGlyph(G.fuel, cx, cy, c);                 // what kind of plant it is
+      const mw = S.pg[q.g].toFixed(0), cap = S.cap[q.g].toFixed(0);
       const ask = '$' + (G.blk.length ? G.blk[0][1] : 0);
-      boxAt(tight ? G.type + ' ' + mw + '/' + cap + ' MW'
+      // Shift the label along the stub as well as below it. A plant due right
+      // of its bus had a label wide enough to reach back across the disc.
+      const lx = cx + q.ux * 40;
+      const y = boxAt(tight ? G.type + ' ' + mw + '/' + cap + ' MW'
         : G.type + ', making ' + mw + ' of ' + cap + ' MW',
-        cx, cy + 24, '600 12px "Barlow Semi Condensed", sans-serif', c);
+        lx, cy + 30, '600 12px "Barlow Semi Condensed", sans-serif', c);
       // Six buses on a phone is four labels a bus, which piles up. What a unit
       // asks is the one of them you can get elsewhere: it is in the hover card
       // and in the panel, so on a narrow map it comes off the diagram.
-      if (!tight) boxAt('sells at ' + ask + '/MWh', cx, cy + 41,
+      if (!tight) boxAt('sells at ' + ask + '/MWh', lx, y + 17,
         '600 12px "Barlow Semi Condensed", sans-serif', css('--mute'));
     }
 
-    if (t.load > 0.01) {
-      const a = nextDir(), ux = Math.cos(a), uy = Math.sin(a);
-      const tx = p[0] + ux * 54, ty = p[1] + uy * 54;
+    if (e.load) {
+      const L = e.load, tx = L.tx, ty = L.ty;
       ctx.strokeStyle = css('--ink'); ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(p[0] + ux * 17, p[1] + uy * 17);
-      ctx.lineTo(tx - ux * 13, ty - uy * 13);
+      ctx.moveTo(p[0] + L.ux * 17, p[1] + L.uy * 17);
+      ctx.lineTo(tx - L.ux * 12, ty - L.uy * 12);
       ctx.stroke();
       ctx.beginPath();                              // an arrow leaving the bus
       ctx.moveTo(tx, ty);
-      ctx.lineTo(tx - ux * 14 - uy * 7, ty - uy * 14 + ux * 7);
-      ctx.lineTo(tx - ux * 14 + uy * 7, ty - uy * 14 - ux * 7);
+      ctx.lineTo(tx - L.ux * 13 - L.uy * 6.5, ty - L.uy * 13 + L.ux * 6.5);
+      ctx.lineTo(tx - L.ux * 13 + L.uy * 6.5, ty - L.uy * 13 - L.ux * 6.5);
       ctx.closePath();
       ctx.fillStyle = css('--ink'); ctx.fill();
-      boxAt('using ' + (t.load * S.load).toFixed(0) + ' MW', tx + ux * 10, ty + uy * 10 + 14,
+      skyline(L.sx, L.gy, L.u, css('--ink'));       // pointing into a town
+      boxAt('using ' + L.mw.toFixed(0) + ' MW', L.sx, L.gy + 18,
         '600 12px "Barlow Semi Condensed", sans-serif', css('--ink'));
     }
   }
