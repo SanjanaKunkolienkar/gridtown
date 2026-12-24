@@ -319,10 +319,24 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
   a toy. For the same reason the toy steps do not show a system price in the header at all, and the
   stack says "dearest unit running" with the unit's own marginal cost whenever a line is binding:
   naming lambda there would print $86 for a unit that charges $50.
-- **`TOY` switches the renderer, not the model.** On three or six buses everything fits on the map,
-  so `toyLabels()` puts the megawatts and a direction arrow on every line, the price inside every
-  bus, and what stands at each bus underneath. Every label goes through one `boxAt()` that keeps a
-  list of what it has already placed and steps the next one clear.
+- **`TOY` switches the renderer, not the model.** On two, three or six buses everything fits on the
+  map, so `toyLabels()` puts the megawatts and a direction arrow on every line and the price inside
+  every bus. Every label goes through one `boxAt()` that keeps a list of what it has already placed
+  and steps the next one clear, and that also clamps a label to stay on the canvas.
+- **What stands at a bus is drawn, not just captioned.** The disc's colour already means price, so
+  it cannot also say what is there; a line of grey text under the circle did not work, and on two
+  buses, where the city is both a plant and a load, a reader could not tell which was which. So a
+  generator hangs off the bus on a stub as a circle with an AC sine wave in its fuel colour, and
+  demand is an arrow leaving the bus. Standard one-line diagram symbols, which they meet again in
+  any textbook. The legend hint says so, and swaps back on the real case where there are none.
+  - Symbols are placed in the **widest angular gap** between the lines landing at that bus and
+    straight up, where the name sits. A bus with both a plant and a load **shares out one gap**
+    instead of taking the widest and then the next: taking them in turn put the city's load arrow
+    in the wedge between its line and its name and dropped the label on the bus.
+  - The toy fit's margin is therefore in **pixels, not kilometres**. A 40 km margin around a 40 km
+    network left the diagram small in an empty canvas and still clipped the symbols.
+  - Below 560 px the labels shorten and the "sells at $x/MWh" row comes off entirely, and a wide,
+    short net is biased upward so its lowest load arrow clears the legend.
 - **The page starts nearly bare and grows.** Each step in `STEPS` carries a `show` object naming
   the header numbers, panels and sliders it puts on screen, and `render()` applies it. Step 1 is
   one number, the diagram and two sentences; the money panel and the demand slider arrive at 2,

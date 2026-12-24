@@ -145,7 +145,7 @@ dialog summary{cursor:pointer;font-weight:600;margin-top:10px}
       <span id="legTitle">Price, dollars per megawatt hour</span>
       <div class="ramp" id="ramp"></div>
       <div class="tick" id="legTick"><span>low</span><span>high</span></div>
-      <span class="hint">A coloured ring means a power station. <span class="g-fine">Drag to pan, scroll to zoom. Point at a substation or a line to name it.</span><span class="g-coarse">Drag to pan, pinch to zoom. Tap a substation or a line to name it.</span></span>
+      <span class="hint" id="legHint">A coloured ring means a power station. <span class="g-fine">Drag to pan, scroll to zoom. Point at a substation or a line to name it.</span><span class="g-coarse">Drag to pan, pinch to zoom. Tap a substation or a line to name it.</span></span>
     </div>
   </section>
   <aside id="side">
@@ -1500,7 +1500,7 @@ function loading(S, k) {
 }
 // Carolina: the map, the panels and the lesson. Everything that touches the
 // DOM lives here; engine.js knows nothing about any of it.
-const VERSION = '2.1';
+const VERSION = '2.2';
 
 const cv = document.getElementById('map');
 const ctx = cv.getContext('2d');
@@ -1546,7 +1546,25 @@ function fit() {
     y0 = Math.min(y0, s.y); y1 = Math.max(y1, s.y);
   }
   cam.x = (x0 + x1) / 2; cam.y = (y0 + y1) / 2;
-  cam.s = Math.min(cam.w / (x1 - x0 + 40), cam.h / (y1 - y0 + 40));
+  if (TOY) {
+    // A toy bus carries a plant symbol, a load arrow and their labels, and all
+    // of those hang off it in pixels rather than in kilometres, so the margin
+    // has to be in pixels too. A margin of 40 km around a 40 km network leaves
+    // the diagram small in the middle of an empty canvas and still clips them.
+    const m = Math.min(130, cam.w * 0.22, cam.h * 0.2);
+    cam.s = Math.min((cam.w - 2 * m) / Math.max(x1 - x0, 1),
+      (cam.h - 2 * m) / Math.max(y1 - y0, 1));
+    // A wide, short network on a phone is limited by the width, so it sits in
+    // a band across the middle with empty canvas above and the legend below,
+    // and the load arrow under the lowest bus lands behind the legend. Give
+    // back some of the unused height by sitting the diagram higher.
+    if (cam.w < 560) {
+      const slack = cam.h - 2 * m - (y1 - y0) * cam.s;
+      if (slack > 80) cam.y -= Math.min(50, slack / 2) / cam.s;
+    }
+  } else {
+    cam.s = Math.min(cam.w / (x1 - x0 + 40), cam.h / (y1 - y0 + 40));
+  }
 }
 let touched = false;              // has the reader moved the view by hand?
 function resize() {
@@ -1771,6 +1789,8 @@ function draw() {
 // whole reason the lesson starts here instead of on 500 buses.
 function toyLabels(inf) {
   let k;
+  // A phone has no room for a sentence beside every symbol.
+  const tight = cam.w < 560;
   ctx.textAlign = 'center';
   // Everything on a toy map is a label, and they collide. Keep what has been
   // placed and step the next one clear of it.
@@ -1778,6 +1798,9 @@ function toyLabels(inf) {
   function boxAt(txt, x, y, font, ink, edge, bold) {
     ctx.font = font;
     const w = ctx.measureText(txt).width;
+    // A label hangs off its symbol, so on a narrow map it can hang off the
+    // canvas with it. Keep it on screen; near its symbol is near enough.
+    x = Math.max(w / 2 + 7, Math.min(cam.w - w / 2 - 7, x));
     for (let g = 0; g < 10; g++) {
       if (!put.some(q => Math.abs(q.y - y) < 19 && Math.abs(q.x - x) < (q.w + w) / 2 + 5)) break;
       y += 19;
@@ -1816,24 +1839,99 @@ function toyLabels(inf) {
       (bind ? '700 ' : '600 ') + '13px "Barlow Semi Condensed", sans-serif',
       bind ? css('--bad') : css('--ink'), bind ? css('--bad') : css('--line'), bind);
   }
+  // What stands at each bus is drawn the way a one-line diagram draws it: a
+  // generator hangs off the bus on a stub, demand is an arrow leaving it. The
+  // disc itself can only say what a megawatt costs here, because that is what
+  // its colour means, so on its own it cannot tell you where the power is made
+  // and where it goes. On two buses the city is both at once.
   for (const t of SITE) {
     const p = toScr(t.x, t.y);
-    boxAt(t.n, p[0], p[1] - 28, '700 15px "Barlow Semi Condensed", sans-serif', css('--ink'));
+    boxAt(t.n, p[0], p[1] - 30, '700 15px "Barlow Semi Condensed", sans-serif', css('--ink'));
     if (inf) continue;
     // the price goes inside the disc, which is already its own background
     ctx.font = '700 17px "Barlow Semi Condensed", sans-serif';
     ctx.fillStyle = css('--ink');
     ctx.fillText('$' + t.p.toFixed(0), p[0], p[1] + 6);
-    // and underneath, what actually stands here
-    let y = p[1] + 32;
-    for (const g of t.gen) {
-      const G = NET.gens[g];
-      y = boxAt(G.type + ' ' + S.pg[g].toFixed(0) + ' of ' + S.cap[g].toFixed(0) + ' MW at $'
-        + (G.blk.length ? G.blk[0][1] : 0), p[0], y,
-        '600 12px "Barlow Semi Condensed", sans-serif', FUEL[G.fuel].c) + 19;
+
+    // Hang the symbols in the widest gaps between the things already leaving
+    // this bus, so a stub never lies along a conductor or under the name.
+    const taken = [-Math.PI / 2];                  // the name sits above
+    for (k = 0; k < NET.br.length; k++) {
+      if (S.F.live.indexOf(k) < 0) continue;
+      const o = t.bus.indexOf(NET.br[k][0]) >= 0 ? NET.br[k][1]
+        : t.bus.indexOf(NET.br[k][1]) >= 0 ? NET.br[k][0] : -1;
+      if (o < 0) continue;
+      const q = toScr(NET.buses[o].x, NET.buses[o].y);
+      taken.push(Math.atan2(q[1] - p[1], q[0] - p[0]));
     }
-    if (t.load > 0.01) boxAt('needs ' + (t.load * S.load).toFixed(0) + ' MW', p[0], y,
-      '600 12px "Barlow Semi Condensed", sans-serif', css('--mute'));
+    taken.sort((a, b) => a - b);
+    const gaps = taken.map((a, j) => {
+      const b = j + 1 < taken.length ? taken[j + 1] : taken[0] + 2 * Math.PI;
+      return { mid: (a + b) / 2, w: b - a };
+    }).sort((a, b) => b.w - a.w);
+    // A bus with both a plant and demand needs two directions that are each
+    // clear, not the widest one and then whatever is left: taking them in turn
+    // put the city's load arrow in the wedge between its line and its name.
+    // So share out one wide gap when it is wide enough, and only fall back to
+    // separate gaps when it is not.
+    const want = t.gen.length + (t.load > 0.01 ? 1 : 0);
+    const dirs = [];
+    if (want && gaps[0].w / (want + 1) >= 0.7) {
+      const a0 = gaps[0].mid - gaps[0].w / 2;
+      for (let j = 1; j <= want; j++) dirs.push(a0 + gaps[0].w * j / (want + 1));
+    } else {
+      for (let j = 0; j < want; j++) dirs.push(gaps[Math.min(j, gaps.length - 1)].mid);
+    }
+    let slot = 0;
+    const nextDir = () => dirs.length ? dirs[Math.min(slot++, dirs.length - 1)] : -Math.PI / 2;
+
+    for (const g of t.gen) {
+      const G = NET.gens[g], c = FUEL[G.fuel].c;
+      const a = nextDir(), ux = Math.cos(a), uy = Math.sin(a);
+      const cx = p[0] + ux * 46, cy = p[1] + uy * 46;
+      ctx.strokeStyle = c; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(p[0] + ux * 17, p[1] + uy * 17);
+      ctx.lineTo(cx - ux * 12, cy - uy * 12);
+      ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, 12, 0, 7);
+      ctx.fillStyle = css('--bg'); ctx.fill();
+      ctx.lineWidth = 2.2; ctx.stroke();
+      ctx.beginPath();                              // the AC source squiggle
+      for (let u = -6; u <= 6; u++) {
+        const yy = cy - Math.sin(u / 6 * Math.PI) * 3.6;
+        if (u === -6) ctx.moveTo(cx + u, yy); else ctx.lineTo(cx + u, yy);
+      }
+      ctx.lineWidth = 1.7; ctx.stroke();
+      const mw = S.pg[g].toFixed(0), cap = S.cap[g].toFixed(0);
+      const ask = '$' + (G.blk.length ? G.blk[0][1] : 0);
+      boxAt(tight ? G.type + ' ' + mw + '/' + cap + ' MW'
+        : G.type + ', making ' + mw + ' of ' + cap + ' MW',
+        cx, cy + 24, '600 12px "Barlow Semi Condensed", sans-serif', c);
+      // Six buses on a phone is four labels a bus, which piles up. What a unit
+      // asks is the one of them you can get elsewhere: it is in the hover card
+      // and in the panel, so on a narrow map it comes off the diagram.
+      if (!tight) boxAt('sells at ' + ask + '/MWh', cx, cy + 41,
+        '600 12px "Barlow Semi Condensed", sans-serif', css('--mute'));
+    }
+
+    if (t.load > 0.01) {
+      const a = nextDir(), ux = Math.cos(a), uy = Math.sin(a);
+      const tx = p[0] + ux * 54, ty = p[1] + uy * 54;
+      ctx.strokeStyle = css('--ink'); ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(p[0] + ux * 17, p[1] + uy * 17);
+      ctx.lineTo(tx - ux * 13, ty - uy * 13);
+      ctx.stroke();
+      ctx.beginPath();                              // an arrow leaving the bus
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(tx - ux * 14 - uy * 7, ty - uy * 14 + ux * 7);
+      ctx.lineTo(tx - ux * 14 + uy * 7, ty - uy * 14 - ux * 7);
+      ctx.closePath();
+      ctx.fillStyle = css('--ink'); ctx.fill();
+      boxAt('using ' + (t.load * S.load).toFixed(0) + ' MW', tx + ux * 10, ty + uy * 10 + 14,
+        '600 12px "Barlow Semi Condensed", sans-serif', css('--ink'));
+    }
   }
 }
 
@@ -2004,7 +2102,15 @@ function margFuel() {
   });
   return best === null ? null : { f: best, c: bc };
 }
+const HINT_MOVE = '<span class="g-fine">Drag to pan, scroll to zoom. Point at a '
+  + 'substation or a line to name it.</span><span class="g-coarse">Drag to pan, pinch to '
+  + 'zoom. Tap a substation or a line to name it.</span>';
 function legend() {
+  // On a small network the symbols hanging off each bus are the point, so the
+  // hint has to say what they mean. On 500 buses there are no symbols to read.
+  $('legHint').innerHTML = (TOY
+    ? 'A circle on a stub is a power station. An arrow leaving a bus is demand. '
+    : 'A coloured ring means a power station. ') + HINT_MOVE;
   if (S.infeasible) {
     $('legTitle').textContent = 'No price';
     $('ramp').style.background = css('--soft');

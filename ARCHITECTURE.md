@@ -2086,13 +2086,13 @@ running whenever a line is full.
 
 ```
 carolina/
-  index.html     153 KB   the whole explainer, built; this is what you open
+  index.html     158 KB   the whole explainer, built; this is what you open
   head.html      2.5 KB   <head>: fonts, colours, the description search engines read
   body.html       12 KB   the page's structure and all its layout styling
   data.js         75 KB   the 500-bus South Carolina network, generated
   toy.js         5.3 KB   the two, three and six-bus networks, written by hand
   engine.js       16 KB   the model: no drawing, no page, just the mathematics
-  ui.js           42 KB   the diagram, the panels and the lesson
+  ui.js           48 KB   the diagram, the panels and the lesson
   build.sh       468 B    glues the six files above into index.html
   tools/
     prep_sc.py    11 KB   builds data.js from the published case files
@@ -2422,11 +2422,44 @@ put some of those numbers behind hills.
 When the network is one of the hand-made ones, the renderer switches into a different
 mode, because two or three circles leave room for things five hundred do not. Every line gets
 its megawatts and its limit written on it and an arrowhead showing which way the power
-is actually going; every bus gets its price in large type inside the circle, its name
-above, and what stands there written underneath.
+is actually going; every bus gets its price in large type inside the circle and its name
+above.
 
 That is the entire pedagogical point of the small networks. A reader who is told power
 splits two to one can go and read 56 and 28 off the diagram.
+
+### What stands at each bus
+
+The disc itself cannot say what is at a bus, because its colour already means something
+else: what a megawatt costs there. For a while the answer was a line of small grey text
+under each circle, and it did not work. A reader looking at the two-bus diagram could
+not tell where the power was made and where it went, which on that network is the only
+thing there is to know. The city is both at once, and both facts were in the same stack
+of captions under one identical circle.
+
+So the small diagrams now use the convention every one-line diagram uses. A generator
+**hangs off the bus on a short stub**, drawn as a circle with the sine wave that means
+an AC source, in its fuel's colour. Demand is **an arrow leaving the bus**. Neither is
+decoration: a reader meets both symbols again in any power systems textbook.
+
+The symbols are placed by angle rather than at fixed positions, because the networks
+have different shapes. For each bus the renderer collects the directions already spoken
+for, which are the lines landing there plus straight up, where the name sits, and finds
+the widest gap between them. When a bus carries both a plant and demand it **shares out
+that one gap** rather than taking the widest and then the next widest: taking them in
+turn put the city's load arrow in the narrow wedge between its line and its name, and
+its label landed on top of the bus.
+
+Two consequences for the camera and the text, both of which had to be fixed with this:
+
+- The symbols hang off a bus in **pixels**, but the fit computed its margin in
+  **kilometres**, forty of them. Around a network forty kilometres across, that left the
+  diagram small in the middle of an empty canvas and still clipped the labels. A toy
+  network now gets a margin in pixels.
+- On a phone, a label beside a symbol can hang off the canvas with it. Every label is
+  clamped to stay on screen, the wording shortens below 560 px, and what a unit asks for
+  a megawatt comes off the diagram entirely, because that is the one fact on there you
+  can also get from the hover card and the panel.
 
 All of those labels go through one routine that keeps a list of what it has already
 placed and steps the next one clear of it, because on a small diagram everything wants

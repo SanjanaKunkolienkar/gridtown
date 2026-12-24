@@ -3,6 +3,38 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Carolina 2.2
+
+### You could not tell a generator from a load
+Every bus on the small diagrams was the same circle with a price in it. The
+only thing that varied was colour, and colour means price, so the diagram could
+not say where power was made and where it went. What stood at a bus was a line
+of small grey text underneath. On two buses, where the city is both a plant and
+a load, both facts sat in the same stack of captions under one identical
+circle, and a reader could not answer the only question that network asks.
+
+- A generator now **hangs off its bus on a stub**, drawn as a circle with the
+  sine wave that means an AC source, in its fuel's colour. Demand is **an arrow
+  leaving the bus**. These are the symbols any one-line diagram uses, so they
+  are worth meeting here.
+- The junction in the six-bus network now visibly has **nothing on it**, which
+  is what that step's text asks the reader to notice.
+- Symbols go in the widest angular gap between the lines landing at the bus and
+  the name above it. A bus with both a plant and a load shares out one wide gap
+  rather than taking the widest and then the next, which had put the city's
+  load arrow in the wedge between its line and its name.
+- The legend says what the two symbols mean, and says the old thing again on
+  the real case, where there are none.
+
+### Things that broke once the symbols existed
+- The toy fit's margin was **40 kilometres**, but symbols hang off a bus in
+  pixels. Around a 40 km network that left the diagram small in the middle of
+  an empty canvas and still clipped the labels. Toy networks now get a margin
+  in pixels.
+- No label may leave the canvas. Below 560 px the wording shortens, the "sells
+  at $x/MWh" row comes off, and a wide, short network sits higher so its lowest
+  load arrow clears the legend.
+
 ## Carolina 2.1
 
 ### A two-bus network in front of the triangle
