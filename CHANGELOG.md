@@ -3,6 +3,39 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Carolina 3.0
+
+### The two-bus network is a 3D diorama
+Flat hills behind a flat map were a half-measure. The two-bus network is now a
+tilted landscape on a plinth, built the way `oahu/` builds its island though
+sharing none of its code: a heightfield, flat shading from a blurred gradient,
+rows painted back to front, the coalfield and the city standing on the ground,
+and the line flying between them on pylons and held clear of the hills.
+
+Still invented, still read by nothing. The ground gets no scale, no legend and
+no meaningful colour, because decoration on a price map makes a claim and this
+one would be false.
+
+- **Two cameras, one `toScr`.** A `terrain` network switches a flag and the
+  same call projects through a yaw and a tilt and lifts the point onto the
+  ground. Branches, hit testing and the labels hanging off a bus work in
+  screen space and did not change.
+- **The two-bus buses moved onto `y = x`.** At a 45 degree yaw a span along
+  the x axis projects back to a diagonal, which is the thing straightening the
+  line had just fixed. Only `y = x` comes out horizontal.
+- Framing needed `cam.ox` / `cam.oy`: the plinth projects to a diamond and the
+  hills push its top edge up by an amount that depends on the scale being
+  solved for, so the fit measures, takes the ratio and then recentres.
+
+### Two things that had to be got wrong first
+- **Shading lit the wrong surface.** The ground falls under a kilometre over a
+  hundred, so its true normals are flat and the hills came out unshaded. The
+  gradient is multiplied by the exaggeration, which is the surface actually
+  being drawn.
+- **Quantising terraced it.** Colour bands by height came out as sawtooth
+  contours louder than the hills; nine steps of light did the same thing again.
+  It is now one colour and twenty-eight steps. About 3.4 ms a frame.
+
 ## Carolina 2.4
 
 ### Hills behind the two-bus diagram

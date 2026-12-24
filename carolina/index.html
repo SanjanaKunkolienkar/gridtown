@@ -1019,13 +1019,15 @@ const NET_SC = {
 // that the power had somewhere else to go.
 const NET_2 = {
   name: 'Two buses', toy: true, terrain: 1,
-  // Straight across. There are two places and one line, and an angle would be
-  // saying something: these coordinates are only a drawing, and on this
-  // network there is nothing for a direction to mean.
-  subs: [{ n: 'Coalfield', x: 0, y: 0 }, { n: 'City', x: 90, y: 0 }],
+  // Straight across, and that has to survive the projection. This network is
+  // drawn as a tilted diorama at a 45 degree yaw, where a span laid along the
+  // world x axis comes back out as a diagonal, which is the thing the straight
+  // line was meant to fix. A span projects horizontally when it runs along
+  // y = x, so the city sits 90 km away down that diagonal.
+  subs: [{ n: 'Coalfield', x: 0, y: 0 }, { n: 'City', x: 63.64, y: 63.64 }],
   buses: [
     { n: 'Coalfield', kv: 345, sub: 0, x: 0, y: 0, load: 0, ref: 0 },
-    { n: 'City', kv: 345, sub: 1, x: 90, y: 0, load: 120, ref: 1 }
+    { n: 'City', kv: 345, sub: 1, x: 63.64, y: 63.64, load: 120, ref: 1 }
   ],
   br: [
     [0, 1, 0.1, 60, 0]         // 0  the only line there is
@@ -1503,7 +1505,7 @@ function loading(S, k) {
 }
 // Carolina: the map, the panels and the lesson. Everything that touches the
 // DOM lives here; engine.js knows nothing about any of it.
-const VERSION = '2.4';
+const VERSION = '3.0';
 
 const cv = document.getElementById('map');
 const ctx = cv.getContext('2d');
@@ -1526,12 +1528,40 @@ const dark = () => css('--bg') === css('--ink') ? false :
   (parseInt(css('--bg').slice(4)) < 128);
 
 // ---------------------------------------------------------------- camera --
-const cam = { x: 0, y: 0, s: 3, w: 0, h: 0 };
+// Two cameras. The real case and the bare toys are a flat map seen from above,
+// which is the whole of `toScr`. A network that sets `terrain` is drawn as a
+// tilted diorama instead, and then the same call projects through a yaw and a
+// tilt and lifts the point onto the ground. Everything downstream, the lines,
+// the hit testing, the labels hanging off a bus, goes on working in screen
+// coordinates without knowing which camera it is looking through.
+const cam = { x: 0, y: 0, s: 3, w: 0, h: 0, ox: 0, oy: 0 };
+const YAW = Math.PI / 4, TILT = 0.52, EXAG = 22;
+const cYaw = Math.cos(YAW), sYaw = Math.sin(YAW);
+const LIFT = 0.1;                       // a site stands this far proud of the ground
+let D3 = false;
+function iso(wx, wy, z) {
+  const dx = wx - cam.x, dy = cam.y - wy;
+  const u = dx * cYaw - dy * sYaw, v = dx * sYaw + dy * cYaw;
+  return [cam.w / 2 + u * cam.s + cam.ox,
+    cam.h / 2 + v * cam.s * TILT - z * cam.s * EXAG + cam.oy];
+}
 function toScr(wx, wy) {
+  if (D3) return iso(wx, wy, gz(wx, wy) + LIFT);
   return [(wx - cam.x) * cam.s + cam.w / 2, (cam.y - wy) * cam.s + cam.h / 2];
 }
+// The inverse of the ground plane at z = 0. Good enough for panning and for
+// zooming at the pointer; nothing needs to invert the height.
 function toWorld(sx, sy) {
-  return [(sx - cam.w / 2) / cam.s + cam.x, cam.y - (sy - cam.h / 2) / cam.s];
+  if (!D3) return [(sx - cam.w / 2) / cam.s + cam.x, cam.y - (sy - cam.h / 2) / cam.s];
+  const u = (sx - cam.w / 2 - cam.ox) / cam.s;
+  const v = (sy - cam.h / 2 - cam.oy) / (cam.s * TILT);
+  return [cam.x + u * cYaw + v * sYaw, cam.y - (v * cYaw - u * sYaw)];
+}
+// A drag is a screen delta, so it needs the same inverse without the origin.
+function panBy(ddx, ddy) {
+  if (!D3) return [ddx / cam.s, -ddy / cam.s];
+  const u = ddx / cam.s, v = ddy / (cam.s * TILT);
+  return [u * cYaw + v * sYaw, -(v * cYaw - u * sYaw)];
 }
 // Frame a window about 70 km across on whatever is congested, so a reader who
 // cannot find a 3 km line has a button rather than a hunt.
@@ -1549,6 +1579,8 @@ function fit() {
     y0 = Math.min(y0, s.y); y1 = Math.max(y1, s.y);
   }
   cam.x = (x0 + x1) / 2; cam.y = (y0 + y1) / 2;
+  cam.ox = cam.oy = 0;
+  if (D3) return fit3();
   if (TOY) {
     // A toy bus carries a plant symbol, a load arrow and their labels, and all
     // of those hang off it in pixels rather than in kilometres, so the margin
@@ -1569,6 +1601,40 @@ function fit() {
     cam.s = Math.min(cam.w / (x1 - x0 + 40), cam.h / (y1 - y0 + 40));
   }
 }
+// Framing a diorama is not framing a rectangle: the plinth projects to a
+// diamond and the hills push its top edge up by an amount that depends on the
+// scale being solved for. So measure the projection at a trial scale, take the
+// ratio, then recentre with a screen offset, which is what ox and oy are for.
+function fit3() {
+  const T = TG, m = Math.min(80, cam.w * 0.06, cam.h * 0.06);
+  const pts = [];
+  const X = i => T.x0 + i * TCELL, Y = j => T.y0 + j * TCELL;
+  for (let j = 0; j < T.ny; j += Math.max(1, (T.ny - 1) >> 3)) {
+    for (let i = 0; i < T.nx; i += Math.max(1, (T.nx - 1) >> 3)) {
+      pts.push([X(i), Y(j), T.h[j * T.nx + i]]);
+      pts.push([X(i), Y(j), T.lo - TDEEP]);
+    }
+  }
+  cam.s = 1; cam.ox = cam.oy = 0;
+  let ax = 1e9, bx = -1e9, ay = 1e9, by = -1e9;
+  for (const q of pts) {
+    const r = iso(q[0], q[1], q[2]);
+    ax = Math.min(ax, r[0]); bx = Math.max(bx, r[0]);
+    ay = Math.min(ay, r[1]); by = Math.max(by, r[1]);
+  }
+  // iso() adds the canvas centre, so the spans are what matter, not the values
+  cam.s = Math.max(0.2, Math.min(60,
+    Math.min((cam.w - 2 * m) / Math.max(bx - ax, 1e-6),
+      (cam.h - 2 * m) / Math.max(by - ay, 1e-6))));
+  ax = 1e9; bx = -1e9; ay = 1e9; by = -1e9;
+  for (const q of pts) {
+    const r = iso(q[0], q[1], q[2]);
+    ax = Math.min(ax, r[0]); bx = Math.max(bx, r[0]);
+    ay = Math.min(ay, r[1]); by = Math.max(by, r[1]);
+  }
+  cam.ox = cam.w / 2 - (ax + bx) / 2;
+  cam.oy = cam.h / 2 - (ay + by) / 2;
+}
 let touched = false;              // has the reader moved the view by hand?
 function resize() {
   const r = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
@@ -1587,6 +1653,9 @@ let NET = null, SITE = [], SITE_OF_BUS = [], TOY = false;
 function setNet(net) {
   NET = net;
   TOY = !!net.toy;
+  D3 = !!net.terrain;
+  TG = null;
+  if (D3) buildTerrain(net);
   SITE = net.subs.map((s, i) => ({ i: i, n: s.n, x: s.x, y: s.y, bus: [], load: 0, gen: [], cap: 0 }));
   net.buses.forEach((b, i) => { SITE[b.sub].bus.push(i); SITE[b.sub].load += b.load; });
   net.gens.forEach((g, i) => { const t = SITE[net.buses[g.bus].sub]; t.gen.push(i); t.cap += g.pmax; });
@@ -1600,54 +1669,202 @@ const FUEL = {
 };
 const FUEL_ORDER = ['hydro', 'solar', 'wind', 'nuclear', 'coal', 'ng'];
 
-// ---------------------------------------------------------- the landscape --
-// Invented, and it says so: no network on this page has a geography, and what
-// sets a price here is reactance and a line's rating, not where a hill is. It
-// is scenery, for a diagram that talks about a coalfield and a city, and it is
-// drawn from the world x so that it pans and zooms with everything else
-// instead of sliding about underneath it. A network opts in with `terrain`.
-function rgba(v, a) {
-  return css(v).replace('rgb(', 'rgba(').replace(')', ', ' + a + ')');
+// ------------------------------------------------------------ the ground --
+// Invented, and it says so. No network on this page has a geography, and
+// nothing here is read by the model: what sets a price is reactance and a
+// line's rating, not where a hill is. It is a diorama for a lesson that talks
+// about a coalfield and a city, built the way `oahu/` builds its island, by
+// hand rather than by sharing code, because the two pages share none.
+const TCELL = 1.6, TPAD = 28, TDEEP = 0.22;      // km: a cell, the margin, the plinth
+let TG = null;
+function hNoise(x, y) {
+  return Math.sin(x * 0.047 + 0.7) * Math.cos(y * 0.039 - 1.3)
+    + Math.sin(x * 0.101 - 2.1) * Math.cos(y * 0.086 + 0.4) * 0.45
+    + Math.sin((x + y) * 0.030 + 2.6) * 0.5
+    + Math.sin((x - y) * 0.071 - 0.9) * 0.3;
 }
-function ridge(ph, ampKm, baseY, alpha) {
-  const amp = Math.min(ampKm * cam.s, 60);
-  ctx.beginPath();
-  ctx.moveTo(-4, cam.h + 4);
-  for (let sx = -4; sx <= cam.w + 4; sx += 4) {
-    const wx = (sx - cam.w / 2) / cam.s + cam.x;
-    const h = Math.sin(wx * 0.5 + ph * 2.2) * 0.2
-      + Math.sin(wx * 0.21 + ph) * 0.5
-      + Math.sin(wx * 0.115 + ph * 1.7) * 0.85;
-    ctx.lineTo(sx, baseY - h * amp);
+const hRaw = (x, y) => Math.max(0.03, hNoise(x, y) * 0.34 + 0.40);
+function buildTerrain(net) {
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const t of net.subs) {
+    x0 = Math.min(x0, t.x); x1 = Math.max(x1, t.x);
+    y0 = Math.min(y0, t.y); y1 = Math.max(y1, t.y);
   }
-  ctx.lineTo(cam.w + 4, cam.h + 4);
-  ctx.closePath();
-  ctx.globalAlpha = alpha; ctx.fillStyle = css('--ink'); ctx.fill(); ctx.globalAlpha = 1;
+  x0 -= TPAD; x1 += TPAD; y0 -= TPAD; y1 += TPAD;
+  const nx = Math.round((x1 - x0) / TCELL) + 1, ny = Math.round((y1 - y0) / TCELL) + 1;
+  const h = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) h[j * nx + i] = hRaw(x0 + i * TCELL, y0 + j * TCELL);
+  }
+  // A substation is built on ground somebody levelled, and a plant standing on
+  // a 1 in 2 slope looks like a mistake. Ease each site's own patch flat.
+  for (const t of net.subs) {
+    const z = hRaw(t.x, t.y), r = 13;
+    const ia = Math.max(0, Math.floor((t.x - r - x0) / TCELL));
+    const ib = Math.min(nx - 1, Math.ceil((t.x + r - x0) / TCELL));
+    const ja = Math.max(0, Math.floor((t.y - r - y0) / TCELL));
+    const jb = Math.min(ny - 1, Math.ceil((t.y + r - y0) / TCELL));
+    for (let j = ja; j <= jb; j++) {
+      for (let i = ia; i <= ib; i++) {
+        const d = Math.hypot(x0 + i * TCELL - t.x, y0 + j * TCELL - t.y);
+        if (d >= r) continue;
+        const w = 0.5 * (1 + Math.cos(Math.PI * d / r));
+        const k = j * nx + i;
+        h[k] = h[k] * (1 - w) + z * w;
+      }
+    }
+  }
+  // Light a 2 km cell by its own gradient and the slopes come out as speckle,
+  // because the sampling noise is as big as the landform. Blur the normals,
+  // not the geometry: the mesh keeps h, the shading reads hs.
+  let hs = h;
+  for (let pass = 0; pass < 2; pass++) {
+    const o = hs, n = new Float32Array(nx * ny);
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++) {
+        let t = 0, c = 0;
+        for (let b = -1; b <= 1; b++) {
+          for (let a = -1; a <= 1; a++) {
+            const u = i + a, v = j + b;
+            if (u < 0 || v < 0 || u >= nx || v >= ny) continue;
+            t += o[v * nx + u]; c++;
+          }
+        }
+        n[j * nx + i] = t / c;
+      }
+    }
+    hs = n;
+  }
+  let lo = 1e9, hi = -1e9;
+  for (let k = 0; k < h.length; k++) { lo = Math.min(lo, h[k]); hi = Math.max(hi, h[k]); }
+  TG = { x0: x0, y0: y0, nx: nx, ny: ny, h: h, hs: hs, lo: lo, hi: hi };
 }
-function landscape() {
-  // The horizon goes where the towns stand, which is a fixed drop below the
-  // buses because everything hanging off a bus is placed in pixels.
-  let lo = -1e9;
-  for (const t of SITE) lo = Math.max(lo, toScr(t.x, t.y)[1]);
-  const h = lo + 90;
-  if (h > cam.h + 40) return;
-  ctx.save();
-  ridge(0.6, 3.6, h - 22, 0.055);
-  ridge(2.9, 2.1, h - 4, 0.095);
-  ctx.globalAlpha = 0.05; ctx.fillStyle = css('--ink');
-  ctx.fillRect(0, h, cam.w, Math.max(0, cam.h - h));
+function gz(x, y) {
+  if (!TG) return 0;
+  const u = (x - TG.x0) / TCELL, v = (y - TG.y0) / TCELL;
+  const i = Math.max(0, Math.min(TG.nx - 2, Math.floor(u)));
+  const j = Math.max(0, Math.min(TG.ny - 2, Math.floor(v)));
+  const fu = Math.max(0, Math.min(1, u - i)), fv = Math.max(0, Math.min(1, v - j));
+  const H = TG.h, n = TG.nx;
+  return (H[j * n + i] * (1 - fu) + H[j * n + i + 1] * fu) * (1 - fv)
+    + (H[(j + 1) * n + i] * (1 - fu) + H[(j + 1) * n + i + 1] * fu) * fv;
+}
+// One colour, lit. Bands of colour by height came first and were a mistake
+// here: oahu can afford them because a 327 m cell makes a contour read as
+// landform, but at this size the band edges came out as sawtooth terraces
+// louder than the hills they were drawn on. So the relief is carried by the
+// light alone, like a clay model, with height folded into the same ramp
+// rather than given edges of its own. Precomputed: one lookup per cell.
+const LAND_L = '#c3cdb6', LAND_D = '#2d3f3c';
+// Nine steps of light terraced a smooth landscape into contour stripes, which
+// is the same mistake as the colour bands wearing a different hat. The run of
+// equal cells still merges, so the only cost of a finer ramp is a few more
+// runs a row.
+const LITE = 28;
+function shade(hex, k) {
+  const v = parseInt(hex.slice(1), 16);
+  const f = c => Math.max(0, Math.min(255, Math.round(c * k)));
+  return 'rgb(' + f(v >> 16) + ',' + f((v >> 8) & 255) + ',' + f(v & 255) + ')';
+}
+let TCOL = null, TCOLDark = null;
+function tcols() {
+  const d = dark();
+  if (d ? TCOLDark : TCOL) return d ? TCOLDark : TCOL;
+  const out = [];
+  for (let q = 0; q < LITE; q++) {
+    out[q] = shade(d ? LAND_D : LAND_L, 0.76 + q / (LITE - 1) * 0.42);
+  }
+  if (d) TCOLDark = out; else TCOL = out;
+  return out;
+}
+function fillP(pts, col) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+  ctx.fillStyle = col; ctx.fill();
+  ctx.strokeStyle = col; ctx.lineWidth = 0.7; ctx.stroke();   // hairline seams
+}
+// A span is a straight line only on a flat map. Over terrain it hangs between
+// two towers and is held clear of the ground beneath it, the same rule oahu
+// uses, so a conductor never dives into a hillside.
+const TOWER = 0.34, CLEAR = 0.19;
+function spanPts(a, b) {
+  if (!D3) return [toScr(a.x, a.y), toScr(b.x, b.y)];
+  const za = gz(a.x, a.y) + TOWER, zb = gz(b.x, b.y) + TOWER, out = [];
+  for (let i = 0; i <= 26; i++) {
+    const t = i / 26, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+    out.push(iso(x, y, Math.max(za + (zb - za) * t, gz(x, y) + CLEAR)));
+  }
+  return out;
+}
+function pathOf(pts) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+}
+function pylons(a, b) {
+  const za = gz(a.x, a.y) + TOWER, zb = gz(b.x, b.y) + TOWER;
+  const km = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.round(km / 15));
+  ctx.strokeStyle = css('--mute'); ctx.lineWidth = 1.7; ctx.globalAlpha = 0.8;
+  for (let i = 1; i < n; i++) {
+    const t = i / n, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+    const g = gz(x, y), z = Math.max(za + (zb - za) * t, g + CLEAR);
+    const f = iso(x, y, g), h = iso(x, y, z);
+    ctx.beginPath(); ctx.moveTo(f[0], f[1]); ctx.lineTo(h[0], h[1]); ctx.stroke();
+    ctx.beginPath();                                 // a crossarm, so it reads
+    ctx.moveTo(h[0] - 7, h[1] + 4); ctx.lineTo(h[0] + 7, h[1] + 4); ctx.stroke();
+  }
   ctx.globalAlpha = 1;
-  ctx.strokeStyle = rgba('--ink', 0.16); ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(0, h + 0.5); ctx.lineTo(cam.w, h + 0.5); ctx.stroke();
-  // Every shape above fills from its own crest to the bottom of the canvas,
-  // which made the lower half of the picture one grey slab, heavier than
-  // anything the lesson is about. Fade the whole landscape back into the page.
-  const fade = ctx.createLinearGradient(0, h + 24, 0, h + 170);
-  fade.addColorStop(0, rgba('--land', 0));
-  fade.addColorStop(1, rgba('--land', 1));
-  ctx.fillStyle = fade;
-  ctx.fillRect(0, h + 24, cam.w, Math.max(0, cam.h - h - 24));
-  ctx.restore();
+}
+function ground() {
+  const T = TG, nx = T.nx, ny = T.ny, H = T.h, HS = T.hs, col = tcols();
+  const span = Math.max(1e-6, T.hi - T.lo);
+  const Lx = -0.41, Ly = 0.62, Lz = 0.67;
+  const X = i => T.x0 + i * TCELL, Y = j => T.y0 + j * TCELL;
+  // Back to front. v rises with x and falls with y, so near is low j, high i.
+  for (let j = ny - 2; j >= 0; j--) {
+    let ra = -1, rb = -1, key = -1;
+    const flush = () => {
+      if (ra < 0) return;
+      const pts = [];
+      for (let t = ra; t <= rb + 1; t++) pts.push(iso(X(t), Y(j), H[j * nx + t]));
+      for (let t = rb + 1; t >= ra; t--) pts.push(iso(X(t), Y(j + 1), H[(j + 1) * nx + t]));
+      fillP(pts, col[key]);
+      ra = -1;
+    };
+    for (let i = 0; i < nx - 1; i++) {
+      const k = j * nx + i;
+      const s00 = HS[k], s10 = HS[k + 1], s01 = HS[k + nx], s11 = HS[k + nx + 1];
+      // Light the relief that is drawn, not the relief that is modelled. The
+      // ground falls 0.9 km over 100, so its true normals are all but flat
+      // and the hills came out unshaded; EXAG is what the eye is being shown.
+      const gx = EXAG * (s10 + s11 - s00 - s01) / (2 * TCELL);
+      const gy = EXAG * (s01 + s11 - s00 - s10) / (2 * TCELL);
+      const m = Math.sqrt(gx * gx + gy * gy + 1);
+      const lit = (-gx * Lx - gy * Ly + Lz) / m;
+      const mean = (H[k] + H[k + 1] + H[k + nx] + H[k + nx + 1]) / 4;
+      const t = lit * 0.84 + (mean - T.lo) / span * 0.16;
+      const c = Math.max(0, Math.min(LITE - 1, Math.round(t * (LITE - 1))));
+      if (c !== key) { flush(); key = c; ra = i; }
+      rb = i;
+    }
+    flush();
+  }
+  // The plinth. Two of its four walls face the camera: the low-y edge and the
+  // high-x edge. Without them the mesh looks like a torn sheet.
+  const wall = shade(dark() ? '#1b2628' : '#b3b3a4', 1);
+  const wall2 = shade(dark() ? '#141d1f' : '#a3a396', 1);
+  const base = T.lo - TDEEP;
+  for (let i = 0; i < nx - 1; i++) {
+    fillP([iso(X(i), Y(0), H[i]), iso(X(i + 1), Y(0), H[i + 1]),
+      iso(X(i + 1), Y(0), base), iso(X(i), Y(0), base)], wall);
+  }
+  for (let j = 0; j < ny - 1; j++) {
+    const i = nx - 1;
+    fillP([iso(X(i), Y(j), H[j * nx + i]), iso(X(i), Y(j + 1), H[(j + 1) * nx + i]),
+      iso(X(i), Y(j + 1), base), iso(X(i), Y(j), base)], wall2);
+  }
 }
 
 // --------------------------------------------------- pictures of a place --
@@ -1794,18 +2011,19 @@ function after() {
 function draw() {
   ctx.clearRect(0, 0, cam.w, cam.h);
   ctx.fillStyle = css('--land'); ctx.fillRect(0, 0, cam.w, cam.h);
-  if (TOY && NET.terrain) landscape();
+  if (D3) ground();
   const inf = !!S.infeasible;
 
   // branches
   for (const k of S.F.live) {
     const a = NET.buses[NET.br[k][0]], b = NET.buses[NET.br[k][1]];
     if (a.sub === b.sub) continue;                  // a transformer inside one yard
-    const p = toScr(a.x, a.y), q = toScr(b.x, b.y);
+    const pts = spanPts(a, b), p = pts[0], q = pts[pts.length - 1];
     const l = inf ? 0 : loading(S, k);
     const bind = !inf && S.binding.indexOf(k) >= 0;
     const big = a.kv >= 300;
-    ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
+    if (D3) pylons(a, b);
+    pathOf(pts);
     ctx.lineWidth = TOY ? (bind ? 7 : 4) : (big ? 2.2 : 1) * (bind ? 2.4 : 1);
     ctx.strokeStyle = bind ? css('--bad') : loadColor(l);
     // 295 lines at one weight is a hairball. The 345 kV backbone carries the
@@ -1815,7 +2033,7 @@ function draw() {
     ctx.stroke();
     ctx.globalAlpha = 1;
     if (bind) {                                     // a full line gets a halo
-      ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
+      pathOf(pts);
       ctx.lineWidth = 9; ctx.strokeStyle = css('--bad'); ctx.globalAlpha = 0.17;
       ctx.stroke(); ctx.globalAlpha = 1;
     }
@@ -2562,8 +2780,8 @@ cv.addEventListener('pointermove', e => {
   const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
   if (drag) {
     moved = Math.max(moved, Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y));
-    cam.x = drag.cx - (e.clientX - drag.x) / cam.s;
-    cam.y = drag.cy + (e.clientY - drag.y) / cam.s;
+    const d = panBy(e.clientX - drag.x, e.clientY - drag.y);
+    cam.x = drag.cx - d[0]; cam.y = drag.cy - d[1];
     if (moved > 4) touched = true;
     draw(); return;
   }
@@ -2609,7 +2827,7 @@ $('ver').textContent = VERSION;
 $('helloGo').onclick = () => { $('hello').close(); try { localStorage.setItem('gridtown-carolina-hello', '1'); } catch (e) {} };
 
 addEventListener('resize', () => { resize(); if (!touched) fit(); draw(); });
-new MutationObserver(() => { cmap = {}; refresh(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+new MutationObserver(() => { cmap = {}; TCOL = TCOLDark = null; refresh(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
 resize(); fit();
 let start = 0;

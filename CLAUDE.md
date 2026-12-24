@@ -236,7 +236,11 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
   once, needs a network you can count. Do not fold them into the real case or drop them.
   - `NET_2`: one line, so no path to choose, and it is drawn **straight across**: the coordinates
     are only a drawing, and on two buses there is nothing a direction could mean. It began as two
-    corners of the triangle and inherited a diagonal that said nothing. At 120 MW of demand against a 60 MW line the coalfield
+    corners of the triangle and inherited a diagonal that said nothing.
+    - Its two buses sit on **y = x** and nowhere else. This network is drawn as a tilted diorama at
+      a 45 degree yaw, where a span along the x axis comes back out as a diagonal, which is the
+      thing the straight line was there to fix. Only a span along y = x projects horizontally.
+      Moving either bus off that diagonal brings the slope back. At 120 MW of demand against a 60 MW line the coalfield
     sells 60, the city's own gas plant makes 60, prices are $20 and $50, the line is worth $30 and
     the rent is $1,800. **This is the intuitive answer, and that is its whole job**: the city pays
     what its own dearest plant charges. It exists so the triangle's $80 can be a surprise.
@@ -335,17 +339,32 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
     coal, a flame for gas, a turbine for wind, a sun, water, orbits. The arrow points into a
     **skyline** from `skyline()`, sized by the demand. The lesson calls these places, so the diagram
     should look like it is talking about the same things.
-- **Terrain is scenery, and opt-in.** `landscape()` draws hills and a ground line for a network
-  that sets `terrain`; only `NET_2` does. Unlike Oahu's, which is measured, these hills are
-  invented, and nothing reads them. Keep them pale, low and behind everything: decoration on a
-  price map makes a claim, and the claim here would be false, since what sets a price is reactance
-  and a line's rating, not where a hill is. Never give them a scale, a legend or a meaningful
-  colour.
-  - They are computed from **world x**, so they pan and zoom with the diagram rather than sliding
-    underneath it.
-  - Every shape in the landscape fills from its crest to the bottom of the canvas, so the band has
-    to be faded back into the page with a gradient of `--land`. Without it the lower half of the
-    picture was one grey slab, heavier than anything the lesson was about.
+- **A network that sets `terrain` is drawn as a 3D diorama**, built the way `oahu/` builds its
+  island but written separately, since the two pages share no code. Only `NET_2` sets it. The
+  terrain is **invented** and nothing in the model reads it: what sets a price is reactance and a
+  line's rating, not where a hill is. Never give it a scale, a legend or a colour that means
+  anything.
+  - **There are two cameras and one `toScr`.** Flat networks keep the pan-and-scale map; `D3`
+    switches `toScr` to `iso(x, y, gz(x, y) + LIFT)`, a 45 degree yaw and a 0.52 tilt. Everything
+    downstream, branches, hit testing, the labels hanging off a bus, works in screen space and
+    needs no changes. `toWorld` inverts the **ground plane only**, which is all panning and
+    zoom-at-pointer need, and `panBy` is the same inverse without the origin.
+  - `cam.ox` / `cam.oy` are a screen-space offset that only `fit3` sets. A diorama cannot be framed
+    by centring a world rectangle: the plinth projects to a diamond and the hills push its top edge
+    up by an amount that depends on the scale being solved for, so `fit3` measures the projection
+    at a trial scale, takes the ratio, then recentres with those offsets.
+  - **Light the relief that is drawn, not the relief that is modelled.** The ground falls under a
+    kilometre over a hundred, so its true normals are flat and the hills came out unshaded; the
+    gradient is multiplied by `EXAG` because that is what the eye is being shown.
+  - **Quantising is the thing that keeps going wrong here.** Colour bands by height, and then nine
+    steps of light, both terraced a smooth landscape into sawtooth contour stripes louder than the
+    hills. `oahu/` can afford bands because a 327 m cell makes a contour read as landform. Here it
+    is one base colour and `LITE = 28` steps of light. Run-length merging survives a finer ramp, so
+    it costs only a few more runs a row: about 3.4 ms a frame.
+  - A span is a straight line only on a flat map. `spanPts` samples it and holds it clear of the
+    ground beneath, the same rule `oahu/` uses, and `pylons` stands towers under it.
+  - `buildTerrain` eases the ground flat in a 13 km disc around each site, because a substation is
+    built on ground somebody levelled and a plant on a 1 in 2 slope looks like a bug.
   - Symbols are placed in the **widest angular gap** between the lines landing at that bus and
     straight up, where the name sits. A bus with both a plant and a load **shares out one gap**
     instead of taking the widest and then the next: taking them in turn put the city's load arrow

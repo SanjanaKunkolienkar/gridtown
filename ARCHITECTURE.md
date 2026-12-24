@@ -2086,13 +2086,13 @@ running whenever a line is full.
 
 ```
 carolina/
-  index.html     164 KB   the whole explainer, built; this is what you open
+  index.html     176 KB   the whole explainer, built; this is what you open
   head.html      2.5 KB   <head>: fonts, colours, the description search engines read
   body.html       12 KB   the page's structure and all its layout styling
   data.js         75 KB   the 500-bus South Carolina network, generated
   toy.js         5.3 KB   the two, three and six-bus networks, written by hand
   engine.js       16 KB   the model: no drawing, no page, just the mathematics
-  ui.js           53 KB   the diagram, the panels and the lesson
+  ui.js           65 KB   the diagram, the panels and the lesson
   build.sh       468 B    glues the six files above into index.html
   tools/
     prep_sc.py    11 KB   builds data.js from the published case files
@@ -2449,29 +2449,59 @@ about a coalfield, a wind farm and a city as places, so the diagram should look 
 talking about the same things, and in the six-bus network the junction visibly has nothing
 on it at all, which is what that step asks the reader to notice.
 
-### The landscape, and what it is not
+### The diorama, and what it is not
 
-The two-bus diagram has hills behind it and a ground line the city stands on, drawn by
-`landscape()` when a network sets `terrain`. At the time of writing only `NET_2` does.
+The two-bus network is not drawn on a flat map at all. It is a tilted three-dimensional
+landscape on a plinth, with the coalfield and the city standing on the ground and the
+transmission line flying between them on pylons. A network asks for this by setting
+`terrain`; at the time of writing only `NET_2` does.
 
-It is worth being plain about what this is, because the comparison with Oahu is
-misleading. Oahu's heightfield is **real**: measured elevation, and the subject of that
-lesson, since the island is why the grid is shaped as it is. Carolina's hills are
-**invented**, and these networks have no geography whatever. The hills are scenery for a
-diagram that talks about a coalfield and a city, and nothing on the page reads them.
+Be plain about what it is, because the comparison with Oahu misleads. Oahu's heightfield
+is **real**: measured elevation, and the subject of that lesson, since the island is why
+the grid is shaped as it is. Carolina's is **invented**, a sum of sine waves, and these
+networks have no geography whatever. Nothing in the model reads it. It is a diorama for a
+lesson that talks about a coalfield and a city, and the risk in drawing it is that
+decoration can make a claim: hills behind a price map suggest that where a place sits in
+the landscape has something to do with what power costs there, and here it does not. What
+sets a price is reactance and a line's rating. So the ground is never given a scale, a
+legend, or a colour that means anything.
 
-The risk in drawing them is that decoration can make a claim. Hills behind a price map
-suggest that where a place sits in the landscape has something to do with what power
-costs there, and on this page it does not: what sets a price is reactance and a line's
-rating. Keeping them pale, low and behind everything is what keeps them from being read
-as data, and it is why they must never be given a scale, a legend or a colour that means
-anything.
+**Two cameras, one `toScr`.** The flat map is a pan and a scale. A `terrain` network
+switches a flag and the same call becomes `iso(x, y, gz(x, y) + LIFT)`, a 45 degree yaw
+and a tilt. Everything downstream, the branches, the hit testing, the labels that hang off
+a bus, works in screen coordinates and did not have to change. `toWorld` inverts the
+ground plane only, ignoring height, which is all that panning and zooming at the pointer
+need.
 
-Two details worth keeping. The hills are computed from the **world** x, so they pan and
-zoom with the diagram instead of sliding about underneath it. And every shape in the
-landscape fills from its own crest to the bottom of the canvas, which made the lower half
-of the picture a single grey slab heavier than anything the lesson was about; the whole
-band is now faded back into the page with a gradient of the background colour.
+**The two-bus line had to stay horizontal through all of that.** It had just been
+straightened, and at a 45 degree yaw a span laid along the x axis comes back out as a
+diagonal. A span projects horizontally only when it runs along `y = x`, so that is where
+the city was put. Move either bus off that diagonal and the slope returns.
+
+**Framing it is not framing a rectangle.** The plinth projects to a diamond, and the hills
+push its top edge up by an amount that depends on the very scale being solved for, so
+`fit3` measures the projection at a trial scale, takes the ratio, and then recentres with
+a screen-space offset. That offset is the only thing `cam.ox` and `cam.oy` exist for.
+
+**Light the relief that is drawn, not the relief that is modelled.** The ground falls less
+than a kilometre over a hundred, so its true normals are all but flat and the first
+shaded version came out as a plain slab. The gradient is multiplied by the vertical
+exaggeration, because that is the surface the eye is actually being shown.
+
+**Quantising is the thing that kept going wrong.** First the ground was coloured in bands
+by height, and the band edges came out as sawtooth terraces louder than the hills they
+were drawn on. Replacing them with nine steps of light produced exactly the same artifact
+wearing a different hat, because the landscape is smooth and large in scale, so each step
+covered a wide swathe with a jagged boundary. Oahu can afford bands because a 327 m cell
+makes a contour read as landform. Here it is one colour and twenty-eight steps of light.
+Run-length merging along each row survives the finer ramp, so the whole frame costs about
+3.4 milliseconds.
+
+Two smaller things. A span is a straight line only on a flat map: over terrain it is
+sampled and held clear of the ground beneath it, the same rule Oahu uses so a conductor
+never dives into a hillside. And the ground is eased flat in a disc around every
+substation, because a substation is built on ground somebody levelled, and a power station
+pitched on a one-in-two slope reads as a bug rather than as a hill.
 
 Labels used to be written over all of this. The routine that places them stepped each one
 clear of the labels already placed, but it knew nothing about the shapes, so the city's
