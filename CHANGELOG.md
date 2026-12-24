@@ -3,6 +3,25 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Carolina 2.4
+
+### Hills behind the two-bus diagram
+Scenery, not data, and only on `NET_2` for now: a network opts in with
+`terrain`. Unlike Oahu's heightfield, which is measured and is the subject of
+that lesson, these hills are invented and nothing on the page reads them. They
+stay pale, low and behind everything, because decoration on a price map makes
+a claim and this one would be false: what sets a price here is reactance and a
+line's rating, not where a hill is.
+
+The city now stands on the ground line rather than floating.
+
+- The hills are computed from the world x, so they pan and zoom with the
+  diagram instead of sliding about underneath it.
+- Every shape in the landscape fills from its own crest to the bottom of the
+  canvas, so the first attempt made the lower half of the picture a single
+  grey slab, heavier than anything the lesson was about. The whole band is
+  faded back into the page with a gradient of the background colour.
+
 ## Carolina 2.3
 
 ### The two-bus line ran at an angle for no reason

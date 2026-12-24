@@ -2449,12 +2449,29 @@ about a coalfield, a wind farm and a city as places, so the diagram should look 
 talking about the same things, and in the six-bus network the junction visibly has nothing
 on it at all, which is what that step asks the reader to notice.
 
-There is deliberately **no terrain**, and this is the one place where Carolina could copy
-Oahu and does not. Oahu's heightfield is real, measured, and the subject of its lesson:
-the island is why the grid is shaped as it is. These three networks are invented and have
-no geography whatever. Drawing hills behind them would be decoration that makes a claim,
-namely that where a place sits in the landscape has something to do with what power costs
-there. On this page it does not. What sets the price is reactance and a line's rating.
+### The landscape, and what it is not
+
+The two-bus diagram has hills behind it and a ground line the city stands on, drawn by
+`landscape()` when a network sets `terrain`. At the time of writing only `NET_2` does.
+
+It is worth being plain about what this is, because the comparison with Oahu is
+misleading. Oahu's heightfield is **real**: measured elevation, and the subject of that
+lesson, since the island is why the grid is shaped as it is. Carolina's hills are
+**invented**, and these networks have no geography whatever. The hills are scenery for a
+diagram that talks about a coalfield and a city, and nothing on the page reads them.
+
+The risk in drawing them is that decoration can make a claim. Hills behind a price map
+suggest that where a place sits in the landscape has something to do with what power
+costs there, and on this page it does not: what sets a price is reactance and a line's
+rating. Keeping them pale, low and behind everything is what keeps them from being read
+as data, and it is why they must never be given a scale, a legend or a colour that means
+anything.
+
+Two details worth keeping. The hills are computed from the **world** x, so they pan and
+zoom with the diagram instead of sliding about underneath it. And every shape in the
+landscape fills from its own crest to the bottom of the canvas, which made the lower half
+of the picture a single grey slab heavier than anything the lesson was about; the whole
+band is now faded back into the page with a gradient of the background colour.
 
 Labels used to be written over all of this. The routine that places them stepped each one
 clear of the labels already placed, but it knew nothing about the shapes, so the city's

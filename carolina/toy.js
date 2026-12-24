@@ -24,7 +24,7 @@
 // first: the triangle gives $80 instead, and the only thing that changed is
 // that the power had somewhere else to go.
 const NET_2 = {
-  name: 'Two buses', toy: true,
+  name: 'Two buses', toy: true, terrain: 1,
   // Straight across. There are two places and one line, and an angle would be
   // saying something: these coordinates are only a drawing, and on this
   // network there is nothing for a direction to mean.

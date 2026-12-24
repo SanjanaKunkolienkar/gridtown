@@ -334,9 +334,18 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
   - Inside the circle is a **picture of the plant**, from `fuelGlyph()`: a shed with two stacks for
     coal, a flame for gas, a turbine for wind, a sun, water, orbits. The arrow points into a
     **skyline** from `skyline()`, sized by the demand. The lesson calls these places, so the diagram
-    should look like it is talking about the same things. There is deliberately **no terrain**: a
-    made-up three-bus network has no geography, and drawing hills would suggest that distance sets
-    the price here when reactance and line limits do.
+    should look like it is talking about the same things.
+- **Terrain is scenery, and opt-in.** `landscape()` draws hills and a ground line for a network
+  that sets `terrain`; only `NET_2` does. Unlike Oahu's, which is measured, these hills are
+  invented, and nothing reads them. Keep them pale, low and behind everything: decoration on a
+  price map makes a claim, and the claim here would be false, since what sets a price is reactance
+  and a line's rating, not where a hill is. Never give them a scale, a legend or a meaningful
+  colour.
+  - They are computed from **world x**, so they pan and zoom with the diagram rather than sliding
+    underneath it.
+  - Every shape in the landscape fills from its crest to the bottom of the canvas, so the band has
+    to be faded back into the page with a gradient of `--land`. Without it the lower half of the
+    picture was one grey slab, heavier than anything the lesson was about.
   - Symbols are placed in the **widest angular gap** between the lines landing at that bus and
     straight up, where the name sits. A bus with both a plant and a load **shares out one gap**
     instead of taking the widest and then the next: taking them in turn put the city's load arrow

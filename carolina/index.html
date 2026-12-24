@@ -1018,7 +1018,7 @@ const NET_SC = {
 // first: the triangle gives $80 instead, and the only thing that changed is
 // that the power had somewhere else to go.
 const NET_2 = {
-  name: 'Two buses', toy: true,
+  name: 'Two buses', toy: true, terrain: 1,
   // Straight across. There are two places and one line, and an angle would be
   // saying something: these coordinates are only a drawing, and on this
   // network there is nothing for a direction to mean.
@@ -1503,7 +1503,7 @@ function loading(S, k) {
 }
 // Carolina: the map, the panels and the lesson. Everything that touches the
 // DOM lives here; engine.js knows nothing about any of it.
-const VERSION = '2.3';
+const VERSION = '2.4';
 
 const cv = document.getElementById('map');
 const ctx = cv.getContext('2d');
@@ -1599,6 +1599,56 @@ const FUEL = {
   solar: { c: '#e8c33a', n: 'Solar' }, wind: { c: '#57b894', n: 'Wind' }
 };
 const FUEL_ORDER = ['hydro', 'solar', 'wind', 'nuclear', 'coal', 'ng'];
+
+// ---------------------------------------------------------- the landscape --
+// Invented, and it says so: no network on this page has a geography, and what
+// sets a price here is reactance and a line's rating, not where a hill is. It
+// is scenery, for a diagram that talks about a coalfield and a city, and it is
+// drawn from the world x so that it pans and zooms with everything else
+// instead of sliding about underneath it. A network opts in with `terrain`.
+function rgba(v, a) {
+  return css(v).replace('rgb(', 'rgba(').replace(')', ', ' + a + ')');
+}
+function ridge(ph, ampKm, baseY, alpha) {
+  const amp = Math.min(ampKm * cam.s, 60);
+  ctx.beginPath();
+  ctx.moveTo(-4, cam.h + 4);
+  for (let sx = -4; sx <= cam.w + 4; sx += 4) {
+    const wx = (sx - cam.w / 2) / cam.s + cam.x;
+    const h = Math.sin(wx * 0.5 + ph * 2.2) * 0.2
+      + Math.sin(wx * 0.21 + ph) * 0.5
+      + Math.sin(wx * 0.115 + ph * 1.7) * 0.85;
+    ctx.lineTo(sx, baseY - h * amp);
+  }
+  ctx.lineTo(cam.w + 4, cam.h + 4);
+  ctx.closePath();
+  ctx.globalAlpha = alpha; ctx.fillStyle = css('--ink'); ctx.fill(); ctx.globalAlpha = 1;
+}
+function landscape() {
+  // The horizon goes where the towns stand, which is a fixed drop below the
+  // buses because everything hanging off a bus is placed in pixels.
+  let lo = -1e9;
+  for (const t of SITE) lo = Math.max(lo, toScr(t.x, t.y)[1]);
+  const h = lo + 90;
+  if (h > cam.h + 40) return;
+  ctx.save();
+  ridge(0.6, 3.6, h - 22, 0.055);
+  ridge(2.9, 2.1, h - 4, 0.095);
+  ctx.globalAlpha = 0.05; ctx.fillStyle = css('--ink');
+  ctx.fillRect(0, h, cam.w, Math.max(0, cam.h - h));
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = rgba('--ink', 0.16); ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, h + 0.5); ctx.lineTo(cam.w, h + 0.5); ctx.stroke();
+  // Every shape above fills from its own crest to the bottom of the canvas,
+  // which made the lower half of the picture one grey slab, heavier than
+  // anything the lesson is about. Fade the whole landscape back into the page.
+  const fade = ctx.createLinearGradient(0, h + 24, 0, h + 170);
+  fade.addColorStop(0, rgba('--land', 0));
+  fade.addColorStop(1, rgba('--land', 1));
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, h + 24, cam.w, Math.max(0, cam.h - h - 24));
+  ctx.restore();
+}
 
 // --------------------------------------------------- pictures of a place --
 // Only the small networks use these. A circle on a stub says "a generator is
@@ -1744,6 +1794,7 @@ function after() {
 function draw() {
   ctx.clearRect(0, 0, cam.w, cam.h);
   ctx.fillStyle = css('--land'); ctx.fillRect(0, 0, cam.w, cam.h);
+  if (TOY && NET.terrain) landscape();
   const inf = !!S.infeasible;
 
   // branches
