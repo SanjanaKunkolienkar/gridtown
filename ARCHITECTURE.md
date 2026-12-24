@@ -1817,7 +1817,7 @@ These are the things that are easy to break and expensive to notice.
 ## 10.1 In one paragraph
 
 Open `carolina/index.html` and you get a diagram of a power network with two circles on
-it: a coalfield and a city, joined by one line. Beside it is a thirteen-step lesson. It
+it: a coalfield and a city, joined by one line. Beside it is a sixteen-step lesson. It
 is not about anything breaking. It is about money: why a megawatt of electricity costs
 $20 in one place and $80 in another on the same grid at the same instant, and why that
 is not anybody overcharging. Two steps in, a third circle appears and the answer
@@ -2607,7 +2607,45 @@ Colours are now resolved by setting them on a hidden element and reading back wh
 browser computes, which is a real colour. The results are cached, and the cache is
 emptied when the theme changes.
 
-## 15.6 The page starts nearly bare
+## 15.6 The diagram starts nearly bare too
+
+The panels were staged from the beginning: each step carries a `show` object naming what
+it has earned, and `render()` applies it. The **drawing** was not, and on two buses that
+turned out to matter more. Version 4.0 put eleven text labels on a diagram of two
+circles: both names, both prices, two generator captions with output and capacity and
+asking price, the line's megawatts against its rating, the demand, and three more while
+a probe was up. All of it correct, all of it at once, and none of the symbols explained
+before they appeared.
+
+So `show` now stages the canvas as well, with four more keys:
+
+| key | what it lets the diagram do |
+| --- | --- |
+| `sym` | draw the one-line symbols: the generator circle on its stub, the demand arrow |
+| `ask` | let those symbols say what a plant charges and what the demand is |
+| `nums` | the megawatts: output against capacity, flow against rating, loading colour |
+| `price` | colour the discs by price, put the dollars inside them, draw the legend ramp |
+
+and the lesson opens by turning them on one at a time:
+
+| step | drawn | the one new idea |
+| --- | --- | --- |
+| 1 | two named circles, one grey line | what a one-line diagram is |
+| 2 | `sym` | a circle on a stub is a generator, an arrow is demand |
+| 3 | `sym ask` | what each plant charges, and the merit order |
+| 4 | everything | the clearing price |
+
+Two labels, then five, then five, then eight. On 500 buses there is nothing to stage and
+`shv()` returns true for everything.
+
+The rule this enforces is worth stating plainly, because it is easy to break by adding
+one more helpful caption: **nothing may appear on the diagram before the step that
+explains it.** The leaks found while doing this were a legend that described symbols the
+step had not drawn, a title that announced "one price everywhere" three steps before
+prices existed, and a line coloured by how loaded it was before loading had been
+mentioned. All three were correct information, and all three were noise.
+
+## 15.7 The page starts nearly bare
 
 The first version put four header numbers, two sliders, a dispatch stack and a money
 panel on screen at step 1, before any of them meant anything. It was reported as
@@ -2725,7 +2763,7 @@ It also reports the timing, which is what makes the page feel the way it does:
 
 The same approach as [8.5](#85-checking-it-in-a-real-browser), driving the installed
 Chrome with Playwright from a scratch folder outside the repository. What is checked
-here that cannot be checked anywhere else: that **every one of the thirteen tasks can
+here that cannot be checked anywhere else: that **every one of the sixteen tasks can
 actually be completed** by doing what the step asks, through real clicks and real
 pointer movement, and that switching between the three networks in any order leaves the
 page consistent. Several of the problems in Part 15 were found that way and by no other

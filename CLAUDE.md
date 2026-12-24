@@ -382,6 +382,18 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
     network left the diagram small in an empty canvas and still clipped the symbols.
   - Below 560 px the labels shorten and the "sells at $x/MWh" row comes off entirely, and a wide,
     short net is biased upward so its lowest load arrow clears the legend.
+- **The diagram is staged too, not only the panels.** `show` carries four keys that gate
+  what the canvas may draw on a toy network: `sym` (the one-line symbols), `ask` (what a
+  plant charges, what the demand is), `nums` (megawatts, ratings and the loading colour)
+  and `price` (disc colour, the dollars inside, the legend ramp). The first three steps
+  turn them on one at a time, so a two-bus diagram goes two labels, five, five, eight
+  instead of eleven at once. `shv(k)` is the test and returns true for everything when
+  `!TOY`. Toy steps past the third use `toyShow({...})`, which folds in all four.
+  - **Nothing may appear on the diagram before the step that explains it.** Three things
+    leaked when this went in and all three were true statements: the legend describing
+    symbols not yet drawn, its title reading "one price everywhere" before prices
+    existed, and a line coloured by its loading before loading was mentioned. If you add
+    a caption, give it a key.
 - **The page starts nearly bare and grows.** Each step in `STEPS` carries a `show` object naming
   the header numbers, panels and sliders it puts on screen, and `render()` applies it. Step 1 is
   one number, the diagram and two sentences; the money panel and the demand slider arrive at 2,

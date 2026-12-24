@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Carolina: what electricity costs, and where</title>
-<meta name="claude:search" content="A thirteen-step lesson for undergraduates on locational marginal prices and transmission congestion. It opens on two buses, grows to a three-bus triangle small enough to work out with a pencil, where power splits two thirds and one third between parallel paths and one full line makes the city pay more than either generator charges, then to six buses with a stranded wind farm, and ends on a synthetic 500-bus model of South Carolina. A DC optimal power flow solves all four in the browser. The reader can add one megawatt of demand at any bus and watch the dispatch, the full line and the cost of the hour respond, which is the definition of a locational marginal price made checkable. Shows a network diagram coloured by price, every price split into energy and congestion, a dispatch stack and a panel of who pays what.">
+<meta name="claude:search" content="A sixteen-step lesson for undergraduates on locational marginal prices and transmission congestion. It opens on two buses, grows to a three-bus triangle small enough to work out with a pencil, where power splits two thirds and one third between parallel paths and one full line makes the city pay more than either generator charges, then to six buses with a stranded wind farm, and ends on a synthetic 500-bus model of South Carolina. A DC optimal power flow solves all four in the browser. The reader can add one megawatt of demand at any bus and watch the dispatch, the full line and the cost of the hour respond, which is the definition of a locational marginal price made checkable. Shows a network diagram coloured by price, every price split into energy and congestion, a dispatch stack and a panel of who pays what.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
@@ -214,7 +214,7 @@ dialog summary{cursor:pointer;font-weight:600;margin-top:10px}
      and ends on a 500-bus model of South Carolina. The same optimisation solves all four in your
      browser, every time you move a slider. At any point you can add one megawatt of demand at one
      bus and watch the whole system answer: that is what a price here means, and the page lets you
-     check it rather than asking you to take its word. Thirteen short steps, about twenty-five
+     check it rather than asking you to take its word. Sixteen short steps, about twenty-five
      minutes.</p>
   <div class="helloBtns">
     <button id="helloGo" type="button" autofocus>Start the lesson</button>
@@ -1564,7 +1564,7 @@ function loading(S, k) {
 }
 // Carolina: the map, the panels and the lesson. Everything that touches the
 // DOM lives here; engine.js knows nothing about any of it.
-const VERSION = '4.0';
+const VERSION = '4.1';
 
 const cv = document.getElementById('map');
 const ctx = cv.getContext('2d');
@@ -1857,7 +1857,7 @@ function draw() {
     const big = a.kv >= 300;
     ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
     ctx.lineWidth = TOY ? (bind ? 7 : 4) : (big ? 2.2 : 1) * (bind ? 2.4 : 1);
-    ctx.strokeStyle = bind ? css('--bad') : loadColor(l);
+    ctx.strokeStyle = bind ? css('--bad') : shv('nums') ? loadColor(l) : css('--mute');
     // 295 lines at one weight is a hairball. The 345 kV backbone carries the
     // shape of the state; the 138 kV mesh is texture behind it, until one of
     // its lines starts to matter, and then loading brings it forward.
@@ -1893,7 +1893,7 @@ function draw() {
     let r = TOY ? 17 : Math.max(2.2, Math.min(13, 1.8 + Math.sqrt(s.load + s.cap * 0.35) * 0.52));
     if (!notable) r = Math.min(r, 5.5);
     ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7);
-    ctx.fillStyle = inf ? css('--soft') : priceColor(s.p, pmid, half);
+    ctx.fillStyle = inf || !shv('price') ? css('--soft') : priceColor(s.p, pmid, half);
     ctx.globalAlpha = notable ? 1 : 0.72;
     ctx.fill();
     ctx.globalAlpha = 1;
@@ -1903,7 +1903,7 @@ function draw() {
       ctx.strokeStyle = s.p > pmid ? css('--dear') : css('--cheap');
       ctx.stroke();
     }
-    if (s.gen.length) {                              // a ring means it makes power
+    if (s.gen.length && shv('sym')) {                // a ring means it makes power
       let mw = 0; for (const g of s.gen) mw += inf ? 0 : S.pg[g];
       if (mw > 1) {
         ctx.beginPath(); ctx.arc(p[0], p[1], r + 2.6, 0, 7);
@@ -2025,6 +2025,7 @@ function toyLabels(inf) {
     const dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy) || 1;
     mx += -dy / L * 13; my += dx / L * 13;
     // an arrowhead pointing the way the power is actually going
+    if (!shv('nums')) continue;                     // a wire, and nothing said about it
     const s2 = f >= 0 ? 1 : -1, ax = dx / L * s2, ay = dy / L * s2;
     const hx = (p[0] + q[0]) / 2, hy = (p[1] + q[1]) / 2;
     ctx.beginPath();
@@ -2097,6 +2098,7 @@ function toyLabels(inf) {
     let slot = 0;
     const nextDir = () => dirs.length ? dirs[Math.min(slot++, dirs.length - 1)] : -Math.PI / 2;
 
+    if (!shv('sym')) continue;
     t.gen.forEach(g => {
       const a = nextDir(), ux = Math.cos(a), uy = Math.sin(a);
       e.gen.push({ g: g, ux: ux, uy: uy, cx: p[0] + ux * 48, cy: p[1] + uy * 48 });
@@ -2120,9 +2122,11 @@ function toyLabels(inf) {
     if (inf) continue;
     const t = e.t, p = e.p;
     // the price goes inside the disc, which is already its own background
-    ctx.font = '700 17px "Barlow Semi Condensed", sans-serif';
-    ctx.fillStyle = css('--ink');
-    ctx.fillText('$' + t.p.toFixed(0), p[0], p[1] + 6);
+    if (shv('price')) {
+      ctx.font = '700 17px "Barlow Semi Condensed", sans-serif';
+      ctx.fillStyle = css('--ink');
+      ctx.fillText('$' + t.p.toFixed(0), p[0], p[1] + 6);
+    }
 
     for (const q of e.gen) {
       const G = NET.gens[q.g], c = FUEL[G.fuel].c, cx = q.cx, cy = q.cy;
@@ -2145,9 +2149,13 @@ function toyLabels(inf) {
       // half again the height to say it. Six buses on a phone is still too
       // much, so there the price comes off the diagram: it is in the hover
       // card and in the panel.
-      const ly = boxAt(tight ? G.type + ' ' + mw + '/' + cap + ' MW'
-        : G.type + ', ' + mw + ' of ' + cap + ' MW at ' + ask,
-        lx, cy + 30, '600 12px "Barlow Semi Condensed", sans-serif', c);
+      const txt = shv('nums')
+        ? (tight ? G.type + ' ' + mw + '/' + cap + ' MW'
+          : G.type + ', ' + mw + ' of ' + cap + ' MW at ' + ask)
+        : shv('ask')
+          ? G.type + ', asks ' + ask
+          : G.type;
+      const ly = boxAt(txt, lx, cy + 30, '600 12px "Barlow Semi Condensed", sans-serif', c);
       if (PR && !PR.S2.infeasible) {
         const dv = PR.S2.pg[q.g] - S.pg[q.g];
         if (Math.abs(dv) > 0.005)
@@ -2170,8 +2178,9 @@ function toyLabels(inf) {
       ctx.closePath();
       ctx.fillStyle = css('--ink'); ctx.fill();
       skyline(L.sx, L.gy, L.u, css('--ink'));       // pointing into a town
-      boxAt('using ' + L.mw.toFixed(0) + ' MW', L.sx, L.gy + 18,
-        '600 12px "Barlow Semi Condensed", sans-serif', css('--ink'));
+      boxAt(shv('nums') ? 'using ' + L.mw.toFixed(0) + ' MW'
+        : shv('ask') ? 'needs ' + L.mw.toFixed(0) + ' MW' : 'demand',
+        L.sx, L.gy + 18, '600 12px "Barlow Semi Condensed", sans-serif', css('--ink'));
     }
   }
   if (PR) {
@@ -2227,22 +2236,24 @@ function hcard(h, sx, sy) {
     const lo = Math.min(...ps), hi = Math.max(...ps);
     let mw = 0; for (const g of s.gen) mw += S.pg[g];
     html = '<b>' + s.n + '</b>'
-      + row('Price', '$' + s.p.toFixed(2) + '/MWh')
+      + (shv('price') ? row('Price', '$' + s.p.toFixed(2) + '/MWh') : '')
       + (hi - lo > 0.5 ? row('across its buses', '$' + lo.toFixed(2) + ' to $' + hi.toFixed(2)) : '')
-      + (S.lamFree === undefined ? ''
+      + (S.lamFree === undefined || !shv('price') ? ''
         : row('of which congestion', Math.abs(s.p - S.lamFree) < 0.005 ? 'none'
           : signed(s.p - S.lamFree)))
       + (TOY ? '' : row('Compared with the system', (s.p >= S.lambda ? '+' : '') + (s.p - S.lambda).toFixed(2)))
-      + (s.load > 0 ? row('Demand', s.load.toFixed(0) + ' MW') : '')
-      + (s.gen.length ? row('Generating', mw.toFixed(0) + ' of ' + s.cap.toFixed(0) + ' MW') : '')
-      + (s.gen.length ? row('Fuel', [...new Set(s.gen.map(g => FUEL[NET.gens[g].fuel].n))].join(', ')) : '');
+      + (s.load > 0 && shv('ask') ? row('Demand', s.load.toFixed(0) + ' MW') : '')
+      + (s.gen.length && shv('nums')
+        ? row('Generating', mw.toFixed(0) + ' of ' + s.cap.toFixed(0) + ' MW') : '')
+      + (s.gen.length && shv('sym')
+        ? row('Fuel', [...new Set(s.gen.map(g => FUEL[NET.gens[g].fuel].n))].join(', ')) : '');
   } else {
     const k = h.i, a = NET.buses[NET.br[k][0]], b = NET.buses[NET.br[k][1]];
     const l = loading(S, k);
     html = '<b>' + SITE[a.sub].n + ' to ' + SITE[b.sub].n + '</b>'
       + row('Voltage', a.kv + ' kV')
-      + row('Carrying', Math.abs(S.flow[k]).toFixed(0) + ' of ' + S.rate[k].toFixed(0) + ' MW')
-      + row('Full', (l * 100).toFixed(0) + '%')
+      + (shv('nums') ? row('Carrying', Math.abs(S.flow[k]).toFixed(0) + ' of '
+        + S.rate[k].toFixed(0) + ' MW') + row('Full', (l * 100).toFixed(0) + '%') : '')
       + (S.mu[k] ? row('Worth per extra MW', '$' + S.mu[k].toFixed(2) + '/MWh') : '');
   }
   el.innerHTML = html;
@@ -2497,9 +2508,18 @@ const HINT_MOVE = '<span class="g-fine">Drag to pan, scroll to zoom. Point at a 
 function legend() {
   // On a small network the symbols hanging off each bus are the point, so the
   // hint has to say what they mean. On 500 buses there are no symbols to read.
+  // Before the lesson has got to prices there is no ramp to draw, and every
+  // branch below would still write a price into the title, so leave early.
+  const showRamp = shv('price');
+  // Step one is two named circles and a wire. A legend explaining symbols it
+  // has not drawn yet is the same running-ahead the staging is here to stop.
+  $('legend').hidden = TOY && !showRamp && !shv('sym');
+  $('ramp').hidden = !showRamp; $('legTick').hidden = !showRamp;
   $('legHint').innerHTML = (TOY
-    ? 'A circle on a stub is a power station. An arrow leaving a bus is demand. '
+    ? (shv('sym') ? 'A circle on a stub is a power station. An arrow leaving a bus is '
+      + 'demand. ' : '')
     : 'A coloured ring means a power station. ') + HINT_MOVE;
+  if (!showRamp) { $('legTitle').textContent = 'What you are looking at'; return; }
   if (S.infeasible) {
     $('legTitle').textContent = 'No price';
     $('ramp').style.background = css('--soft');
@@ -2547,7 +2567,20 @@ const NAME_A = NET_SC.subs[SITE_A].n, NAME_B = NET_SC.subs[SITE_B].n;
 // header numbers, two sliders and two panels on screen at step 1 is more than
 // anyone can read, and none of them mean anything yet.
 const SHOW_ALL = { lam: 1, spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1, wx: 1,
-  probe: 1, split: 1 };
+  probe: 1, split: 1, sym: 1, ask: 1, nums: 1, price: 1 };
+// A two-bus diagram carried eleven labels at once, which is a lot of diagram
+// for two buses. So the drawing is staged the same way the panels already
+// were: `sym` puts the one-line symbols on, `ask` lets them say what they
+// charge, `nums` adds the megawatts, `price` colours the discs and fills in
+// the dollars. The opening steps turn them on one at a time. On 500 buses
+// there is no staging to do and everything is on.
+const FULLTOY = { sym: 1, ask: 1, nums: 1, price: 1 };
+const toyShow = extra => Object.assign({}, FULLTOY, extra);
+const shv = k => {
+  if (!TOY) return true;
+  const sh = STEPS[cur] ? (STEPS[cur].show || SHOW_ALL) : SHOW_ALL;
+  return !!sh[k];
+};
 function det(q, a) { return '<details><summary>' + q + '</summary>' + a + '</details>'; }
 
 // Each step says which network it runs on and what it shows. The lesson walks
@@ -2556,16 +2589,65 @@ function det(q, a) { return '<details><summary>' + q + '</summary>' + a + '</det
 // takes every path at once needs a network you can follow with a pencil.
 const STEPS = [
   // ---- two buses ----------------------------------------------------------
+  // The first three steps draw the same two buses three times, adding one
+  // kind of information each time. Everything used to arrive at once, which
+  // put eleven labels on a two-bus diagram before the reader had been told
+  // what any of the symbols meant.
   {
-    t: 'Why electricity has a price', set: { net: NET_2, load: 0.40 },
-    show: { spread: 1, dem: 1 },
-    body: '<p>A coalfield that will sell power for $20 a megawatt hour, a city that needs 48 of '
-      + 'them tonight, and one line between. The city has a gas plant of its own, but it charges '
-      + '$50, so it stays off.</p>'
-      + '<p>Electricity cannot be stored, so what is made and what is used have to match every '
-      + 'second. Somebody has to choose which plants run, and they run cheapest first. Everyone '
-      + 'running is paid what the <b>last</b> megawatt cost, which tonight is $20 at both ends of '
-      + 'the line.</p>'
+    t: 'Two places and a wire', set: { net: NET_2, load: 0.40 },
+    show: {},
+    body: '<p>A coalfield, a city 90 km away, and one line between them. That is the whole grid '
+      + 'for the next few minutes.</p>'
+      + '<p>This is a <b>one-line diagram</b>, which is how power engineers actually draw a '
+      + 'network. It throws away almost everything: no towers, no three phases, no map. What it '
+      + 'keeps is what is joined to what.</p>'
+      + det('Why only one line for a three-phase circuit?',
+        '<p>Because in a balanced three-phase system the three phases carry the same thing a '
+        + 'third of a cycle apart, so drawing all three tells you nothing the first one did not. '
+        + 'One line stands for the set. Everything on this page is computed per phase and '
+        + 'reported for the whole circuit, which is the usual convention.</p>'),
+    task: '<span class="g-fine">Point at</span><span class="g-coarse">Tap</span> the line between '
+      + 'them. It is the only way power can get from one place to the other.',
+    done: () => seenBr.size >= 1
+  },
+  {
+    t: 'What stands at each place', set: { net: NET_2, load: 0.40 },
+    show: { sym: 1 },
+    body: '<p>Now the symbols. A circle on a short stub is a <b>generator</b>. An arrow leaving a '
+      + 'bus is <b>demand</b>, power being taken away and used.</p>'
+      + '<p>So the coalfield makes power and uses none. The city does both: it has a gas plant of '
+      + 'its own, and it is where all the demand is.</p>',
+    task: 'Find the two generators and the one demand. Two of the three are at the city.',
+    done: () => seenSites.size >= 2
+  },
+  {
+    t: 'What they charge', set: { net: NET_2, load: 0.40 },
+    show: { sym: 1, ask: 1 },
+    body: '<p>Each plant will sell a megawatt hour at a price. The coalfield asks $20. The gas '
+      + 'plant in the city asks $50. Tonight the city needs 48 megawatts.</p>'
+      + '<p>Before you go on, say who should run.</p>',
+    quiz: {
+      q: 'Either plant could make all 48 MW on its own. Coal asks $20, gas asks $50. Which runs?',
+      opts: [
+        { t: 'Coal, all 48 of it', ok: 1 },
+        { t: 'Gas, because it is in the city where the demand is' },
+        { t: 'Half each, so both get a turn' },
+        { t: 'Whichever one is asked first' }
+      ],
+      after: 'Coal. Cheapest first, then the next cheapest, until demand is met. That ordering '
+        + 'is the <b>merit order</b>, and it is very nearly the whole of how a grid is '
+        + 'dispatched. Where a plant sits does not come into it yet. That is the next few steps.'
+    },
+    task: 'Answer, then go on and find out what the two of them get paid.',
+    done: () => quizPick !== null
+  },
+  {
+    t: 'What a megawatt costs tonight', set: { net: NET_2, load: 0.40 },
+    show: toyShow({ spread: 1, dem: 1 }),
+    body: '<p>Coal makes all 48 MW and the gas plant stays off, as you said it would.</p>'
+      + '<p>Everyone running is paid what the <b>last</b> megawatt cost, so tonight the price is '
+      + '$20, at both ends of the line. Not the average of the two plants, and not what each '
+      + 'plant asked for. One number, set by the dearest unit that had to run.</p>'
       + det('Why pay the cheap plant more than it costs?',
         '<p>Because paying each generator its own running cost does not work. A plant would then '
         + 'never earn back what it cost to build, and nobody would build one. The gap between '
@@ -2582,7 +2664,7 @@ const STEPS = [
   },
   {
     t: 'The wire is the reason', set: { net: NET_2, load: 1.0 },
-    show: { spread: 1, rent: 1, bind: 1, money: 1, dem: 1, split: 1 },
+    show: toyShow({ spread: 1, rent: 1, bind: 1, money: 1, dem: 1, split: 1 }),
     body: '<p>At 120 MW the line tops out at 60, so the coalfield can deliver only 60 however '
       + 'cheap it is and however much it has left, and the city\'s gas plant has to make the '
       + 'other 60.</p>'
@@ -2599,7 +2681,7 @@ const STEPS = [
   },
   {
     t: 'Make the model prove it', set: { net: NET_2, load: 1.0 },
-    show: { spread: 1, bind: 1, money: 1, probe: 1, split: 1 },
+    show: toyShow({ spread: 1, bind: 1, money: 1, probe: 1, split: 1 }),
     body: '<p>So far this page has told you the prices. Now make it show its working.</p>'
       + '<p>A price at a bus is defined as one thing: what it costs the whole system to serve '
       + '<b>one more megawatt there</b>. The panel below adds one and solves the hour again from '
@@ -2618,7 +2700,7 @@ const STEPS = [
   // ---- three buses --------------------------------------------------------
   {
     t: 'Power takes both paths', set: { net: NET_3, load: 0.70 },
-    show: { spread: 1 },
+    show: toyShow({ spread: 1 }),
     body: '<p>The gas plant is not really in the city. It is 80 km away, with its own line, and '
       + 'that changes everything: there are now two routes from the coalfield to the city.</p>'
       + '<p>Demand is back down and nothing is full. The coalfield makes 84 MW, but the direct '
@@ -2635,7 +2717,7 @@ const STEPS = [
   },
   {
     t: 'What will the city pay?', set: { net: NET_3, load: 1.0 },
-    show: { spread: 1, rent: 1, bind: 1, money: 1, dem: 1, probe: 1, split: 1 },
+    show: toyShow({ spread: 1, rent: 1, bind: 1, money: 1, dem: 1, probe: 1, split: 1 }),
     body: '<p>Demand is back at 120 MW. Compare it with the two-bus grid three steps ago: the '
       + 'coalfield is held to 60, the gas plant makes 60, the full line carries 60. '
       + '<b>Exactly the same dispatch.</b></p>'
@@ -2668,7 +2750,7 @@ const STEPS = [
   // ---- six buses ----------------------------------------------------------
   {
     t: 'The same thing, bigger', set: { net: NET_6, load: 1.0 },
-    show: { spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1, split: 1 },
+    show: toyShow({ spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1, split: 1 }),
     body: '<p>The same triangle, with a wind farm, a second town and a junction hung off it. The '
       + 'coalfield line still fills, and so does one more, which is the next step.</p>'
       + '<p>Look at the junction. Nothing is generated there and nothing is consumed there, and it '
@@ -2680,7 +2762,7 @@ const STEPS = [
   },
   {
     t: 'Free power that cannot get out', set: { net: NET_6, load: 1.0 },
-    show: { spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1, wx: 1 },
+    show: toyShow({ spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1, wx: 1 }),
     body: '<p>The wind farm costs nothing to run and it is worth nothing: $0 a megawatt hour. Its '
       + 'line out is full, so an extra megawatt of wind has nowhere to go.</p>'
       + '<p>Turn the wind down. Once the line is no longer full the wind farm is paid the same as '
@@ -2691,7 +2773,7 @@ const STEPS = [
   {
     t: 'Build a bigger line', set: { net: NET_6, load: 1.0 },
     help: 'Show me the line',
-    show: { spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1, wx: 1, split: 1 },
+    show: toyShow({ spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1, wx: 1, split: 1 }),
     body: '<p>Select the full coalfield line and make it bigger. The city falls from $86 to about '
       + '$27, which is what you would hope for.</p>'
       + '<p>Now look at the town. It went up, from $38 to about $73, because a different line is '

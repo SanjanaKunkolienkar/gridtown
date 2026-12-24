@@ -3,6 +3,41 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Carolina 4.1
+
+### The two-bus diagram arrives one piece at a time
+Version 4.0 drew eleven text labels on a picture of two circles: both names,
+both prices, two generator captions carrying output and capacity and asking
+price, the line's megawatts against its rating, the demand, and three more
+again while a probe was up. Every one correct, all of them at once, and none
+of the symbols explained before they turned up.
+
+`show` now stages the canvas as well as the panels. Four keys: `sym` for the
+one-line symbols, `ask` for what a plant charges, `nums` for the megawatts and
+the loading colour, `price` for the disc colours and the legend ramp. The
+lesson opens by turning them on one at a time.
+
+- **Step 1, two places and a wire.** Two named circles and one grey line, no
+  panels, no header numbers. What a one-line diagram is, and why it is one
+  line for a three-phase circuit.
+- **Step 2, what stands at each place.** The symbols appear and are named: a
+  circle on a stub is a generator, an arrow leaving a bus is demand.
+- **Step 3, what they charge.** Prices on the plants, megawatts on the demand,
+  and a question before the answer: either plant could serve all 48 MW, so
+  which runs? That is the merit order, and the reader predicts it.
+- **Step 4** is the old opening step, which no longer has to introduce the
+  places because three steps just did.
+
+Two labels, then five, then five, then eight. Sixteen steps in all.
+
+### Things that were leaking ahead of the lesson
+All three were true, and all three were noise at the point they appeared.
+
+- The legend explained the generator and demand symbols on a step that had not
+  drawn any.
+- Its title read "one price everywhere" three steps before prices existed.
+- A line was coloured by how loaded it was before loading had been mentioned.
+
 ## Carolina 4.0
 
 ### A lesson the reader does, instead of one they watch
