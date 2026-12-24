@@ -2503,6 +2503,33 @@ never dives into a hillside. And the ground is eased flat in a disc around every
 substation, because a substation is built on ground somebody levelled, and a power station
 pitched on a one-in-two slope reads as a bug rather than as a hill.
 
+### What is built on it
+
+A landscape with nothing on it is a landscape, not a place. In the diorama each generator
+bus has a **power station** standing behind it, a hall with chimneys or, for wind, three
+towers with rotors, and each load bus has a **scatter of houses** in front of it. The
+symbols from the flat map, the circle on a stub and the arrow into a skyline, are not
+drawn here at all: the building is the symbol, and each label hangs off whichever building
+it describes rather than off a stub.
+
+The number of houses comes from the load the bus is actually served, so the town **grows
+as the reader drags the demand slider** — three houses at forty per cent, seven at a
+hundred. That was not planned. It is kept because it ties the slider to the picture: the
+reader is not raising a number, they are adding houses.
+
+Boxes are drawn Oahu's way, two faces and a lid, each face lit by a fixed sun, which is
+cheap and reads as solid. Carolina's projection subtracts the world y instead of adding
+it, though, so **nearer is smaller y**, and the camera sits off toward plus-x and minus-y.
+Taking Oahu's face-picking line unchanged therefore drew the *back* of every box, and left
+both visible faces on the same side of the sun's formula, so the two came out the same
+shade and every prop was a flat grey wedge. The fix is one sign in the face test and one
+in the lighting, and it is the kind of bug that is invisible in the code and obvious the
+moment anything is rendered.
+
+Heights are written in a unit called `VK`, a plan kilometre's worth of screen height,
+because z runs through the same vertical exaggeration the terrain needs, and a house given
+a real kilometre of height would stand taller than the mountain behind it.
+
 Labels used to be written over all of this. The routine that places them stepped each one
 clear of the labels already placed, but it knew nothing about the shapes, so the city's
 own captions were drawn across its disc and its arrow. Shapes now claim their space first,

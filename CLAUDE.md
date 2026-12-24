@@ -365,6 +365,24 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
     ground beneath, the same rule `oahu/` uses, and `pylons` stands towers under it.
   - `buildTerrain` eases the ground flat in a 13 km disc around each site, because a substation is
     built on ground somebody levelled and a plant on a 1 in 2 slope looks like a bug.
+  - **In the diorama the plant and the town are built, not drawn as symbols.** `props()` stands a
+    station on the ground behind each generator bus (`plant3`: a hall, and chimneys or rotors that
+    say which fuel) and a scatter of houses in front of each load bus (`house3`). They are the
+    one-line symbols made literal, so `toyLabels` draws neither the circle-on-a-stub nor the
+    load arrow when `D3`, and hangs each label off its building instead. The legend hint swaps
+    with them.
+    - `box3` is `oahu/box` with the y axis the other way round. Carolina's `iso` takes
+      `cam.y - wy`, so **nearer is smaller y**, and the camera sits off toward +x and -y: the
+      visible faces are the one at max x and the one at **min** y. Taking Oahu's `faceY` unchanged
+      drew the back of every box, and left both visible faces on the same side of the sun's
+      formula, so every prop came out a flat grey wedge. The `ny` term in `lightOf3` carries the
+      same sign flip.
+    - Props are sorted back to front on `x - y` and drawn between the ground and the conductors.
+      Heights are written in `VK`, a plan kilometre's worth of screen height, because z goes
+      through the terrain's `EXAG` and a house given a real kilometre outgrows the mountain.
+    - The town's house count comes from the bus's **served** load, so it grows as the reader drags
+      the demand slider: three houses at 40%, seven at 100%. Keep that, it ties the slider to the
+      picture.
   - Symbols are placed in the **widest angular gap** between the lines landing at that bus and
     straight up, where the name sits. A bus with both a plant and a load **shares out one gap**
     instead of taking the widest and then the next: taking them in turn put the city's load arrow

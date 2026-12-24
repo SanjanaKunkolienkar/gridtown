@@ -3,6 +3,32 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Carolina 3.1
+
+### Houses at the load, a power station at the generator
+The diorama had a landscape and nothing on it. Each generator bus now has a
+station standing behind it, a hall with chimneys, or three rotors for wind,
+and each load bus a scatter of houses in front. They are the one-line symbols
+made literal, so the circle on a stub and the arrow into a skyline are not
+drawn in 3D at all: the building is the symbol, and every label hangs off the
+building it describes.
+
+The house count follows the load actually served, so the town grows as the
+demand slider moves: three houses at 40%, seven at 100%. Unplanned, and kept,
+because it ties the slider to the picture.
+
+- **Boxes are Oahu's, with one axis the other way round.** Carolina's `iso`
+  subtracts the world y, so nearer is smaller y and the camera sits off toward
+  +x and -y. Taking Oahu's face test unchanged drew the back of every box and
+  put both visible faces on the same side of the sun's formula, so the props
+  came out as flat grey wedges. One sign in the face test, one in the light.
+- Heights go in `VK`, a plan kilometre's worth of screen height, because z
+  runs through the terrain's exaggeration and a house given a real kilometre
+  would outgrow the mountain.
+- Props sort back to front on `x - y`, between the ground and the conductors.
+  About 2.9 ms a frame, down from 3.4: the props cost nothing and the earlier
+  figure was measured before the ground was tuned.
+
 ## Carolina 3.0
 
 ### The two-bus network is a 3D diorama

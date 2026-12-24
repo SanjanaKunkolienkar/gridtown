@@ -1505,7 +1505,7 @@ function loading(S, k) {
 }
 // Carolina: the map, the panels and the lesson. Everything that touches the
 // DOM lives here; engine.js knows nothing about any of it.
-const VERSION = '3.0';
+const VERSION = '3.1';
 
 const cv = document.getElementById('map');
 const ctx = cv.getContext('2d');
@@ -1763,7 +1763,8 @@ const LAND_L = '#c3cdb6', LAND_D = '#2d3f3c';
 const LITE = 28;
 function shade(hex, k) {
   const v = parseInt(hex.slice(1), 16);
-  const f = c => Math.max(0, Math.min(255, Math.round(c * k)));
+  const f = c => Math.max(0, Math.min(255,
+    Math.round(k > 1 ? c + (255 - c) * (k - 1) : c * k)));
   return 'rgb(' + f(v >> 16) + ',' + f((v >> 8) & 255) + ',' + f(v & 255) + ')';
 }
 let TCOL = null, TCOLDark = null;
@@ -1785,6 +1786,109 @@ function fillP(pts, col) {
   ctx.fillStyle = col; ctx.fill();
   ctx.strokeStyle = col; ctx.lineWidth = 0.7; ctx.stroke();   // hairline seams
 }
+// ------------------------------------------------------------ what stands --
+// Boxes on the ground, the way oahu draws its props: only the two side faces
+// turned toward the camera, each lit by a fixed sun, and a lid. Heights are
+// written in VK, which is a plan kilometre's worth of screen height, because
+// z goes through the same EXAG the terrain needs and a house given a real
+// kilometre would stand taller than the mountain.
+const VK = 1 / EXAG;
+// Nearer means larger v, and v rises with x and FALLS with y, so the camera
+// sits off toward +x and -y: the faces it can see are the one at max x and
+// the one at MIN y. Oahu's y runs the other way, and taking its two lines
+// unchanged drew the back of every box and gave both visible faces the same
+// shade, so the props came out as flat grey wedges. The sun's y term flips
+// with the axis for the same reason.
+const faceY3 = (y, d) => [y, -1];
+const faceX3 = (x, w) => [x + w, 1];
+const lightOf3 = (nx, ny) => 0.66 + 0.3 * Math.max(0, -0.55 * nx - 0.83 * ny);
+function box3(x, y, w, d, h, c, z) {
+  const fy = faceY3(y, d), fx = faceX3(x, w);
+  fillP([iso(x, fy[0], z), iso(x + w, fy[0], z),
+    iso(x + w, fy[0], z + h), iso(x, fy[0], z + h)], shade(c, lightOf3(0, fy[1])));
+  fillP([iso(fx[0], y, z), iso(fx[0], y + d, z),
+    iso(fx[0], y + d, z + h), iso(fx[0], y, z + h)], shade(c, lightOf3(fx[1], 0)));
+  fillP([iso(x, y, z + h), iso(x + w, y, z + h),
+    iso(x + w, y + d, z + h), iso(x, y + d, z + h)], shade(c, 1.07));
+}
+const CBODY = () => dark() ? '#53606a' : '#ddd7c9';
+const CROOF = () => dark() ? '#8a5048' : '#b4705c';   // terracotta: it reads as a house
+function house3(x, y, k) {
+  const w = 3.0 * k, d = 3.0 * k, h = 1.9 * k * VK, r = 1.3 * k * VK, z = gz(x, y);
+  const c = CBODY(), rf = CROOF();
+  box3(x, y, w, d, h, c, z);
+  const yf = y - 0.25, yb = y + d + 0.25;            // front is the smaller y
+  const mid = y + d / 2;
+  fillP([iso(x - .2, yb, z + h), iso(x + w + .2, yb, z + h),
+    iso(x + w + .2, mid, z + h + r), iso(x - .2, mid, z + h + r)], shade(rf, 0.8));
+  const fx = faceX3(x, w);
+  fillP([iso(fx[0], y, z + h), iso(fx[0], y + d, z + h),
+    iso(fx[0], mid, z + h + r)], shade(c, lightOf3(fx[1], 0) - 0.06));
+  fillP([iso(x - .2, yf, z + h), iso(x + w + .2, yf, z + h),
+    iso(x + w + .2, mid, z + h + r), iso(x - .2, mid, z + h + r)], rf);
+}
+// A station: a hall, and whatever stands on top of it says which fuel it is.
+function plant3(x, y, fuel) {
+  const z = gz(x, y), c = CBODY(), accent = FUEL[fuel] ? FUEL[fuel].c : c;
+  if (fuel === 'wind') {
+    for (let i = 0; i < 3; i++) {
+      const tx = x + (i - 1) * 5.2, ty = y - (i - 1) * 1.4, g = gz(tx, ty), hh = 7.4 * VK;
+      box3(tx, ty, 0.75, 0.75, hh, c, g);
+      const o = iso(tx + 0.37, ty + 0.37, g + hh);
+      ctx.strokeStyle = shade(accent, 0.9); ctx.lineWidth = 1.7; ctx.lineCap = 'round';
+      for (let b = 0; b < 3; b++) {
+        const a = -Math.PI / 2 + b * 2 * Math.PI / 3;
+        ctx.beginPath(); ctx.moveTo(o[0], o[1]);
+        ctx.lineTo(o[0] + Math.cos(a) * 9, o[1] + Math.sin(a) * 9); ctx.stroke();
+      }
+      ctx.lineCap = 'butt';
+    }
+    return;
+  }
+  // Centred on the spot, so the spot is also where a label can hang from.
+  const hx = x - 4.5, hy = y - 3;
+  box3(hx, hy, 9, 6, 2.5 * VK, c, z);                  // the hall
+  const stacks = fuel === 'coal' ? [[0.9, 0.7], [3.4, 0.7]] : [[1.2, 0.8]];
+  for (const q of stacks) {
+    const sx = hx + q[0], sy = hy + q[1], hh = 7.6 * VK;
+    box3(sx, sy, 1.25, 1.25, hh, c, z + 2.5 * VK);
+    box3(sx - 0.15, sy - 0.15, 1.55, 1.55, 0.8 * VK, accent, z + 2.5 * VK + hh - 0.8 * VK);
+  }
+  if (fuel !== 'coal') box3(hx + 6.2, hy + 3.6, 2.4, 2.4, 3.4 * VK, c, z);
+}
+// Where a thing stands, in the projection rather than in the world, so that
+// plants sit behind their substation and the town in front of it whatever
+// direction the network happens to run.
+function offProj(t, U, V) {
+  return [t.x + U * cYaw + V * sYaw, t.y + U * sYaw - V * cYaw];
+}
+// Plants stand behind their substation and the town in front of it, far
+// enough out that neither crowds the price disc or the name above it.
+const genSpot = (t, j, n) => offProj(t, (j - (n - 1) / 2) * 19, -21);
+const townSpot = t => offProj(t, 0, 23);
+function props() {
+  const list = [];
+  for (const t of SITE) {
+    const n = t.gen.length;
+    t.gen.forEach((g, j) => {
+      const q = genSpot(t, j, n), f = NET.gens[g].fuel;
+      list.push({ d: q[0] - q[1], go: () => plant3(q[0], q[1], f) });
+    });
+    if (t.load > 0.01) {
+      const c = townSpot(t);
+      const k = Math.max(3, Math.min(10, Math.round(t.load * S.load / 16)));
+      for (let i = 0; i < k; i++) {
+        const a = i * 2.39996, r = 1.6 + 3.6 * Math.sqrt(i);   // a steady scatter
+        const hx = c[0] + Math.cos(a) * r, hy = c[1] + Math.sin(a) * r;
+        const k = 0.82 + 0.36 * ((i * 0.6180339) % 1);         // not all one size
+        list.push({ d: hx - hy, go: () => house3(hx, hy, k) });
+      }
+    }
+  }
+  list.sort((a, b) => a.d - b.d);                      // back to front
+  for (const q of list) q.go();
+}
+
 // A span is a straight line only on a flat map. Over terrain it hangs between
 // two towers and is held clear of the ground beneath it, the same rule oahu
 // uses, so a conductor never dives into a hillside.
@@ -2011,7 +2115,7 @@ function after() {
 function draw() {
   ctx.clearRect(0, 0, cam.w, cam.h);
   ctx.fillStyle = css('--land'); ctx.fillRect(0, 0, cam.w, cam.h);
-  if (D3) ground();
+  if (D3) { ground(); props(); }
   const inf = !!S.infeasible;
 
   // branches
@@ -2250,14 +2354,32 @@ function toyLabels(inf) {
     let slot = 0;
     const nextDir = () => dirs.length ? dirs[Math.min(slot++, dirs.length - 1)] : -Math.PI / 2;
 
-    for (const g of t.gen) {
+    // In the diorama the plant and the town are real things standing on the
+    // ground, so a label belongs under whichever one it describes. There is
+    // no stub to hang it from and no symbol to draw: the building is the
+    // symbol. On a flat network the stub and the glyph are still the only
+    // way to say what is here.
+    const ng = t.gen.length;
+    t.gen.forEach((g, j) => {
+      if (D3) {
+        const q = genSpot(t, j, ng), r = iso(q[0], q[1], gz(q[0], q[1]));
+        e.gen.push({ g: g, ux: 0, uy: 1, cx: r[0], cy: r[1] + 2 });
+        hold(r[0], r[1] - 16, 48, 44);
+        return;
+      }
       const a = nextDir(), ux = Math.cos(a), uy = Math.sin(a);
       e.gen.push({ g: g, ux: ux, uy: uy, cx: p[0] + ux * 48, cy: p[1] + uy * 48 });
       hold(p[0] + ux * 48, p[1] + uy * 48, 34, 12);
-    }
+    });
     if (t.load > 0.01) {
-      const a = nextDir(), ux = Math.cos(a), uy = Math.sin(a);
       const mw = t.load * S.load;
+      if (D3) {
+        const q = townSpot(t), r = iso(q[0], q[1], gz(q[0], q[1]));
+        e.load = { ux: 0, uy: 1, mw: mw, u: 0, tx: r[0], ty: r[1], sx: r[0], gy: r[1] + 8 };
+        hold(r[0], r[1] - 8, 62, 36);
+        continue;
+      }
+      const a = nextDir(), ux = Math.cos(a), uy = Math.sin(a);
       const u = tight ? 5 : Math.max(5.5, Math.min(8, 4.4 + Math.sqrt(mw) * 0.33));
       const tx = p[0] + ux * 48, ty = p[1] + uy * 48;
       const sx = tx + ux * 28, gy = ty + uy * 28 + u * 1.6;
@@ -2279,15 +2401,17 @@ function toyLabels(inf) {
 
     for (const q of e.gen) {
       const G = NET.gens[q.g], c = FUEL[G.fuel].c, cx = q.cx, cy = q.cy;
-      ctx.strokeStyle = c; ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(p[0] + q.ux * 17, p[1] + q.uy * 17);
-      ctx.lineTo(cx - q.ux * 15, cy - q.uy * 15);
-      ctx.stroke();
-      ctx.beginPath(); ctx.arc(cx, cy, 15, 0, 7);
-      ctx.fillStyle = css('--bg'); ctx.fill();
-      ctx.lineWidth = 2.2; ctx.stroke();
-      fuelGlyph(G.fuel, cx, cy, c);                 // what kind of plant it is
+      if (!D3) {
+        ctx.strokeStyle = c; ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(p[0] + q.ux * 17, p[1] + q.uy * 17);
+        ctx.lineTo(cx - q.ux * 15, cy - q.uy * 15);
+        ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy, 15, 0, 7);
+        ctx.fillStyle = css('--bg'); ctx.fill();
+        ctx.lineWidth = 2.2; ctx.stroke();
+        fuelGlyph(G.fuel, cx, cy, c);               // what kind of plant it is
+      }
       const mw = S.pg[q.g].toFixed(0), cap = S.cap[q.g].toFixed(0);
       const ask = '$' + (G.blk.length ? G.blk[0][1] : 0);
       // Shift the label along the stub as well as below it. A plant due right
@@ -2305,18 +2429,20 @@ function toyLabels(inf) {
 
     if (e.load) {
       const L = e.load, tx = L.tx, ty = L.ty;
-      ctx.strokeStyle = css('--ink'); ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(p[0] + L.ux * 17, p[1] + L.uy * 17);
-      ctx.lineTo(tx - L.ux * 12, ty - L.uy * 12);
-      ctx.stroke();
-      ctx.beginPath();                              // an arrow leaving the bus
-      ctx.moveTo(tx, ty);
-      ctx.lineTo(tx - L.ux * 13 - L.uy * 6.5, ty - L.uy * 13 + L.ux * 6.5);
-      ctx.lineTo(tx - L.ux * 13 + L.uy * 6.5, ty - L.uy * 13 - L.ux * 6.5);
-      ctx.closePath();
-      ctx.fillStyle = css('--ink'); ctx.fill();
-      skyline(L.sx, L.gy, L.u, css('--ink'));       // pointing into a town
+      if (!D3) {
+        ctx.strokeStyle = css('--ink'); ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(p[0] + L.ux * 17, p[1] + L.uy * 17);
+        ctx.lineTo(tx - L.ux * 12, ty - L.uy * 12);
+        ctx.stroke();
+        ctx.beginPath();                            // an arrow leaving the bus
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(tx - L.ux * 13 - L.uy * 6.5, ty - L.uy * 13 + L.ux * 6.5);
+        ctx.lineTo(tx - L.ux * 13 + L.uy * 6.5, ty - L.uy * 13 - L.ux * 6.5);
+        ctx.closePath();
+        ctx.fillStyle = css('--ink'); ctx.fill();
+        skyline(L.sx, L.gy, L.u, css('--ink'));     // pointing into a town
+      }
       boxAt('using ' + L.mw.toFixed(0) + ' MW', L.sx, L.gy + 18,
         '600 12px "Barlow Semi Condensed", sans-serif', css('--ink'));
     }
@@ -2496,9 +2622,11 @@ const HINT_MOVE = '<span class="g-fine">Drag to pan, scroll to zoom. Point at a 
 function legend() {
   // On a small network the symbols hanging off each bus are the point, so the
   // hint has to say what they mean. On 500 buses there are no symbols to read.
-  $('legHint').innerHTML = (TOY
-    ? 'A circle on a stub is a power station. An arrow leaving a bus is demand. '
-    : 'A coloured ring means a power station. ') + HINT_MOVE;
+  $('legHint').innerHTML = (D3
+    ? 'The buildings are the power stations, the houses are the demand. '
+    : TOY
+      ? 'A circle on a stub is a power station. An arrow leaving a bus is demand. '
+      : 'A coloured ring means a power station. ') + HINT_MOVE;
   if (S.infeasible) {
     $('legTitle').textContent = 'No price';
     $('ramp').style.background = css('--soft');
