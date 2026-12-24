@@ -1816,14 +1816,15 @@ These are the things that are easy to break and expensive to notice.
 
 ## 10.1 In one paragraph
 
-Open `carolina/index.html` and you get a diagram of a power network with two circles on
-it: a coalfield and a city, joined by one line. Beside it is a sixteen-step lesson. It
-is not about anything breaking. It is about money: why a megawatt of electricity costs
-$20 in one place and $80 in another on the same grid at the same instant, and why that
-is not anybody overcharging. Two steps in, a third circle appears and the answer
-changes. Two steps after that there are six, and four after that it becomes a 500-bus
-model of South Carolina, where the thing you worked out on two circles is still exactly
-what is happening.
+Open `carolina/index.html` and you get a diagram of a power network with two substations
+on it, drawn on tilted ground: a coalfield and a city, joined by one line. Beside it is a
+sixteen-step lesson. It is not about anything breaking. It is about money: why a megawatt
+of electricity costs $20 in one place and $80 in another on the same grid at the same
+instant, and why that is not anybody overcharging. A few steps in, each substation starts
+standing as tall as its own price, and the two stop being the same height. Then a third
+appears and the answer changes; two steps later there are six, and four after that it
+becomes a 500-bus model of South Carolina, where the thing you worked out on two
+substations is still exactly what is happening.
 
 As with Oahu, nothing is pre-recorded. Every price on the page is calculated when you
 move the slider, by solving an optimisation problem over the costs of every generator
@@ -2086,14 +2087,14 @@ running whenever a line is full.
 
 ```
 carolina/
-  index.html     180 KB   the whole explainer, built; this is what you open
-  head.html      2.7 KB   <head>: fonts, colours, the description search engines read
+  index.html     208 KB   the whole explainer, built; this is what you open
+  head.html      3.1 KB   <head>: fonts, colours, the description search engines read
   body.html       15 KB   the page's structure and all its layout styling
   data.js         73 KB   the 500-bus South Carolina network, generated
   toy.js         5.3 KB   the two, three and six-bus networks, written by hand
   engine.js       17 KB   the model: no drawing, no page, just the mathematics
-  ui.js           68 KB   the diagram, the panels and the lesson
-  build.sh       735 B    glues the six files above into index.html
+  ui.js           92 KB   the diagram, the panels and the lesson
+  build.sh       833 B    glues the six files above into index.html
   tools/
     prep_sc.py    10 KB   builds data.js from the published case files
     mkref.m      1.9 KB   asks MATLAB for the right answer, for the test to check
@@ -2420,34 +2421,70 @@ put some of those numbers behind hills.
 ## 15.2 Drawing the small networks
 
 When the network is one of the hand-made ones, the renderer switches into a different
-mode, because two or three circles leave room for things five hundred do not. Every line gets
-its megawatts and its limit written on it and an arrowhead showing which way the power
-is actually going; every bus gets its price in large type inside the circle and its name
-above.
+mode, because two or three substations leave room for things five hundred do not. Every line
+gets its megawatts and its limit written on it and an arrowhead showing which way the power
+is actually going; every bus gets its name above it and its price in large type at the top
+of its own price column.
 
 That is the entire pedagogical point of the small networks. A reader who is told power
 splits two to one can go and read 56 and 28 off the diagram.
 
+### The ground is tilted, and the third axis is the price
+
+The map is drawn on ground tilted away from the reader, and **every substation stands as
+tall as a megawatt costs there**. That is the whole reason for the tilt. The column is cut
+in two at `S.lamFree`, the price that would hold if no line on the network were ever full:
+grey up to there is what the energy itself costs, red above it is what congestion adds on
+top. Where a bus is *cheaper* than `lamFree`, congestion is paying it back rather than
+charging it, and the column stops short with a dashed outline marking the level it did not
+have to reach.
+
+On the two-bus network at full demand that is two columns of different heights with a red
+cap on one of them, which is the lesson in a picture. On the 500-bus case it is a price
+surface over the state: a plateau of near-equal prices, a spike at one end of the full line
+and a hollow at the other.
+
+The camera is `setView(yaw, tilt)` and `toScr(x, y, z)`, where `z` is a height already in
+pixels. Right drag turns the ground and tilts it; a button by the zoom controls switches
+between the angled view and straight down, because five hundred buses seen from an angle
+stand in front of one another and the reader should be able to look at the network without
+the heights. Yaw starts at nothing, twice over on purpose: the two-bus network is drawn
+straight across because on two buses there is nothing a direction could mean, and South
+Carolina is a real shape that a turned camera would quietly misreport.
+
 ### What stands at each bus
 
-The disc itself cannot say what is at a bus, because its colour already means something
-else: what a megawatt costs there. For a while the answer was a line of small grey text
-under each circle, and it did not work. A reader looking at the two-bus diagram could
-not tell where the power was made and where it went, which on that network is the only
-thing there is to know. The city is both at once, and both facts were in the same stack
-of captions under one identical circle.
+The pad's colour cannot say what is at a bus, because it already means something else: what
+a megawatt costs there. For a while the answer was a line of small grey text under each
+circle, and it did not work. A reader looking at the two-bus diagram could not tell where
+the power was made and where it went, which on that network is the only thing there is to
+know.
 
-So the small diagrams now use the convention every one-line diagram uses. A generator
-**hangs off the bus on a short stub**, drawn as a circle in its fuel's colour. Demand is
-**an arrow leaving the bus**. Neither is decoration: a reader meets both symbols again in
-any power systems textbook.
+So each place is built out of solids. A **substation** is a graded pad with two transformers
+on it, their bushings, a busbar up on a gantry and the structures the conductors land on;
+the conductors are strung between the gantries, and the hit test looks at that height too,
+so the reader clicks where the wire is. A **power station** hangs off the yard on a short
+spur, built from what it burns: a shed and two stacks for coal, a hall and stacks for gas, a
+containment dome and a cooling tower for nuclear, a dam across a reservoir for hydro, four
+turbines for wind, rows of panels for solar. **Demand** is still an arrow leaving the yard,
+the symbol any textbook uses, but it points into a town of houses and lit towers whose size
+follows the megawatts.
 
-Inside the generator's circle is a small picture of the plant: a shed with two stacks for
-coal, a flame for gas, a turbine for wind, and a sun, water or orbits for the rest. The
-demand arrow points into a **skyline**, sized by how much the place uses. The lesson talks
-about a coalfield, a wind farm and a city as places, so the diagram should look like it is
-talking about the same things, and in the six-bus network the junction visibly has nothing
-on it at all, which is what that step asks the reader to notice.
+The lesson talks about a coalfield, a wind farm and a city as places, so the diagram should
+look like it is talking about the same things, and in the six-bus network the junction
+visibly has nothing standing on it at all, which is what that step asks the reader to
+notice.
+
+Two hundred of these would be two hundred smudges, so the detail is earned by zoom. Below
+about 5.5 pixels to the prop unit the yard gear comes off and the pad is drawn alone, and
+the fuel says itself in a coloured ring round the pad instead, which is what the old flat
+marker did. Substations outside the canvas are skipped entirely: zoomed in on the full line,
+two hundred are drawn and about forty can be seen, and culling the rest took a drag from
+22 ms a frame to 2.
+
+Props are sized in pixels rather than kilometres. A substation drawn to scale is a speck on
+a map of a state and fills the canvas on a map of two buses, and the reader has to recognise
+the same object in both.
 
 ### Asking the model what a megawatt costs
 
@@ -2529,12 +2566,11 @@ one of them. So the city's $80 reads as $20 of energy and $60 of the grid gettin
 way, and the junction's $26 as $20 and $6. That is a sentence a reader can carry to the
 500-bus case, where no one can count the paths.
 
-### What used to be here
+### The diorama that was removed, and the one that replaced it
 
 Versions 3.0 to 3.2 drew the two-bus network as an isometric diorama: an invented
 heightfield on a plinth, a power station and a scatter of houses standing on it, the
-transmission line flying between them on pylons. It was about 420 lines and 19 KB, and it
-is gone.
+transmission line flying between them on pylons. Version 4.0 deleted all 420 lines of it.
 
 It was not removed for looking wrong. It was removed because **nothing in it moved when
 the reader did anything**, on a page whose entire subject is what moves. Three successive
@@ -2544,11 +2580,14 @@ and no camera change could fix it, because a horizontal two-bus composition is a
 strip and the canvas is 1.28:1. The answer to "this picture is not working" was never
 going to be a better picture of the same nothing.
 
-`NET_2` consequently goes back to two buses on a straight horizontal line. It had been
-pushed onto `y = x` so its span would come out horizontal under a 45 degree yaw, and
-there is no longer a yaw.
+Version 5.0 is tilted again, and the difference is the test above. The height is not an
+invented hill, it is the price, and it moves whenever the reader moves the demand slider,
+takes a line out or widens one. The power stations and the towns earn their place the same
+way: they say which bus makes power and which bus uses it, which is the fact the two-bus
+lesson turns on. Anything else that ever stands up on this map has to pass the same test.
 
-If terrain ever returns here, it has to earn the canvas against a number that changes.
+`NET_2` stays on a straight horizontal line, and the camera's yaw starts at zero so that it
+reads as one.
 
 - On a phone, a label beside a symbol can hang off the canvas with it. Every label is
   clamped to stay on screen, the wording shortens below 560 px, and what a unit asks for
@@ -2612,7 +2651,7 @@ emptied when the theme changes.
 The panels were staged from the beginning: each step carries a `show` object naming what
 it has earned, and `render()` applies it. The **drawing** was not, and on two buses that
 turned out to matter more. Version 4.0 put eleven text labels on a diagram of two
-circles: both names, both prices, two generator captions with output and capacity and
+buses: both names, both prices, two generator captions with output and capacity and
 asking price, the line's megawatts against its rating, the demand, and three more while
 a probe was up. All of it correct, all of it at once, and none of the symbols explained
 before they appeared.
@@ -2621,19 +2660,19 @@ So `show` now stages the canvas as well, with four more keys:
 
 | key | what it lets the diagram do |
 | --- | --- |
-| `sym` | draw the one-line symbols: the generator circle on its stub, the demand arrow |
-| `ask` | let those symbols say what a plant charges and what the demand is |
+| `sym` | draw the power station on its spur and the demand arrow into its town |
+| `ask` | let those say what a plant charges and what the demand is |
 | `nums` | the megawatts: output against capacity, flow against rating, loading colour |
-| `price` | colour the discs by price, put the dollars inside them, draw the legend ramp |
+| `price` | the price column on each pad, the pad's colour, the dollars, the legend ramp |
 
 and the lesson opens by turning them on one at a time:
 
 | step | drawn | the one new idea |
 | --- | --- | --- |
-| 1 | two named circles, one grey line | what a one-line diagram is |
-| 2 | `sym` | a circle on a stub is a generator, an arrow is demand |
+| 1 | two named substations, one grey line | what a substation and a one-line diagram are |
+| 2 | `sym` | a station on a spur makes power, an arrow into a town uses it |
 | 3 | `sym ask` | what each plant charges, and the merit order |
-| 4 | everything | the clearing price |
+| 4 | everything | the clearing price, and the columns that are its height |
 
 Two labels, then five, then five, then eight. On 500 buses there is nothing to stage and
 `shv()` returns true for everything.

@@ -1,6 +1,6 @@
 // Carolina: the map, the panels and the lesson. Everything that touches the
 // DOM lives here; engine.js knows nothing about any of it.
-const VERSION = '4.1';
+const VERSION = '5.0';
 
 const cv = document.getElementById('map');
 const ctx = cv.getContext('2d');
@@ -23,26 +23,48 @@ const dark = () => css('--bg') === css('--ink') ? false :
   (parseInt(css('--bg').slice(4)) < 128);
 
 // ---------------------------------------------------------------- camera --
-// Two cameras. The real case and the bare toys are a flat map seen from above,
-// which is the whole of `toScr`. A network that sets `terrain` is drawn as a
-// tilted diorama instead, and then the same call projects through a yaw and a
-// tilt and lifts the point onto the ground. Everything downstream, the lines,
-// the hit testing, the labels hanging off a bus, goes on working in screen
-// coordinates without knowing which camera it is looking through.
-// A pan and a scale over kilometres, and that is the whole camera. There was
-// an isometric one here as well, with an invented heightfield, power stations
-// and houses standing on it. It went because none of it moved when the reader
-// did anything: a diorama is a picture of a place, and this page is about a
-// quantity. What the canvas owes the lesson is every number that changes.
-const cam = { x: 0, y: 0, s: 3, w: 0, h: 0 };
-function toScr(wx, wy) {
-  return [(wx - cam.x) * cam.s + cam.w / 2, (cam.y - wy) * cam.s + cam.h / 2];
+// The ground is tilted away from the reader and turned about the vertical, so
+// the map has a third axis, and the third axis is the price: a bus where a
+// megawatt costs more stands taller. That is the whole reason the view is not
+// flat. An isometric picture of invented hills stood here once and went,
+// because nothing in it moved when the reader did anything. A height that is
+// a number moves whenever the number does.
+//
+// `toScr(x, y, z)` takes kilometres east and north and a height already in
+// pixels, and hands back a screen point. Everything downstream, the lines,
+// the hit testing, every label hanging off a bus, goes on working in screen
+// coordinates and never has to know which way the ground is lying.
+// Yaw starts at nothing, and that is deliberate twice over. The two-bus
+// network is drawn straight across because on two buses there is nothing a
+// direction could mean, and a yaw would put the diagonal straight back; and
+// South Carolina is a real shape, which a turned camera would quietly
+// misreport. Turn it by hand and both of those become the reader's choice.
+let YAW = 0, TILT = 0.85;
+let cY = 1, sY = 0, KY = 1, KZ = 0;
+function setView(yaw, tilt) {
+  YAW = yaw; TILT = Math.max(0, Math.min(1.15, tilt));
+  cY = Math.cos(YAW); sY = Math.sin(YAW);
+  KY = Math.cos(TILT);              // how far north is squashed toward the horizon
+  KZ = Math.sin(TILT);              // how much of a height shows at all
+}
+setView(YAW, TILT);
+// cam.oy pushes the whole picture down the canvas. Everything here stands up
+// out of the ground, and the headroom has to come from somewhere.
+const cam = { x: 0, y: 0, s: 3, w: 0, h: 0, oy: 0 };
+function toScr(wx, wy, z) {
+  const dx = (wx - cam.x) * cam.s, dy = (wy - cam.y) * cam.s;
+  return [dx * cY + dy * sY + cam.w / 2,
+    cam.h / 2 + cam.oy - (-dx * sY + dy * cY) * KY - (z || 0) * KZ];
 }
 function toWorld(sx, sy) {
-  return [(sx - cam.w / 2) / cam.s + cam.x, cam.y - (sy - cam.h / 2) / cam.s];
+  const u = sx - cam.w / 2, v = (cam.h / 2 + cam.oy - sy) / Math.max(KY, 1e-4);
+  return [cam.x + (u * cY - v * sY) / cam.s, cam.y + (u * sY + v * cY) / cam.s];
 }
 // A drag is a screen delta, so it needs the same inverse without the origin.
-function panBy(ddx, ddy) { return [ddx / cam.s, -ddy / cam.s]; }
+function panBy(ddx, ddy) {
+  const u = ddx, v = -ddy / Math.max(KY, 1e-4);
+  return [(u * cY - v * sY) / cam.s, (u * sY + v * cY) / cam.s];
+}
 // Frame a window about 70 km across on whatever is congested, so a reader who
 // cannot find a 3 km line has a button rather than a hunt.
 function showLine(k) {
@@ -53,31 +75,46 @@ function showLine(k) {
   draw();
 }
 function fit() {
-  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-  for (const s of SITE) {
-    x0 = Math.min(x0, s.x); x1 = Math.max(x1, s.x);
-    y0 = Math.min(y0, s.y); y1 = Math.max(y1, s.y);
+  let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+  for (const t of SITE) {
+    const u = t.x * cY + t.y * sY, v = -t.x * sY + t.y * cY;
+    u0 = Math.min(u0, u); u1 = Math.max(u1, u);
+    v0 = Math.min(v0, v); v1 = Math.max(v1, v);
   }
-  cam.x = (x0 + x1) / 2; cam.y = (y0 + y1) / 2;
-  if (TOY) {
-    // A toy bus carries a plant symbol, a load arrow and their labels, and all
-    // of those hang off it in pixels rather than in kilometres, so the margin
-    // has to be in pixels too. A margin of 40 km around a 40 km network leaves
-    // the diagram small in the middle of an empty canvas and still clips them.
-    const m = Math.min(130, cam.w * 0.22, cam.h * 0.2);
-    cam.s = Math.min((cam.w - 2 * m) / Math.max(x1 - x0, 1),
-      (cam.h - 2 * m) / Math.max(y1 - y0, 1));
-    // A wide, short network on a phone is limited by the width, so it sits in
-    // a band across the middle with empty canvas above and the legend below,
-    // and the load arrow under the lowest bus lands behind the legend. Give
-    // back some of the unused height by sitting the diagram higher.
-    if (cam.w < 560) {
-      const slack = cam.h - 2 * m - (y1 - y0) * cam.s;
-      if (slack > 80) cam.y -= Math.min(50, slack / 2) / cam.s;
-    }
-  } else {
-    cam.s = Math.min(cam.w / (x1 - x0 + 40), cam.h / (y1 - y0 + 40));
+  // Everything on this map stands up out of the ground: a substation, a power
+  // station, a town, and above all the price column. Reserve the headroom
+  // before fitting, or the dearest price on the network is cropped off the
+  // top of the canvas, which is the one price the reader came for.
+  const W = Math.max(u1 - u0, 1), H = Math.max((v1 - v0) * KY, TOY ? 1 : 12);
+  let m = TOY ? 70 : 26, head = 90, foot = TOY ? 80 : 26;
+  // Fit, measure, fit again. A bus is not a dot any more: a power station and
+  // a town hang off it sideways with a caption each, and a price column
+  // stands above it, and how much room all that needs depends on the scale
+  // the fit is trying to work out. Two passes settle it; three is free.
+  for (let it = 0; it < 3; it++) {
+    cam.s = Math.max(0.05, Math.min((cam.w - 2 * m) / W, (cam.h - head - foot) / H));
+    PU = propUnit();
+    // Before the step that puts power stations and towns on the map there is
+    // nothing hanging off a bus, so nothing needs the room kept for it.
+    const reach = shv('sym') ? Math.max(PU * 7.2, 46 + PU * 2.6) : PU * 2.2;
+    m = Math.max(TOY ? 56 : 26, Math.min(cam.w * 0.32, TOY ? reach : PU * 2.4));
+    // Only reserve the sky when something is going to stand up in it. Before
+    // the lesson has reached prices there are no columns, and a third of the
+    // canvas held empty for them leaves the diagram sitting on the floor.
+    head = shv('price') ? Math.min(cam.h * 0.36, colH * PU * KZ + 42) : 46;
+    foot = Math.min(cam.h * 0.3, TOY ? PU * 2.8 + 38 : 30);
   }
+  const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2;
+  cam.x = uc * cY - vc * sY; cam.y = uc * sY + vc * cY;
+  // The headroom is for the tallest column, and the tallest column stands on
+  // whichever substation it stands on, not on the topmost one. When the width
+  // is what bound the scale there is vertical slack, and holding the reserve
+  // anyway leaves a third of the canvas empty above the diagram. So centre
+  // the band of substations, and only push it off centre when the reserve
+  // would otherwise be eaten.
+  const band = (v1 - v0) * KY * cam.s;
+  const lo = head + band / 2, hi = cam.h - foot - band / 2;
+  cam.oy = (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, cam.h / 2))) - cam.h / 2;
 }
 let touched = false;              // has the reader moved the view by hand?
 function resize() {
@@ -110,81 +147,6 @@ const FUEL = {
 };
 const FUEL_ORDER = ['hydro', 'solar', 'wind', 'nuclear', 'coal', 'ng'];
 
-function fuelGlyph(f, cx, cy, c) {
-  ctx.save();
-  ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
-  if (f === 'wind') {                                     // a turbine
-    ctx.lineWidth = 1.9;
-    ctx.beginPath(); ctx.moveTo(cx, cy - 1.5); ctx.lineTo(cx, cy + 8.5); ctx.stroke();
-    for (let j = 0; j < 3; j++) {
-      const a = -Math.PI / 2 + j * 2 * Math.PI / 3;
-      ctx.beginPath(); ctx.moveTo(cx, cy - 1.5);
-      ctx.lineTo(cx + Math.cos(a) * 8, cy - 1.5 + Math.sin(a) * 8); ctx.stroke();
-    }
-    ctx.beginPath(); ctx.arc(cx, cy - 1.5, 2.1, 0, 7); ctx.fill();
-  } else if (f === 'solar') {                             // a sun
-    ctx.beginPath(); ctx.arc(cx, cy, 3.3, 0, 7); ctx.fill();
-    ctx.lineWidth = 1.4;
-    for (let j = 0; j < 8; j++) {
-      const a = j * Math.PI / 4;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * 5.4, cy + Math.sin(a) * 5.4);
-      ctx.lineTo(cx + Math.cos(a) * 7.6, cy + Math.sin(a) * 7.6); ctx.stroke();
-    }
-  } else if (f === 'hydro') {                             // water
-    ctx.lineWidth = 1.5;
-    for (let r = -3.5; r <= 3.5; r += 3.5) {
-      ctx.beginPath(); ctx.moveTo(cx - 7, cy + r);
-      ctx.quadraticCurveTo(cx - 3.5, cy + r - 2.7, cx, cy + r);
-      ctx.quadraticCurveTo(cx + 3.5, cy + r + 2.7, cx + 7, cy + r);
-      ctx.stroke();
-    }
-  } else if (f === 'nuclear') {                           // orbits
-    ctx.beginPath(); ctx.arc(cx, cy, 1.9, 0, 7); ctx.fill();
-    ctx.lineWidth = 1.2;
-    for (let j = 0; j < 3; j++) {
-      ctx.save(); ctx.translate(cx, cy); ctx.rotate(j * Math.PI / 3);
-      ctx.beginPath(); ctx.ellipse(0, 0, 7.4, 2.7, 0, 0, 7); ctx.stroke(); ctx.restore();
-    }
-  } else if (f === 'ng') {                                // a flame
-    ctx.beginPath();
-    ctx.moveTo(cx + 0.2, cy + 8.2);
-    ctx.quadraticCurveTo(cx - 7.2, cy + 2.6, cx - 2.8, cy - 3.6);
-    ctx.quadraticCurveTo(cx - 1.8, cy - 8.0, cx + 1.0, cy - 9.2);
-    ctx.quadraticCurveTo(cx + 0.1, cy - 4.0, cx + 3.5, cy - 5.5);
-    ctx.quadraticCurveTo(cx + 7.0, cy + 0.5, cx + 0.2, cy + 8.2);
-    ctx.fill();
-  } else {                                   // a plant: a shed and two stacks
-    ctx.fillRect(cx - 8.5, cy + 1.5, 17, 7.5);
-    ctx.fillRect(cx - 6, cy - 8.5, 3.6, 10);
-    ctx.fillRect(cx - 0.8, cy - 4.5, 3.4, 6);
-    ctx.beginPath(); ctx.arc(cx - 2.6, cy - 11, 2.6, 0, 7); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx + 1.6, cy - 7.4, 1.9, 0, 7); ctx.fill();
-  }
-  ctx.restore();
-}
-
-// A place that uses power, drawn where its arrow points. Bigger demand gets a
-// bigger skyline, which is the only thing on the diagram sized by a number
-// rather than fixed, and it is deliberately rough: it says "a town is here",
-// not "this town is 1.5 times that one".
-const SKYLINE = [[-2.9, 1.05, 1.45], [-1.7, 1.0, 2.35], [-0.6, 0.95, 1.75],
-  [0.45, 1.15, 2.8], [1.7, 1.0, 1.3], [2.8, 0.9, 1.9]];
-function skyline(cx, gy, u, c) {
-  ctx.save();
-  ctx.fillStyle = c;
-  for (const b of SKYLINE) ctx.fillRect(cx + b[0] * u, gy - b[2] * u, b[1] * u, b[2] * u);
-  ctx.fillStyle = css('--bg'); ctx.globalAlpha = 0.85;   // a few lit windows
-  for (const b of SKYLINE) {
-    for (let r = 0.45; r < b[2] - 0.25; r += 0.62) {
-      ctx.fillRect(cx + (b[0] + 0.26) * u, gy - (r + 0.22) * u, 0.2 * u, 0.2 * u);
-      if (b[1] > 1.0) ctx.fillRect(cx + (b[0] + 0.62) * u, gy - (r + 0.22) * u, 0.2 * u, 0.2 * u);
-    }
-  }
-  ctx.globalAlpha = 1;
-  ctx.restore();
-}
-
 // ----------------------------------------------------------------- colour --
 function mix(a, b, t) {
   return 'rgb(' + a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',') + ')';
@@ -202,6 +164,300 @@ function loadColor(l) {
   if (l > 0.9) return css('--warn');
   if (l > 0.7) return css('--ok');
   return css('--mute');
+}
+
+// ----------------------------------------------------------------- solids --
+// Everything that stands on this map is built out of boxes and cylinders in a
+// little space of its own, one unit of which is PU pixels. Props are sized in
+// pixels rather than in kilometres on purpose: a substation drawn to scale is
+// a speck on a map of a state and fills the canvas on a map of two buses, and
+// the reader has to recognise the same object in both.
+let PU = 10;
+function propUnit() {
+  // Two buses and six buses are the same canvas with different amounts in
+  // it, so a substation on the two-bus map can afford to be bigger.
+  return TOY ? Math.max(9, Math.min(40, cam.s * (SITE.length <= 3 ? 3.3 : 2.6)))
+    : Math.max(3.1, Math.min(18, cam.s * 1.15));
+}
+function rgbOf(c) {
+  if (c.charAt(0) === '#') {
+    const n = parseInt(c.slice(1), 16);
+    return [n >> 16 & 255, n >> 8 & 255, n & 255];
+  }
+  const m = c.match(/[\d.]+/g);
+  return [+m[0], +m[1], +m[2]];
+}
+let shc = {};
+function shade(c, k) {
+  const key = c + '|' + k.toFixed(3);
+  if (shc[key]) return shc[key];
+  const v = rgbOf(c);
+  const f = x => Math.round(Math.max(0, Math.min(255, k > 1 ? x + (255 - x) * (k - 1) : x * k)));
+  return (shc[key] = 'rgb(' + f(v[0]) + ',' + f(v[1]) + ',' + f(v[2]) + ')');
+}
+// Light a face by where it points on the screen, not by where it points in
+// the world. Light it in the world and the sun swings round with the map as
+// the reader turns it, and the side facing them goes black at ninety degrees.
+function lit(nx, ny) {
+  const u = nx * cY + ny * sY, v = (-nx * sY + ny * cY) * KY;
+  const m = Math.hypot(u, v) || 1;
+  return 0.70 + 0.34 * Math.max(0, (-0.45 * u - 0.89 * v) / m);
+}
+// Prop space to screen. `a` is where the prop stands, already a screen point.
+function pxy(a, x, y, z) {
+  const u = x * cY + y * sY, v = -x * sY + y * cY;
+  return [a[0] + u * PU, a[1] - v * PU * KY - z * PU * KZ];
+}
+function poly(pts, c) {
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    if (i) ctx.lineTo(pts[i][0], pts[i][1]); else ctx.moveTo(pts[0][0], pts[0][1]);
+  }
+  ctx.closePath(); ctx.fillStyle = c; ctx.fill();
+}
+function pad3(a, x, y, w, d, c, z) {
+  z = z || 0;
+  poly([pxy(a, x, y, z), pxy(a, x + w, y, z), pxy(a, x + w, y + d, z), pxy(a, x, y + d, z)], c);
+}
+// Only the two sides turned toward the camera are drawn, which is the whole
+// trick: three quads a box, and which two depends on where the reader has
+// turned the map to.
+function box3(a, x, y, w, d, h, c, z) {
+  z = z || 0;
+  const fy = cY > 0 ? y : y + d, ny = cY > 0 ? -1 : 1;
+  const fx = sY > 0 ? x + w : x, nx = sY > 0 ? 1 : -1;
+  poly([pxy(a, x, fy, z), pxy(a, x + w, fy, z), pxy(a, x + w, fy, z + h), pxy(a, x, fy, z + h)],
+    shade(c, lit(0, ny)));
+  poly([pxy(a, fx, y, z), pxy(a, fx, y + d, z), pxy(a, fx, y + d, z + h), pxy(a, fx, y, z + h)],
+    shade(c, lit(nx, 0)));
+  poly([pxy(a, x, y, z + h), pxy(a, x + w, y, z + h), pxy(a, x + w, y + d, z + h),
+    pxy(a, x, y + d, z + h)], shade(c, 1.07));
+}
+// A cylinder, or a cooling tower when the top radius is given smaller.
+function cyl3(a, x, y, r, h, c, z, r1) {
+  z = z || 0; if (r1 === undefined) r1 = r;
+  const b = pxy(a, x, y, z), t = pxy(a, x, y, z + h);
+  const rb = r * PU, rt = r1 * PU;
+  ctx.beginPath();
+  ctx.ellipse(b[0], b[1], rb, rb * KY, 0, 0, Math.PI);
+  ctx.lineTo(t[0] - rt, t[1]); ctx.lineTo(t[0] + rt, t[1]);
+  ctx.closePath(); ctx.fillStyle = shade(c, 0.84); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(t[0], t[1], rt, rt * KY, 0, 0, 7);
+  ctx.fillStyle = shade(c, 1.08); ctx.fill();
+  return t;
+}
+function post3(a, x, y, z0, z1, c, w) {
+  const p = pxy(a, x, y, z0), q = pxy(a, x, y, z1);
+  ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
+  ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke();
+}
+function bar3(a, x0, y0, z0, x1, y1, z1, c, w) {
+  const p = pxy(a, x0, y0, z0), q = pxy(a, x1, y1, z1);
+  ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
+  ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke();
+}
+function shadow3(a, r) {
+  ctx.beginPath(); ctx.ellipse(a[0], a[1], r * PU, r * PU * KY, 0, 0, 7);
+  ctx.fillStyle = dark() ? 'rgba(0,0,0,.26)' : 'rgba(60,66,52,.11)'; ctx.fill();
+}
+
+// The materials. Two sets, because a diorama lit for a white page is a grey
+// smear on a black one.
+function materials() {
+  return dark()
+    ? { pad: '#39434a', gear: '#6d797d', steel: '#8e9a9d', wall: '#4b555a',
+      roof: '#3c3330', conc: '#596360', glass: '#2f505b', dirt: '#453d33',
+      water: '#17455f', panel: '#1b324c', white: '#bcc5c3', coal: '#23231f',
+      win: '#f0cf7a', energy: '#5d6f78' }
+    : { pad: '#c4c2b5', gear: '#a4acac', steel: '#7f8c90', wall: '#ddd6c4',
+      roof: '#8d5f4c', conc: '#cbc6b7', glass: '#93bcc9', dirt: '#b9aa8d',
+      water: '#5aaac6', panel: '#2b4a74', white: '#dfe2dd', coal: '#3a3a38',
+      win: '#f6dc86', energy: '#93a3ab' };
+}
+let M = materials();
+
+// ------------------------------------------------------------ substations --
+// A substation, drawn as one. The marker used to be a circle, and a circle is
+// a bus: it says a wire ends here and not one thing more. What actually
+// stands at the end of those wires is a graded pad with two transformers on
+// it, a busbar up on a gantry and the structures the conductors land on, so
+// that is what is drawn now. GANT is where the conductors land, and the hit
+// test for a line has to look at the same height or the reader clicks air.
+const GANT = 1.3;
+function yard3(a, r, c, full) {
+  const u = r / 1.15;
+  pad3(a, -r, -r, 2 * r, 2 * r, c);
+  if (!full) return u;
+  box3(a, -0.80 * u, -0.56 * u, 0.44 * u, 0.48 * u, 0.40 * u, M.gear);
+  box3(a, -0.80 * u, 0.08 * u, 0.44 * u, 0.48 * u, 0.40 * u, M.gear);
+  post3(a, -0.58 * u, -0.32 * u, 0.40 * u, 0.92 * u, M.steel, 1.2);
+  post3(a, -0.58 * u, 0.32 * u, 0.40 * u, 0.92 * u, M.steel, 1.2);
+  post3(a, 0.66 * u, -0.88 * u, 0, GANT * u, M.steel, 1.5);
+  post3(a, 0.66 * u, 0.88 * u, 0, GANT * u, M.steel, 1.5);
+  bar3(a, 0.66 * u, -0.95 * u, GANT * u, 0.66 * u, 0.95 * u, GANT * u, M.steel, 1.5);
+  bar3(a, -0.58 * u, -0.32 * u, 0.92 * u, 0.66 * u, -0.55 * u, GANT * u * 0.9, M.steel, 0.9);
+  bar3(a, -0.58 * u, 0.32 * u, 0.92 * u, 0.66 * u, 0.55 * u, GANT * u * 0.9, M.steel, 0.9);
+  return u;
+}
+
+// --------------------------------------------------------- the price column --
+// The third axis is the price, and that is the only reason the ground is
+// tilted at all. The column standing on each pad is as tall as a megawatt
+// costs there, and it is cut in two at the price that would hold if no line
+// were ever full: everything up to there is what the energy itself costs, and
+// everything above it is what the grid getting in the way adds on top. Where a
+// bus is cheaper than that, congestion is paying the reader back, and the
+// column stops short with the level it did not reach drawn above it.
+let colMax = 1, colH = 7.2;
+const colZ = v => Math.max(0, v) / colMax * colH;
+const COLW = 0.16;
+function ghost3(a, w, z0, z1, c) {
+  ctx.save(); ctx.setLineDash([3, 3]); ctx.lineWidth = 1.1; ctx.strokeStyle = c;
+  const cs = [[-w, -w], [w, -w], [w, w], [-w, w]];
+  for (const q of cs) {
+    const p0 = pxy(a, q[0], q[1], z0), p1 = pxy(a, q[0], q[1], z1);
+    ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+  }
+  ctx.beginPath();
+  cs.forEach((q, i) => {
+    const p = pxy(a, q[0], q[1], z1);
+    if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]);
+  });
+  ctx.closePath(); ctx.stroke(); ctx.restore();
+}
+function column3(a, p, e, w) {
+  const zp = colZ(p), ze = colZ(e === undefined ? p : e);
+  box3(a, -w, -w, 2 * w, 2 * w, Math.max(Math.min(zp, ze), 0.04), M.energy);
+  if (zp > ze + 0.015) box3(a, -w, -w, 2 * w, 2 * w, zp - ze, 'rgb(178,24,43)', ze);
+  else if (ze > zp + 0.015) ghost3(a, w, zp, ze, 'rgb(33,102,172)');
+  // A cap on the top. The column is a measurement and the eye has to be able
+  // to see exactly where it stops, which a shaded box face does not give it.
+  const t = pxy(a, 0, 0, zp);
+  ctx.beginPath(); ctx.ellipse(t[0], t[1], w * PU * 1.7, w * PU * 1.7 * KY, 0, 0, 7);
+  ctx.fillStyle = css('--bg'); ctx.fill();
+  ctx.lineWidth = 1.4; ctx.strokeStyle = zp > ze + 0.015 ? 'rgb(178,24,43)'
+    : ze > zp + 0.015 ? 'rgb(33,102,172)' : M.energy;
+  ctx.stroke();
+  return zp;
+}
+
+// -------------------------------------------------------------- the props --
+// What a power station looks like, by what it burns. These are the same six
+// kinds the fuel colours name, drawn instead of lettered, because the lesson
+// keeps saying "the coal plant" and "the gas plant" and the reader should be
+// able to see which is which without reading the caption first.
+function turbine3(a, x, y, h, k) {
+  const b = pxy(a, x, y, 0), t = pxy(a, x, y, h);
+  poly([[b[0] - 0.09 * PU, b[1]], [b[0] + 0.09 * PU, b[1]],
+    [t[0] + 0.04 * PU, t[1]], [t[0] - 0.04 * PU, t[1]]], shade(M.white, 0.82));
+  const R = h * PU * KZ * 0.52;
+  ctx.lineWidth = Math.max(1.2, PU * 0.11);
+  ctx.strokeStyle = shade(M.white, 0.7); ctx.lineCap = 'round';
+  for (let i = 0; i < 3; i++) {
+    const g = 0.7 + k * 0.8 + i * 2.0944;
+    ctx.beginPath(); ctx.moveTo(t[0], t[1]);
+    ctx.lineTo(t[0] + Math.cos(g) * R * 0.62, t[1] + Math.sin(g) * R); ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
+  ctx.beginPath(); ctx.arc(t[0], t[1], Math.max(1.1, PU * 0.09), 0, 7);
+  ctx.fillStyle = shade(M.white, 0.72); ctx.fill();
+}
+function panels3(a, x0, y0, rows, len) {
+  for (let r = 0; r < rows; r++) {
+    const y = y0 + r * 0.5;
+    poly([pxy(a, x0, y + 0.3, 0.05), pxy(a, x0 + len, y + 0.3, 0.05),
+      pxy(a, x0 + len, y, 0.4), pxy(a, x0, y, 0.4)], M.panel);
+    ctx.strokeStyle = shade(M.panel, 1.5); ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    for (let c = 0; c <= len / 0.34; c++) {
+      const p = pxy(a, x0 + c * 0.34, y + 0.3, 0.05), q = pxy(a, x0 + c * 0.34, y, 0.4);
+      ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
+    }
+    ctx.stroke();
+  }
+}
+function plant3(a, fuel) {
+  if (fuel === 'wind') {
+    const sp = [[-1.25, -0.5], [-0.15, -1.0], [0.6, 0.15], [-0.7, 0.85]];
+    sp.map((q, k) => ({ q: q, k: k, v: -q[0] * sY + q[1] * cY }))
+      .sort((p, q) => q.v - p.v)
+      .forEach(o => turbine3(a, o.q[0], o.q[1], 1.9, o.k));
+    return;
+  }
+  if (fuel === 'solar') { panels3(a, -1.3, -0.9, 4, 1.9); return; }
+  if (fuel === 'hydro') {
+    pad3(a, -2.1, -1.2, 1.5, 2.4, M.water);
+    box3(a, -0.64, -1.2, 0.5, 2.4, 0.95, M.conc);
+    box3(a, -0.05, -0.55, 0.75, 1.1, 0.45, M.wall);
+    return;
+  }
+  if (fuel === 'nuclear') {
+    cyl3(a, 0.78, 0.04, 0.62, 1.55, M.conc, 0, 0.44);
+    cyl3(a, -0.55, -0.05, 0.46, 0.6, M.conc);
+    const t = pxy(a, -0.55, -0.05, 0.6);
+    ctx.beginPath();
+    ctx.ellipse(t[0], t[1], 0.46 * PU, 0.46 * PU * (KY + KZ) / 2, 0, Math.PI, 0);
+    ctx.fillStyle = shade(M.conc, 1.05); ctx.fill();
+    box3(a, -1.75, -0.5, 0.75, 1.0, 0.45, M.wall);
+    return;
+  }
+  if (fuel === 'ng') {                                  // a hall and one stack
+    box3(a, -0.95, -0.55, 1.35, 1.1, 0.6, M.wall);
+    box3(a, -1.65, -0.35, 0.55, 0.7, 0.34, M.gear);
+    cyl3(a, 0.72, -0.2, 0.14, 1.85, M.conc);
+    cyl3(a, 0.72, 0.26, 0.14, 1.5, M.conc);
+    return;
+  }
+  box3(a, -1.0, -0.6, 1.5, 1.2, 0.72, M.wall);          // coal: a shed, two
+  cyl3(a, 0.78, -0.25, 0.17, 2.25, M.conc);             // stacks and a pile
+  cyl3(a, 0.78, 0.3, 0.17, 1.9, M.conc);
+  box3(a, -1.95, -0.5, 0.7, 1.0, 0.32, M.coal);
+}
+
+// A place that uses power. The number of buildings rises with the demand,
+// which makes it the one thing on this map sized by a figure rather than
+// fixed, and it is deliberately rough: it says "a town is here", not "this
+// town is one and a half times that one".
+const TOWN = [
+  [-0.35, -0.3, 0.62, 0.62, 1.25], [0.62, -0.15, 0.5, 0.5, 0.9],
+  [-1.3, -0.95, 0.46, 0.46, 0.32], [-0.3, -1.25, 0.46, 0.46, 0.32],
+  [0.66, -1.05, 0.5, 0.46, 0.44], [-1.4, 0.15, 0.46, 0.46, 0.32],
+  [-1.25, 1.0, 0.46, 0.46, 0.32], [-0.25, 0.85, 0.5, 0.46, 0.38],
+  [0.8, 0.95, 0.46, 0.46, 0.32], [0.05, 1.7, 0.46, 0.46, 0.3],
+  [1.5, 0.1, 0.46, 0.46, 0.34], [-2.0, 0.6, 0.46, 0.46, 0.3]
+];
+function house3(a, x, y, w, d, h, c) {
+  box3(a, x, y, w, d, h, c);
+  const m = y + d / 2, rz = h + Math.min(w, d) * 0.45;
+  const near = cY > 0 ? y : y + d, far = cY > 0 ? y + d : y;
+  poly([pxy(a, x, far, h), pxy(a, x + w, far, h), pxy(a, x + w, m, rz), pxy(a, x, m, rz)],
+    shade(M.roof, 0.7));
+  const fx = sY > 0 ? x + w : x;
+  poly([pxy(a, fx, y, h), pxy(a, fx, y + d, h), pxy(a, fx, m, rz)], shade(c, lit(sY > 0 ? 1 : -1, 0)));
+  poly([pxy(a, x, near, h), pxy(a, x + w, near, h), pxy(a, x + w, m, rz), pxy(a, x, m, rz)],
+    shade(M.roof, 1.0));
+}
+function town3(a, mw, scale) {
+  const n = Math.max(3, Math.min(TOWN.length, Math.round(2.5 + Math.sqrt(mw) * 0.85)));
+  TOWN.slice(0, n).map((b, k) => ({ b: b, k: k, v: -b[0] * sY + b[1] * cY }))
+    .sort((p, q) => q.v - p.v)
+    .forEach(o => {
+      const b = o.b, x = b[0] * scale, y = b[1] * scale;
+      const w = b[2] * scale, d = b[3] * scale, h = b[4] * scale;
+      if (b[4] > 0.7) {                                  // a tower downtown
+        box3(a, x, y, w, d, h, o.k % 2 ? M.glass : M.wall);
+        const fy = cY > 0 ? y : y + d;
+        ctx.fillStyle = M.win;
+        for (let f = 0; f < Math.round(h * 4); f++) {
+          for (let c = 0; c < 3; c++) {
+            if ((o.k * 7 + f * 3 + c) % 3 === 0) continue;
+            const ax = x + w * (c + 0.22) / 3, bx = x + w * (c + 0.78) / 3;
+            const z0 = h * (f + 0.28) / Math.round(h * 4), z1 = h * (f + 0.68) / Math.round(h * 4);
+            poly([pxy(a, ax, fy, z0), pxy(a, bx, fy, z0), pxy(a, bx, fy, z1), pxy(a, ax, fy, z1)], M.win);
+          }
+        }
+      } else house3(a, x, y, w, d, h, o.k % 3 ? M.wall : shade(M.wall, 0.92));
+    });
 }
 
 // ------------------------------------------------------------------ state --
@@ -275,24 +531,218 @@ function after() {
     let t = 0; for (const b of s.bus) t += S.lmp[b];
     s.p = t / s.bus.length;
   });
+  // What a full-height column is worth. The scale is rebuilt per solve rather
+  // than held fixed across the lesson, because a column that stays the same
+  // height whatever the reader does would be a decoration: turn the demand up
+  // and the dear end of the network has to visibly grow.
+  colMax = 1;
+  if (!S.infeasible && S.lmp) {
+    for (const t of SITE) colMax = Math.max(colMax, t.p);
+    colMax = Math.max(colMax, S.lamFree || 0);
+  }
+  colH = TOY ? 7.2 : 11;
 }
 
 // ------------------------------------------------------------------- draw --
+// ------------------------------------------------------------- the scene --
+// How wide a substation's pad is, in prop units. On a toy they are all the
+// same, because there are two of them and they are both the subject; on the
+// real case the pad says how much happens there, the way the old disc did.
+function yr(s) {
+  return TOY ? 1.15 : Math.max(0.7, Math.min(1.8, 0.75 + Math.sqrt(s.load + s.cap * 0.35) * 0.1));
+}
+// Where a conductor lands: the top of that substation's gantry, in the pixel
+// height that `toScr` takes. The hit test calls this too, because a line the
+// reader can see at one height and click at another is a line that does not
+// work.
+const gantPx = s => GANT * (yr(s) / 1.15) * PU;
+function brEnds(k) {
+  const a = NET.buses[NET.br[k][0]], b = NET.buses[NET.br[k][1]];
+  return [toScr(a.x, a.y, gantPx(SITE[a.sub])), toScr(b.x, b.y, gantPx(SITE[b.sub]))];
+}
+// A grid on the ground, every 20 km. The toys are nowhere, so nothing else in
+// the picture says which way the ground is lying; four lines going off to a
+// vanishing point say it at a glance and cost nothing.
+function groundGrid() {
+  const c = [toWorld(0, 0), toWorld(cam.w, 0), toWorld(0, cam.h), toWorld(cam.w, cam.h)];
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const p of c) {
+    x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]);
+    y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]);
+  }
+  const g = 20;
+  if ((x1 - x0) / g > 90 || (y1 - y0) / g > 90) return;
+  ctx.save();
+  ctx.strokeStyle = css('--line'); ctx.lineWidth = 1; ctx.globalAlpha = 0.5;
+  ctx.beginPath();
+  for (let x = Math.ceil(x0 / g) * g; x <= x1; x += g) {
+    const p = toScr(x, y0), q = toScr(x, y1);
+    ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
+  }
+  for (let y = Math.ceil(y0 / g) * g; y <= y1; y += g) {
+    const p = toScr(x0, y), q = toScr(x1, y);
+    ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
+  }
+  ctx.stroke(); ctx.restore();
+}
+
+// Where the power station and the town belonging to each bus stand. On a toy
+// they go in the widest angular gap between the conductors leaving that bus
+// and the name above it, so a station never sits on a wire; on the real case
+// there are two hundred of them and no room to be clever, so they take a
+// fixed place beside the yard and turn with it.
+let PLAN = [];
+function placeProps() {
+  PLAN = SITE.map(t => ({ gen: [], load: null }));
+  if (S.infeasible) return;
+  const R = Math.max(46, PU * 3.6);
+  for (const t of SITE) {
+    const e = PLAN[t.i], p = toScr(t.x, t.y);
+    const want = t.gen.length + (t.load > 0.01 ? 1 : 0);
+    if (!want) continue;
+    let dirs = [];
+    if (TOY) {
+      const taken = [-Math.PI / 2];                   // the name sits above
+      for (let k = 0; k < NET.br.length; k++) {
+        if (S.F.live.indexOf(k) < 0) continue;
+        const o = t.bus.indexOf(NET.br[k][0]) >= 0 ? NET.br[k][1]
+          : t.bus.indexOf(NET.br[k][1]) >= 0 ? NET.br[k][0] : -1;
+        if (o < 0) continue;
+        const q = toScr(NET.buses[o].x, NET.buses[o].y);
+        taken.push(Math.atan2(q[1] - p[1], q[0] - p[0]));
+      }
+      taken.sort((x, y) => x - y);
+      const gaps = taken.map((x, j) => {
+        const y = j + 1 < taken.length ? taken[j + 1] : taken[0] + 2 * Math.PI;
+        return { mid: (x + y) / 2, w: y - x };
+      }).sort((x, y) => y.w - x.w);
+      // A bus with both a station and demand needs two directions that are
+      // each clear, not the widest and then whatever is left: taken in turn,
+      // the city's demand landed in the wedge between its line and its name.
+      if (gaps[0].w / (want + 1) >= 0.7) {
+        const a0 = gaps[0].mid - gaps[0].w / 2;
+        for (let j = 1; j <= want; j++) dirs.push(a0 + gaps[0].w * j / (want + 1));
+      } else {
+        for (let j = 0; j < want; j++) dirs.push(gaps[Math.min(j, gaps.length - 1)].mid);
+      }
+      dirs = dirs.map(a => [p[0] + Math.cos(a) * R, p[1] + Math.sin(a) * R, Math.cos(a), Math.sin(a)]);
+    } else {
+      const sp = [[-3.0, 1.7], [3.0, -1.7]];
+      dirs = sp.map(q => {
+        const c = pxy(p, q[0], q[1], 0), L = Math.hypot(c[0] - p[0], c[1] - p[1]) || 1;
+        return [c[0], c[1], (c[0] - p[0]) / L, (c[1] - p[1]) / L];
+      });
+    }
+    let slot = 0;
+    const next = () => dirs[Math.min(slot++, dirs.length - 1)];
+    t.gen.forEach(g => {
+      const d = next();
+      e.gen.push({ g: g, cx: d[0], cy: d[1], ux: d[2], uy: d[3] });
+    });
+    if (t.load > 0.01) {
+      const d = next(), mw = t.load * S.load;
+      e.load = { cx: d[0], cy: d[1], ux: d[2], uy: d[3], mw: mw,
+        scale: TOY ? Math.max(0.8, Math.min(1.5, 0.55 + Math.sqrt(mw) * 0.07)) : 0.75 };
+    }
+  }
+}
+
+// Everything that stands at one substation, drawn together so that the whole
+// place can be sorted back to front as one object.
+function site3(s, inf) {
+  const a = toScr(s.x, s.y), r = yr(s), e = PLAN[s.i] || { gen: [], load: null };
+  s.ty = a[1];
+  // Zoomed in on the full line, two hundred substations are drawn and about
+  // forty are on the canvas. Everything standing on one is a dozen polygons,
+  // so skipping the ones nobody can see takes a drag from 22 ms a frame to 3.
+  if (a[0] < -160 || a[0] > cam.w + 160 || a[1] < -260 || a[1] > cam.h + 200) return;
+  const off = inf ? 0 : Math.abs(s.p - pmid) / half;
+  const notable = TOY || off > 0.22 || s.gen.length > 0;
+  const detail = TOY || PU > 5.5;
+  ctx.globalAlpha = notable ? 1 : 0.8;
+  shadow3(a, r * 1.05);
+  let pc = M.pad;
+  if (!inf && shv('price')) {
+    pc = priceColor(s.p, pmid, half);
+    if (TOY) pc = mix(rgbOf(M.pad), rgbOf(pc), 0.42);
+  }
+  const u = yard3(a, r, pc, detail);
+  if (!notable) { ctx.globalAlpha = 1; }
+  // Two hundred power stations the size of a postage stamp are two hundred
+  // smudges. Until the reader has zoomed in far enough for one to read as a
+  // power station, the fuel says itself in a ring round the pad instead.
+  if (!inf && shv('sym') && !detail && s.gen.length) {
+    ctx.lineWidth = 2; ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = FUEL[NET.gens[s.gen[0]].fuel].c;
+    ctx.beginPath(); ctx.ellipse(a[0], a[1], r * PU * 1.5, r * PU * 1.5 * KY, 0, 0, 7);
+    ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  if (!inf && shv('sym') && detail) {
+    const gt = pxy(a, 0.66 * u, 0, GANT * u);
+    for (const q of e.gen) {                           // the station, on a spur
+      ctx.beginPath(); ctx.moveTo(gt[0], gt[1]);
+      ctx.lineTo(q.cx, q.cy - PU * 0.9 * KZ);
+      ctx.lineWidth = 1.4; ctx.strokeStyle = FUEL[NET.gens[q.g].fuel].c; ctx.stroke();
+      shadow3([q.cx, q.cy], 1.1);
+      plant3([q.cx, q.cy], NET.gens[q.g].fuel);
+    }
+    if (e.load) {                                      // the town the power goes to
+      const L = e.load;
+      ctx.beginPath(); ctx.moveTo(gt[0], gt[1]);
+      ctx.lineTo(L.cx - L.ux * PU * 1.2, L.cy - L.uy * PU * 1.2);
+      ctx.lineWidth = 1.6; ctx.strokeStyle = css('--ink'); ctx.globalAlpha = 0.65;
+      ctx.stroke(); ctx.globalAlpha = 1;
+      const hx = L.cx - L.ux * PU * 1.4, hy = L.cy - L.uy * PU * 1.4, h = Math.max(5, PU * 0.5);
+      ctx.beginPath();                                 // an arrow leaving the bus
+      ctx.moveTo(hx + L.ux * h, hy + L.uy * h);
+      ctx.lineTo(hx - L.uy * h * 0.52, hy + L.ux * h * 0.52);
+      ctx.lineTo(hx + L.uy * h * 0.52, hy - L.ux * h * 0.52);
+      ctx.closePath(); ctx.fillStyle = css('--ink'); ctx.fill();
+      shadow3([L.cx, L.cy], 1.4 * L.scale);
+      town3([L.cx, L.cy], L.mw, L.scale);
+    }
+  }
+  ctx.globalAlpha = 1;
+  // the price, as a height
+  s.ty = a[1] - GANT * u * PU * KZ;
+  if (!inf && shv('price')) {
+    // Two hundred columns at the same height is a thicket, and most of this
+    // state does pay the same. Let the ones that do fade back, so the few
+    // that do not are the thing the eye lands on.
+    ctx.globalAlpha = TOY ? 1 : 0.58 + 0.42 * Math.min(1, off * 1.6);
+    const zt = column3(a, s.p, S.lamFree, TOY ? COLW : COLW * 1.05);
+    ctx.globalAlpha = 1;
+    s.ty = Math.min(s.ty, a[1] - zt * PU * KZ);
+    s.tz = zt;
+  } else s.tz = 0;
+  if (!TOY && !inf && off > 0.22) {                    // a price worth a look
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = s.p > pmid ? css('--dear') : css('--cheap');
+    const q = [pxy(a, -r, -r, 0), pxy(a, r, -r, 0), pxy(a, r, r, 0), pxy(a, -r, r, 0)];
+    ctx.beginPath();
+    q.forEach((t, i) => i ? ctx.lineTo(t[0], t[1]) : ctx.moveTo(t[0], t[1]));
+    ctx.closePath(); ctx.stroke();
+  }
+}
+
 function draw() {
+  PU = propUnit();
   ctx.clearRect(0, 0, cam.w, cam.h);
   ctx.fillStyle = css('--land'); ctx.fillRect(0, 0, cam.w, cam.h);
   const inf = !!S.infeasible;
+  if (TOY) groundGrid();
+  placeProps();
 
-  // branches
+  // branches, strung between the two gantries
   for (const k of S.F.live) {
     const a = NET.buses[NET.br[k][0]], b = NET.buses[NET.br[k][1]];
     if (a.sub === b.sub) continue;                  // a transformer inside one yard
-    const p = toScr(a.x, a.y), q = toScr(b.x, b.y);
+    const pq = brEnds(k), p = pq[0], q = pq[1];
     const l = inf ? 0 : loading(S, k);
     const bind = !inf && S.binding.indexOf(k) >= 0;
     const big = a.kv >= 300;
     ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
-    ctx.lineWidth = TOY ? (bind ? 7 : 4) : (big ? 2.2 : 1) * (bind ? 2.4 : 1);
+    ctx.lineWidth = TOY ? (bind ? 5 : 3) : (big ? 2.2 : 1) * (bind ? 2.4 : 1);
     ctx.strokeStyle = bind ? css('--bad') : shv('nums') ? loadColor(l) : css('--mute');
     // 295 lines at one weight is a hairball. The 345 kV backbone carries the
     // shape of the state; the 138 kV mesh is texture behind it, until one of
@@ -311,56 +761,27 @@ function draw() {
     if (S.F.live.indexOf(k) >= 0) continue;
     const a = NET.buses[NET.br[k][0]], b = NET.buses[NET.br[k][1]];
     if (a.sub === b.sub) continue;
-    const p = toScr(a.x, a.y), q = toScr(b.x, b.y);
+    const pq = brEnds(k), p = pq[0], q = pq[1];
     ctx.save(); ctx.setLineDash([4, 4]);
     ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
     ctx.lineWidth = 1.4; ctx.strokeStyle = css('--mute'); ctx.globalAlpha = .5; ctx.stroke();
     ctx.restore();
   }
 
-  // substations
-  for (const s of SITE) {
-    const p = toScr(s.x, s.y);
-    const off = inf ? 0 : Math.abs(s.p - pmid) / half;
-    const notable = TOY || off > 0.22 || s.gen.length > 0;
-    // Size says how much happens here, so the 70 substations under 10 MW stay
-    // small. Only a place worth looking at gets an outline: giving all 208 one
-    // doubles the weight of the map for no information.
-    let r = TOY ? 17 : Math.max(2.2, Math.min(13, 1.8 + Math.sqrt(s.load + s.cap * 0.35) * 0.52));
-    if (!notable) r = Math.min(r, 5.5);
-    ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7);
-    ctx.fillStyle = inf || !shv('price') ? css('--soft') : priceColor(s.p, pmid, half);
-    ctx.globalAlpha = notable ? 1 : 0.72;
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    if (TOY) { ctx.lineWidth = 2; ctx.strokeStyle = css('--ink'); ctx.globalAlpha = .35; ctx.stroke(); ctx.globalAlpha = 1; }
-    else if (off > 0.22) {
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = s.p > pmid ? css('--dear') : css('--cheap');
-      ctx.stroke();
-    }
-    if (s.gen.length && shv('sym')) {                // a ring means it makes power
-      let mw = 0; for (const g of s.gen) mw += inf ? 0 : S.pg[g];
-      if (mw > 1) {
-        ctx.beginPath(); ctx.arc(p[0], p[1], r + 2.6, 0, 7);
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = FUEL[NET.gens[s.gen[0]].fuel] ? FUEL[NET.gens[s.gen[0]].fuel].c : css('--teal');
-        ctx.globalAlpha = .9; ctx.stroke(); ctx.globalAlpha = 1;
-      }
-    }
-  }
+  // the substations, the far ones first, each with everything standing on it
+  SITE.slice().sort((p, q) => (-q.x * sY + q.y * cY) - (-p.x * sY + p.y * cY))
+    .forEach(s => site3(s, inf));
 
   if (PR && !TOY) {
     const t = SITE[SITE_OF_BUS[PR.bus]], p = toScr(t.x, t.y);
-    ctx.beginPath(); ctx.arc(p[0], p[1], 11, 0, 7);
+    ctx.beginPath(); ctx.ellipse(p[0], p[1], 13, 13 * KY, 0, 0, 7);
     ctx.lineWidth = 2.5; ctx.strokeStyle = css('--acc'); ctx.stroke();
   }
 
   // A full line is the point of the page, and this one is 3 km long on a 250 km
   // map. Mark it at a size that does not depend on the zoom.
   if (!inf && !TOY) for (const k of S.binding) {
-    const a = NET.buses[NET.br[k][0]], b = NET.buses[NET.br[k][1]];
-    const p = toScr(a.x, a.y), q = toScr(b.x, b.y);
+    const pq = brEnds(k), p = pq[0], q = pq[1];
     const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
     ctx.beginPath(); ctx.arc(mx, my, 13, 0, 7);
     ctx.lineWidth = 3; ctx.strokeStyle = css('--bad'); ctx.stroke();
@@ -381,13 +802,13 @@ function draw() {
   ctx.font = '600 12px "Barlow Semi Condensed", sans-serif';
   ctx.textAlign = 'center';
   const placed = [];
-  const lab = [...new Set(show)].map(i => ({ i: i, p: toScr(SITE[i].x, SITE[i].y) }));
+  const lab = [...new Set(show)].map(i => ({ i: i, p: [toScr(SITE[i].x, SITE[i].y)[0], SITE[i].ty] }));
   lab.sort((a, b) => a.p[1] - b.p[1]);
   for (const L of lab) {
     const s = SITE[L.i];
     const txt = inf ? s.n : s.n + '  $' + s.p.toFixed(2);
     const w = ctx.measureText(txt).width;
-    let y = L.p[1] - 19;
+    let y = L.p[1] - 13;
     // step this one clear of any label already down near the same spot
     for (let guard = 0; guard < 9; guard++) {
       const clash = placed.some(q => Math.abs(q.y - y) < 15 && Math.abs(q.x - L.p[0]) < (q.w + w) / 2 + 6);
@@ -404,8 +825,7 @@ function draw() {
   }
   // the selected branch
   if (sel && sel.t === 'br') {
-    const a = NET.buses[NET.br[sel.i][0]], b = NET.buses[NET.br[sel.i][1]];
-    const p = toScr(a.x, a.y), q = toScr(b.x, b.y);
+    const pq = brEnds(sel.i), p = pq[0], q = pq[1];
     ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
     ctx.lineWidth = 3; ctx.strokeStyle = css('--acc'); ctx.stroke();
   }
@@ -443,25 +863,35 @@ function toyLabels(inf) {
     return y;
   }
   // A drawn shape is not a label, so boxAt knew nothing about it and wrote
-  // over the city's own disc and over its arrow. Anything with a position on
+  // over the city's own yard and over its arrow. Anything with a position on
   // the diagram claims its space here first, and the labels route around all
   // of it, not just around each other.
   function hold(x, y, w, h) {
     for (let v = -h / 2; v <= h / 2; v += 16) put.push({ x: x, y: y + v, w: w });
   }
 
+  // Everything standing on the ground claims its space before a word is
+  // written, the substations included: the price column is the tallest thing
+  // on the map and a caption through the middle of it reads as nonsense.
+  for (const t of SITE) {
+    const p = toScr(t.x, t.y), e = PLAN[t.i] || { gen: [], load: null };
+    hold(p[0], (p[1] + 30 + t.ty) / 2, 2.6 * PU, Math.max(20, p[1] - t.ty - 30));
+    for (const q of e.gen) hold(q.cx, q.cy - PU * 0.8, 3.4 * PU, 2.6 * PU);
+    if (e.load) hold(e.load.cx, e.load.cy - PU * 0.7 * e.load.scale,
+      4.0 * PU * e.load.scale, 2.6 * PU * e.load.scale);
+  }
+
   for (k = 0; k < NET.br.length; k++) {
     if (S.F.live.indexOf(k) < 0) continue;
-    const a = NET.buses[NET.br[k][0]], b = NET.buses[NET.br[k][1]];
-    const p = toScr(a.x, a.y), q = toScr(b.x, b.y);
+    const pq = brEnds(k), p = pq[0], q = pq[1];
     const f = inf ? 0 : S.flow[k];
     const bind = !inf && S.binding.indexOf(k) >= 0;
     let mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
     // nudge the label clear of the wire, on its perpendicular
     const dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy) || 1;
     mx += -dy / L * 13; my += dx / L * 13;
-    // an arrowhead pointing the way the power is actually going
     if (!shv('nums')) continue;                     // a wire, and nothing said about it
+    // an arrowhead pointing the way the power is actually going
     const s2 = f >= 0 ? 1 : -1, ax = dx / L * s2, ay = dy / L * s2;
     const hx = (p[0] + q[0]) / 2, hy = (p[1] + q[1]) / 2;
     ctx.beginPath();
@@ -484,153 +914,66 @@ function toyLabels(inf) {
         Math.abs(dv) < 0.05 ? css('--line') : css('--acc'), true);
     }
   }
-  // What stands at each bus is drawn the way a one-line diagram draws it: a
-  // generator hangs off the bus on a stub, demand is an arrow leaving it. The
-  // disc itself can only say what a megawatt costs here, because that is what
-  // its colour means, so on its own it cannot tell you where the power is made
-  // and where it goes. On two buses the city is both at once.
-  // Two passes. The first works out where every symbol goes and lets each
-  // claim its space; the second draws. One pass cannot work: a label placed
-  // before the next bus's arrow exists has no way to step clear of it, and
-  // that is how the city's own labels ended up written across its disc.
-  const plan = [];
+
   for (const t of SITE) {
-    const e = { t: t, p: toScr(t.x, t.y), gen: [], load: null };
-    const p = e.p;
-    boxAt(t.n, p[0], p[1] - 30, '700 15px "Barlow Semi Condensed", sans-serif', css('--ink'));
-    plan.push(e);
+    const p = toScr(t.x, t.y), e = PLAN[t.i] || { gen: [], load: null };
+    boxAt(t.n, p[0], t.ty - 28, '700 15px "Barlow Semi Condensed", sans-serif', css('--ink'));
     if (inf) continue;
-    hold(p[0], p[1], 40, 18);                      // the price disc
-
-    // Hang the symbols in the widest gaps between the things already leaving
-    // this bus, so a stub never lies along a conductor or under the name.
-    const taken = [-Math.PI / 2];                  // the name sits above
-    for (k = 0; k < NET.br.length; k++) {
-      if (S.F.live.indexOf(k) < 0) continue;
-      const o = t.bus.indexOf(NET.br[k][0]) >= 0 ? NET.br[k][1]
-        : t.bus.indexOf(NET.br[k][1]) >= 0 ? NET.br[k][0] : -1;
-      if (o < 0) continue;
-      const q = toScr(NET.buses[o].x, NET.buses[o].y);
-      taken.push(Math.atan2(q[1] - p[1], q[0] - p[0]));
-    }
-    taken.sort((x, y) => x - y);
-    const gaps = taken.map((x, j) => {
-      const y = j + 1 < taken.length ? taken[j + 1] : taken[0] + 2 * Math.PI;
-      return { mid: (x + y) / 2, w: y - x };
-    }).sort((x, y) => y.w - x.w);
-    // A bus with both a plant and demand needs two directions that are each
-    // clear, not the widest one and then whatever is left: taking them in turn
-    // put the city's load arrow in the wedge between its line and its name.
-    // So share out one wide gap when it is wide enough, and only fall back to
-    // separate gaps when it is not.
-    const want = t.gen.length + (t.load > 0.01 ? 1 : 0);
-    const dirs = [];
-    if (want && gaps[0].w / (want + 1) >= 0.7) {
-      const a0 = gaps[0].mid - gaps[0].w / 2;
-      for (let j = 1; j <= want; j++) dirs.push(a0 + gaps[0].w * j / (want + 1));
-    } else {
-      for (let j = 0; j < want; j++) dirs.push(gaps[Math.min(j, gaps.length - 1)].mid);
-    }
-    let slot = 0;
-    const nextDir = () => dirs.length ? dirs[Math.min(slot++, dirs.length - 1)] : -Math.PI / 2;
-
-    if (!shv('sym')) continue;
-    t.gen.forEach(g => {
-      const a = nextDir(), ux = Math.cos(a), uy = Math.sin(a);
-      e.gen.push({ g: g, ux: ux, uy: uy, cx: p[0] + ux * 48, cy: p[1] + uy * 48 });
-      hold(p[0] + ux * 48, p[1] + uy * 48, 34, 12);
-    });
-    if (t.load > 0.01) {
-      const mw = t.load * S.load;
-      const a = nextDir(), ux = Math.cos(a), uy = Math.sin(a);
-      const u = tight ? 5 : Math.max(5.5, Math.min(8, 4.4 + Math.sqrt(mw) * 0.33));
-      const tx = p[0] + ux * 48, ty = p[1] + uy * 48;
-      const sx = tx + ux * 28, gy = ty + uy * 28 + u * 1.6;
-      e.load = { ux: ux, uy: uy, mw: mw, u: u, tx: tx, ty: ty, sx: sx, gy: gy };
-      // Only solid shapes are held. A label crossing the thin stub is fine and
-      // carries its own background; holding it pushed the city's plant labels
-      // down past the town, leaving "using 120 MW" stranded below them.
-      hold(sx, gy - u * 1.4, u * 7.2, u * 2.4);       // the town
-    }
-  }
-
-  for (const e of plan) {
-    if (inf) continue;
-    const t = e.t, p = e.p;
-    // the price goes inside the disc, which is already its own background
+    // The price labels the top of its own column, because the column is the
+    // price: put the figure anywhere else and the height is decoration.
     if (shv('price')) {
-      ctx.font = '700 17px "Barlow Semi Condensed", sans-serif';
-      ctx.fillStyle = css('--ink');
-      ctx.fillText('$' + t.p.toFixed(0), p[0], p[1] + 6);
+      boxAt('$' + t.p.toFixed(0), p[0], t.ty - 6,
+        '700 16px "Barlow Semi Condensed", sans-serif', css('--ink'),
+        Math.abs(t.p - S.lamFree) < 0.005 ? css('--line') : css('--dear'), true);
     }
+    if (!shv('sym')) continue;
 
     for (const q of e.gen) {
-      const G = NET.gens[q.g], c = FUEL[G.fuel].c, cx = q.cx, cy = q.cy;
-      ctx.strokeStyle = c; ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(p[0] + q.ux * 17, p[1] + q.uy * 17);
-      ctx.lineTo(cx - q.ux * 15, cy - q.uy * 15);
-      ctx.stroke();
-      ctx.beginPath(); ctx.arc(cx, cy, 15, 0, 7);
-      ctx.fillStyle = css('--bg'); ctx.fill();
-      ctx.lineWidth = 2.2; ctx.stroke();
-      fuelGlyph(G.fuel, cx, cy, c);                 // what kind of plant it is
+      const G = NET.gens[q.g], c = FUEL[G.fuel].c;
       const mw = S.pg[q.g].toFixed(0), cap = S.cap[q.g].toFixed(0);
       const ask = '$' + (G.blk.length ? G.blk[0][1] : 0);
-      // Shift the label along the stub as well as below it. A plant due right
-      // of its bus had a label wide enough to reach back across the disc.
-      const lx = cx + q.ux * 40;
-      // One box, not two stacked. What a plant makes and what it charges are
-      // one fact about one thing, and two boxes with a gap between them took
-      // half again the height to say it. Six buses on a phone is still too
-      // much, so there the price comes off the diagram: it is in the hover
-      // card and in the panel.
       const txt = shv('nums')
         ? (tight ? G.type + ' ' + mw + '/' + cap + ' MW'
           : G.type + ', ' + mw + ' of ' + cap + ' MW at ' + ask)
         : shv('ask')
           ? G.type + ', asks ' + ask
           : G.type;
-      const ly = boxAt(txt, lx, cy + 30, '600 12px "Barlow Semi Condensed", sans-serif', c);
+      const ly = boxAt(txt, q.cx, q.cy + PU * 1.1 + 14,
+        '600 12px "Barlow Semi Condensed", sans-serif', c);
       if (PR && !PR.S2.infeasible) {
         const dv = PR.S2.pg[q.g] - S.pg[q.g];
         if (Math.abs(dv) > 0.005)
-          boxAt('output ' + dMW(dv) + ' MW', lx, ly + 19,
+          boxAt('output ' + dMW(dv) + ' MW', q.cx, ly + 19,
             '700 12px "Barlow Semi Condensed", sans-serif', css('--acc'), css('--acc'), true);
       }
     }
-
     if (e.load) {
-      const L = e.load, tx = L.tx, ty = L.ty;
-      ctx.strokeStyle = css('--ink'); ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(p[0] + L.ux * 17, p[1] + L.uy * 17);
-      ctx.lineTo(tx - L.ux * 12, ty - L.uy * 12);
-      ctx.stroke();
-      ctx.beginPath();                              // an arrow leaving the bus
-      ctx.moveTo(tx, ty);
-      ctx.lineTo(tx - L.ux * 13 - L.uy * 6.5, ty - L.uy * 13 + L.ux * 6.5);
-      ctx.lineTo(tx - L.ux * 13 + L.uy * 6.5, ty - L.uy * 13 - L.ux * 6.5);
-      ctx.closePath();
-      ctx.fillStyle = css('--ink'); ctx.fill();
-      skyline(L.sx, L.gy, L.u, css('--ink'));       // pointing into a town
+      const L = e.load;
       boxAt(shv('nums') ? 'using ' + L.mw.toFixed(0) + ' MW'
         : shv('ask') ? 'needs ' + L.mw.toFixed(0) + ' MW' : 'demand',
-        L.sx, L.gy + 18, '600 12px "Barlow Semi Condensed", sans-serif', css('--ink'));
+        L.cx, L.cy + PU * 1.1 * L.scale + 14,
+        '600 12px "Barlow Semi Condensed", sans-serif', css('--ink'));
     }
   }
   if (PR) {
     const t = SITE[SITE_OF_BUS[PR.bus]], p = toScr(t.x, t.y);
-    boxAt('one more MW wanted here', p[0], p[1] + 34,
+    boxAt('one more MW wanted here', p[0], p[1] + 22,
       '700 13px "Barlow Semi Condensed", sans-serif', css('--acc'), css('--acc'), true);
   }
 }
 
 // ------------------------------------------------------------ hit testing --
+// A substation is no longer a disc on the ground: it is a pad with a column
+// standing on it, and the column is the tallest and most obvious thing there,
+// so pointing at one has to count as pointing at the substation. Measure to
+// the whole upright, not to its foot.
 function siteNear(sx, sy) {
   let best = null, bd = 16;
   for (const s of SITE) {
-    const p = toScr(s.x, s.y), d = Math.hypot(p[0] - sx, p[1] - sy);
+    const p = toScr(s.x, s.y);
+    const top = s.ty === undefined ? p[1] : s.ty;
+    const y = Math.max(top, Math.min(p[1], sy));
+    const d = Math.hypot(p[0] - sx, y - sy);
     if (d < bd) { bd = d; best = s.i; }
   }
   return best === null ? null : { t: 'site', i: best, d: bd };
@@ -640,7 +983,7 @@ function brNear(sx, sy) {
   for (const k of S.F.live) {
     const a = NET.buses[NET.br[k][0]], b = NET.buses[NET.br[k][1]];
     if (a.sub === b.sub) continue;
-    const p = toScr(a.x, a.y), q = toScr(b.x, b.y);
+    const pq = brEnds(k), p = pq[0], q = pq[1];
     const dx = q[0] - p[0], dy = q[1] - p[1], L = dx * dx + dy * dy;
     if (!L) continue;
     let t = ((sx - p[0]) * dx + (sy - p[1]) * dy) / L;
@@ -938,9 +1281,10 @@ function margFuel() {
   });
   return best === null ? null : { f: best, c: bc };
 }
-const HINT_MOVE = '<span class="g-fine">Drag to pan, scroll to zoom. Point at a '
-  + 'substation or a line to name it.</span><span class="g-coarse">Drag to pan, pinch to '
-  + 'zoom. Tap a substation or a line to name it.</span>';
+const HINT_MOVE = '<span class="g-fine">Drag to pan, right drag to turn the ground, '
+  + 'scroll to zoom. Point at a substation or a line to name it.</span>'
+  + '<span class="g-coarse">Drag to pan, pinch to zoom. Tap a substation or a line to '
+  + 'name it.</span>';
 function legend() {
   // On a small network the symbols hanging off each bus are the point, so the
   // hint has to say what they mean. On 500 buses there are no symbols to read.
@@ -951,10 +1295,16 @@ function legend() {
   // has not drawn yet is the same running-ahead the staging is here to stop.
   $('legend').hidden = TOY && !showRamp && !shv('sym');
   $('ramp').hidden = !showRamp; $('legTick').hidden = !showRamp;
-  $('legHint').innerHTML = (TOY
-    ? (shv('sym') ? 'A circle on a stub is a power station. An arrow leaving a bus is '
-      + 'demand. ' : '')
-    : 'A coloured ring means a power station. ') + HINT_MOVE;
+  $('legHint').innerHTML = (showRamp
+    ? (TILT > 0.2
+      ? 'A substation stands as tall as a megawatt costs there, grey for the '
+        + 'energy and red for congestion on top. '
+      : 'Seen from straight down, the price is in the colour alone. Tilt the '
+        + 'ground and each substation stands as tall as its price. ')
+    : '')
+    + (TOY && shv('sym')
+      ? 'A power station on a spur makes power. An arrow leaving a yard is demand. ' : '')
+    + HINT_MOVE;
   if (!showRamp) { $('legTitle').textContent = 'What you are looking at'; return; }
   if (S.infeasible) {
     $('legTitle').textContent = 'No price';
@@ -1034,9 +1384,11 @@ const STEPS = [
     show: {},
     body: '<p>A coalfield, a city 90 km away, and one line between them. That is the whole grid '
       + 'for the next few minutes.</p>'
-      + '<p>This is a <b>one-line diagram</b>, which is how power engineers actually draw a '
-      + 'network. It throws away almost everything: no towers, no three phases, no map. What it '
-      + 'keeps is what is joined to what.</p>'
+      + '<p>Each of the two places is a <b>substation</b>: a fenced yard with transformers in '
+      + 'it and a busbar on a gantry, which is where the line lands. The ground is tilted so '
+      + 'that later on each one can stand as tall as a megawatt costs there.</p>'
+      + '<p>Drawn this way it is still a <b>one-line diagram</b>, which is how power engineers '
+      + 'draw a network: one line for a three-phase circuit, and no attempt at a map.</p>'
       + det('Why only one line for a three-phase circuit?',
         '<p>Because in a balanced three-phase system the three phases carry the same thing a '
         + 'third of a cycle apart, so drawing all three tells you nothing the first one did not. '
@@ -1049,8 +1401,9 @@ const STEPS = [
   {
     t: 'What stands at each place', set: { net: NET_2, load: 0.40 },
     show: { sym: 1 },
-    body: '<p>Now the symbols. A circle on a short stub is a <b>generator</b>. An arrow leaving a '
-      + 'bus is <b>demand</b>, power being taken away and used.</p>'
+    body: '<p>Now what each yard is connected to. A power station on a short spur <b>generates</b>. '
+      + 'An arrow leaving the yard, pointing at a town, is <b>demand</b>: power taken away and '
+      + 'used. Those two, and the lines between substations, are the whole vocabulary.</p>'
       + '<p>So the coalfield makes power and uses none. The city does both: it has a gas plant of '
       + 'its own, and it is where all the demand is.</p>',
     task: 'Find the two generators and the one demand. Two of the three are at the city.',
@@ -1084,6 +1437,8 @@ const STEPS = [
       + '<p>Everyone running is paid what the <b>last</b> megawatt cost, so tonight the price is '
       + '$20, at both ends of the line. Not the average of the two plants, and not what each '
       + 'plant asked for. One number, set by the dearest unit that had to run.</p>'
+      + '<p>That is the column now standing on each substation: its height is the price there. '
+      + 'The two are the same height, because tonight the two prices are the same.</p>'
       + det('Why pay the cheap plant more than it costs?',
         '<p>Because paying each generator its own running cost does not work. A plant would then '
         + 'never earn back what it cost to build, and nobody would build one. The gap between '
@@ -1104,9 +1459,11 @@ const STEPS = [
     body: '<p>At 120 MW the line tops out at 60, so the coalfield can deliver only 60 however '
       + 'cheap it is and however much it has left, and the city\'s gas plant has to make the '
       + 'other 60.</p>'
-      + '<p>Two prices now: $20 behind the line, $50 in front of it. A price belongs to a place, '
-      + 'which is what the <b>L</b> in LMP is for. The city pays what its own dearest plant '
-      + 'charges. Hold on to that number.</p>'
+      + '<p>Two prices now: $20 behind the line, $50 in front of it, and the two columns are no '
+      + 'longer the same height. A price belongs to a place, which is what the <b>L</b> in LMP '
+      + 'is for. The city pays what its own dearest plant charges. Hold on to that number.</p>'
+      + '<p>The red part of the city\'s column is the congestion: the $30 that is there only '
+      + 'because the line is full. Grey underneath is what the energy itself costs.</p>'
       + det('The money no longer adds up, and that is correct',
         '<p>The city pays 120 x $50 = $6,000. The generators are paid the price where they stand, '
         + '60 x $20 plus 60 x $50 = $4,200. The $1,800 between them is the <b>congestion rent</b>, '
@@ -1371,18 +1728,30 @@ function refresh() {
 }
 
 // ------------------------------------------------------------- the mouse --
+// A right drag turns the ground and tilts it; a left drag still pans. The
+// view is worth turning because the price columns stand in front of one
+// another from some angles and not from others, and on the real case the
+// reader has to be able to look behind the tall one.
 let drag = null, moved = 0;
+cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => {
-  drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; moved = 0;
+  drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y,
+    yaw: YAW, tilt: TILT, turn: e.button === 2 || e.shiftKey };
+  moved = 0;
   cv.setPointerCapture(e.pointerId);
 });
 cv.addEventListener('pointermove', e => {
   const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
   if (drag) {
     moved = Math.max(moved, Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y));
+    if (moved > 4) touched = true;
+    if (drag.turn) {
+      setView(drag.yaw + (e.clientX - drag.x) * 0.006,
+        drag.tilt + (e.clientY - drag.y) * 0.005);
+      draw(); return;
+    }
     const d = panBy(e.clientX - drag.x, e.clientY - drag.y);
     cam.x = drag.cx - d[0]; cam.y = drag.cy - d[1];
-    if (moved > 4) touched = true;
     draw(); return;
   }
   const h = hit(sx, sy);
@@ -1420,6 +1789,18 @@ cv.addEventListener('wheel', e => {
 $('zIn').onclick = () => { cam.s = Math.min(60, cam.s * 1.3); touched = true; draw(); };
 $('zOut').onclick = () => { cam.s = Math.max(0.6, cam.s / 1.3); touched = true; draw(); };
 $('zFit').onclick = () => { fit(); touched = false; draw(); };
+// Flat is not a lesser view, it is the one for reading the network: five
+// hundred buses seen from an angle hide behind each other. So the reader gets
+// the switch, and the page starts angled because the height is the subject.
+function tiltBtn() {
+  $('z3d').textContent = TILT > 0.2 ? '\u25A6' : '\u25C6';
+  $('z3d').setAttribute('aria-label', TILT > 0.2 ? 'Look straight down' : 'Tilt the ground');
+}
+$('z3d').onclick = () => {
+  if (TILT > 0.2) setView(0, 0); else setView(0, 0.85);
+  tiltBtn(); fit(); touched = false; draw();
+};
+tiltBtn();
 $('resetBtn').onclick = () => goStep(cur);
 $('aboutBtn').onclick = () => $('about').showModal();
 $('aboutClose').onclick = () => $('about').close();
@@ -1427,7 +1808,7 @@ $('ver').textContent = VERSION;
 $('helloGo').onclick = () => { $('hello').close(); try { localStorage.setItem('gridtown-carolina-hello', '1'); } catch (e) {} };
 
 addEventListener('resize', () => { resize(); if (!touched) fit(); draw(); });
-new MutationObserver(() => { cmap = {}; refresh(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+new MutationObserver(() => { cmap = {}; shc = {}; M = materials(); refresh(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
 resize(); fit();
 let start = 0;

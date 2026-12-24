@@ -333,16 +333,16 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
   map, so `toyLabels()` puts the megawatts and a direction arrow on every line and the price inside
   every bus. Every label goes through one `boxAt()` that keeps a list of what it has already placed
   and steps the next one clear, and that also clamps a label to stay on the canvas.
-- **What stands at a bus is drawn, not just captioned.** The disc's colour already means price, so
-  it cannot also say what is there; a line of grey text under the circle did not work, and on two
-  buses, where the city is both a plant and a load, a reader could not tell which was which. So a
-  generator hangs off the bus on a stub as a circle in its fuel colour, and demand is an arrow
-  leaving the bus. Standard one-line diagram symbols, which they meet again in any textbook. The
-  legend hint says so, and swaps back on the real case where there are none.
-  - Inside the circle is a **picture of the plant**, from `fuelGlyph()`: a shed with two stacks for
-    coal, a flame for gas, a turbine for wind, a sun, water, orbits. The arrow points into a
-    **skyline** from `skyline()`, sized by the demand. The lesson calls these places, so the diagram
-    should look like it is talking about the same things.
+- **What stands at a bus is drawn, not just captioned.** The pad's colour already means price, so
+  it cannot also say what is there, and on two buses, where the city is both a plant and a load, a
+  reader could not tell which was which. So a power station hangs off the yard on a short spur and
+  demand is an arrow leaving it, pointing at a town. Both are solid, from `plant3()` and `town3()`,
+  and both are built from the fuel or the megawatts: a shed and two stacks for coal, a hall and
+  stacks for gas, a dome and a cooling tower for nuclear, a dam for hydro, four turbines for wind,
+  rows of panels for solar; houses and lit towers for a town, more of them for more demand.
+  - Where a power station would be too small to recognise, which is the whole 500-bus case until
+    the reader zooms in, the fuel says itself in a **coloured ring round the pad** instead. That
+    is what the old flat marker did and it is still the right answer at four pixels.
 - **The reader can ask the model what a megawatt costs, and that is the centre of the page.**
   `probeAt(bus)` solves the same hour again with `dload: {bus: 1}` and keeps the result in `PR`
   beside the base solve, so the panel can show a before and an after: which units moved, which
@@ -370,10 +370,15 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
 - While a probe is up the toy diagram shows **the change, not the level**: a delta badge under
   each generator that moved, and `unchanged` on the line that could not. Marginal reasoning is
   invisible in a page of levels, which is what this page was before.
-- **There was an isometric diorama here, with an invented heightfield, power stations and houses,
-  and it is gone.** Not because it looked wrong but because nothing in it moved when the reader
-  did anything, on a page whose whole subject is what moves. If terrain comes back it has to earn
-  the canvas against a number that changes.
+- **A substation is drawn as a substation**, by `yard3()`: a graded pad, two transformers with
+  their bushings, a busbar on a gantry and the structures the conductors land on. A circle is a
+  bus and says only that a wire ends here. Conductors are strung between the gantries at `GANT`
+  prop units up, and `brEnds(k)` is what both the drawing and the hit test call, because a line
+  the reader can see at one height and click at another is a line that does not work.
+  - Below about 5.5 pixels to the prop unit the gear comes off and the pad is drawn alone. Two
+    hundred busbars at four pixels are two hundred smudges.
+  - Substations outside the canvas are **skipped**, in `site3`. Zoomed in on the full line two
+    hundred are drawn and about forty are visible; culling took a drag from 22 ms a frame to 2.
   - Symbols are placed in the **widest angular gap** between the lines landing at that bus and
     straight up, where the name sits. A bus with both a plant and a load **shares out one gap**
     instead of taking the widest and then the next: taking them in turn put the city's load arrow
@@ -385,7 +390,7 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
 - **The diagram is staged too, not only the panels.** `show` carries four keys that gate
   what the canvas may draw on a toy network: `sym` (the one-line symbols), `ask` (what a
   plant charges, what the demand is), `nums` (megawatts, ratings and the loading colour)
-  and `price` (disc colour, the dollars inside, the legend ramp). The first three steps
+  and `price` (pad colour, the price columns, the dollars, the legend ramp). The first three steps
   turn them on one at a time, so a two-bus diagram goes two labels, five, five, eight
   instead of eleven at once. `shv(k)` is the test and returns true for everything when
   `!TOY`. Toy steps past the third use `toyShow({...})`, which folds in all four.
@@ -405,8 +410,36 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
   specificity. Every panel this page reveals step by step has one.
 - Each step's longer explanation goes in a `det(question, answer)` fold, not in the body. Two or
   three short sentences on screen is the budget.
-- **Flat map, no terrain, no isometric projection.** `iso()` has no counterpart here: `toScr(x, y)`
-  is a pan and a scale over kilometres, and that is the whole camera.
+- **The ground is tilted, and the third axis is the price.** `toScr(x, y, z)` takes kilometres
+  east and north and a height already in pixels; `setView(yaw, tilt)` holds `cY`, `sY`, `KY` (how
+  far north is squashed) and `KZ` (how much of a height shows). Everything downstream works in
+  screen coordinates and never has to know. Right drag turns and tilts, `#z3d` switches between
+  the angled view and straight down.
+  - **Yaw starts at nothing, and that is deliberate twice over.** NET_2 is drawn straight across
+    because on two buses nothing a direction could mean, and a yaw puts the diagonal back; and
+    South Carolina is a real shape that a turned camera would quietly misreport.
+  - **The column is the reason the view is not flat.** `column3()` stands each substation as tall
+    as its price, cut at `S.lamFree`: grey for the energy, red for the congestion above it, and a
+    dashed outline above a short column where the price is *below* `lamFree` and congestion is
+    paying that bus back. Height is a number that changes whenever the reader does anything, which
+    is the test the old invented-heightfield diorama failed. **If anything else ever stands up on
+    this map, it has to pass the same test.**
+  - `colMax` is rebuilt per solve, not held fixed, so turning the demand up visibly grows the dear
+    end of the network. `colH` is 7.2 prop units on a toy and 11 on the real case.
+  - On the real case a column fades with `0.58 + 0.42 * min(1, off * 1.6)`. Two hundred columns at
+    the same height is a thicket, and most of the state does pay the same.
+- **Props are sized in pixels, not kilometres.** `PU` is the prop unit, from `propUnit()`: a
+  substation drawn to scale is a speck on a map of a state and fills the canvas on a map of two
+  buses, and the reader has to recognise the same object in both. Everything solid goes through
+  `pxy()`, which rotates prop space the same way the world rotates, so a box keeps its footprint
+  when the reader turns the map.
+  - `box3` draws three quads: the two faces turned toward the camera and the top. `lit(nx, ny)`
+    lights a face by **where it points on the screen**, not in the world; light it in the world
+    and the sun swings round with the map as the reader turns it.
+- **`fit()` runs three times.** A bus is no longer a dot, and how much room a power station, a
+  town, their captions and a price column need depends on the scale the fit is working out. It
+  reserves headroom only on steps whose `show` has `price`, and recentres the band of substations
+  when the width is what bound the scale, or a third of the canvas sits empty above the diagram.
 - **`css()` must resolve through a probe element, not `getComputedStyle(root).getPropertyValue()`.**
   A custom property comes back as its raw token, and a canvas cannot parse `light-dark(#a,#b)`:
   assigning one is silently ignored, so every stroke inherits the colour before it and the entire map
@@ -500,7 +533,8 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
 - Browser checks use Playwright driving the Chrome that is already installed. Keep Playwright **out of the repo** (no package.json here): `npm i playwright` in a scratch folder, then `chromium.launch({ channel: 'chrome' })` so it drives that Chrome and downloads no browser of its own.
 - `carolina/` has its own hook: `DEBUG=1 sh carolina/build.sh` exposes `window.__ct` (S, NET,
   BUSES, BR, GENS, SUBS, SITE, TOY, toScr, cam, sel, cur, PR, probed, quizPick, STEPS, goStep,
-  draw, render, refresh, newSim, solve, loading, hov, priceColor, probeAt, probeBusOf, fit). The
+  draw, render, refresh, newSim, solve, loading, hov, priceColor, probeAt, probeBusOf, fit,
+  setView, YAW, TILT, PU, PLAN). The
   network globals are getters, because `useNet` reassigns them and a snapshot goes stale the
   moment the lesson changes network.
 - Build with `DEBUG=1` to expose `window.__gt` (S, LP, LINES, SITES, toScr, iso, `gzw` which is `gz`, cam, sel, cur, goStep, PCW, tourOpen, tourGo, tcur, labN, shown, terrain, ground, draw, TG, TERRAIN, OBJ, UNDO, undo), then load `file:///.../oahu/index.html`.

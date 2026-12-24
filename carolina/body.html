@@ -138,13 +138,14 @@ dialog summary{cursor:pointer;font-weight:600;margin-top:10px}
 </header>
 <main class="app">
   <section class="stage" aria-label="Map of the grid">
-    <canvas id="map" role="img" aria-label="Map of a synthetic South Carolina transmission grid. Each substation is coloured by its price. The lesson panel and the panels beside the map give the same numbers in text."></canvas>
+    <canvas id="map" role="img" aria-label="Map of a synthetic South Carolina transmission grid, drawn on tilted ground. Each substation is coloured by its price and stands as tall as that price. The lesson panel and the panels beside the map give the same numbers in text."></canvas>
     <div class="hcard" id="hcard" hidden aria-hidden="true"></div>
     <div class="bar" id="bar"><button id="resetBtn" type="button">Reset this step</button></div>
     <div class="zoom" id="zoomBtns">
       <button id="zIn" type="button" aria-label="Zoom in">+</button>
       <button id="zOut" type="button" aria-label="Zoom out">&minus;</button>
       <button id="zFit" type="button" aria-label="Fit the whole state">&#9634;</button>
+      <button id="z3d" type="button" aria-label="Look straight down">&#9638;</button>
     </div>
     <div class="legend" id="legend">
       <span id="legTitle">Price, dollars per megawatt hour</span>

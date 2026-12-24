@@ -3,6 +3,70 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Carolina 5.0
+
+### The ground is tilted, and the third axis is the price
+The map was flat and every substation was a circle. A circle is a bus: it says
+a wire ends here and nothing else, and the colour inside it was the only thing
+on the whole canvas carrying a price.
+
+The ground is now tilted away from the reader and each substation **stands as
+tall as a megawatt costs there**. The column is cut in two at `S.lamFree`, the
+price that would hold if no line were ever full: grey up to there is what the
+energy itself costs, red above it is what congestion adds on top. Where a bus
+is cheaper than that, congestion is paying it back, and the column stops short
+with the level it did not reach drawn above it in a dashed outline. On the
+500-bus case that turns the map into a price surface over the state: a plateau
+of near-equal prices with a spike at one end of the full line and a hollow at
+the other.
+
+This is the test an earlier isometric view failed. That one carried invented
+hills, and nothing in it moved when the reader did anything, on a page whose
+whole subject is what moves. A height that is a number moves whenever the
+number does.
+
+### A substation is drawn as a substation
+A graded pad with two transformers on it, bushings, a busbar up on a gantry and
+the take-off structures the conductors land on. The conductors are strung
+between the gantries, and the hit test looks at that height too, so the reader
+clicks where the wire is. Below about 5.5 pixels to the prop unit the gear is
+left off and the pad is drawn alone, because two hundred substations' worth of
+busbar at four pixels is two hundred smudges.
+
+### Power stations and towns, the way Oahu draws them
+A power station on a short spur, built from its fuel: a shed and two stacks for
+coal, a hall and stacks for gas, a containment dome and a cooling tower for
+nuclear, a dam across a reservoir for hydro, four turbines for wind, rows of
+panels for solar. Demand is still an arrow leaving the yard, but it points into
+a town of houses and lit towers whose size follows the megawatts. Where there
+is no room for a recognisable power station the fuel says itself in a coloured
+ring round the pad instead, which is what the old marker did.
+
+### Turning it, and flattening it
+Right drag turns the ground and tilts it; left drag still pans. A fourth button
+by the zoom controls switches between the angled view and straight down, and
+flat is not a lesser view: five hundred buses seen from an angle stand in front
+of one another, and the reader should be able to look at the network without
+the heights.
+
+Yaw starts at nothing on purpose, twice over. The two-bus network is drawn
+straight across because on two buses there is nothing a direction could mean,
+and a yaw would put the diagonal straight back; and South Carolina is a real
+shape, which a turned camera would quietly misreport.
+
+### Smaller things
+- `fit()` runs three times instead of once. A bus is no longer a dot: a power
+  station and a town hang off it sideways with a caption each and a column
+  stands above it, and how much room all that needs depends on the scale the
+  fit is trying to work out. It also only reserves the sky on steps that draw
+  a column, and recentres when the width is what bound the scale.
+- Substations outside the canvas are skipped. Zoomed in on the full line, two
+  hundred are drawn and about forty are visible; culling the rest took a drag
+  from 22 ms a frame to 2.
+- Steps 1, 2, 4 and 5 say what the drawing now shows: a substation, a power
+  station on a spur, and the column as the price.
+- `fuelGlyph` and `skyline`, the flat symbols, are gone.
+
 ## Carolina 4.1
 
 ### The two-bus diagram arrives one piece at a time
