@@ -353,6 +353,14 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
     by centring a world rectangle: the plinth projects to a diamond and the hills push its top edge
     up by an amount that depends on the scale being solved for, so `fit3` measures the projection
     at a trial scale, takes the ratio, then recentres with those offsets.
+  - **`fit3` frames two different boxes, and must keep doing so.** The mesh fits top to bottom,
+    because that is where the hills and the plinth are; the **content** fits side to side, and the
+    diamond's left and right corners are allowed to run off the canvas, because the network lies
+    along the diagonal and those corners hold nothing but plinth. Framing the whole mesh left the
+    two buses spanning 530 px of a 1060 px canvas; this is 747, on the same picture. The content
+    box takes each prop's **footprint**, not the spot it stands on: framing the spots put half the
+    coal plant off the left edge of a phone. `TPAD` is now only what the props need, 21 km, since
+    ground in the corners is no longer ground anybody sees.
   - **Light the relief that is drawn, not the relief that is modelled.** The ground falls under a
     kilometre over a hundred, so its true normals are flat and the hills came out unshaded; the
     gradient is multiplied by `EXAG` because that is what the eye is being shown.

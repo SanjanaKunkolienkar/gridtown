@@ -3,6 +3,34 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Carolina 3.2
+
+### The diorama was mostly scenery
+The two buses spanned 530 px of a 1060 px canvas and the rest was empty
+ground. The network has to run along the diamond's diagonal for its line to
+come out horizontal, and the diamond's left and right corners sit on that
+same diagonal holding nothing but plinth, so framing the whole of it paid for
+them twice over.
+
+`fit3` now frames **two** boxes: the mesh top to bottom, because the hills
+and the plinth are what make it a model, and the content side to side, with
+the corners allowed to run off the edges. The same picture is 747 px across,
+and the frame costs 2.7 ms instead of 3.8.
+
+- The content box takes each prop's **footprint**, not the spot it stands on.
+  Framing the spots put half the coal plant off the left edge of a phone.
+- `TPAD` drops from 28 km to 21, which is what the props need and no more.
+- One label box a plant, not two stacked: what it makes and what it charges
+  are one fact about one thing, and two boxes with a gap took half again the
+  height to say it. On a phone the price still comes off the diagram.
+
+Two routes were tried and rejected before this one. Framing the content alone
+and letting the ground run off every edge made the terrain a flat green field
+with the relief off-screen. Rebuilding the heightfield in the rotated frame,
+so the slab could be tight across the line and deep along the view, was the
+most efficient of the three and read as a flat curtain: the diamond, it turns
+out, is what carries the depth.
+
 ## Carolina 3.1
 
 ### Houses at the load, a power station at the generator

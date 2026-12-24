@@ -1,6 +1,6 @@
 // Carolina: the map, the panels and the lesson. Everything that touches the
 // DOM lives here; engine.js knows nothing about any of it.
-const VERSION = '3.1';
+const VERSION = '3.2';
 
 const cv = document.getElementById('map');
 const ctx = cv.getContext('2d');
@@ -100,35 +100,61 @@ function fit() {
 // diamond and the hills push its top edge up by an amount that depends on the
 // scale being solved for. So measure the projection at a trial scale, take the
 // ratio, then recentre with a screen offset, which is what ox and oy are for.
+// Two things to frame, and not the same one. The mesh has to fit top to
+// bottom, because that is where the hills and the plinth are. The content has
+// to fit side to side. They differ because the network runs down the
+// diamond's diagonal: the diamond's left and right corners then hold nothing
+// but plinth, and framing the whole of it left the two buses spanning 530 px
+// of a 1060 px canvas with scenery either side. So the corners are allowed to
+// run off the edges, and the scale is whichever of the two rules binds first.
 function fit3() {
-  const T = TG, m = Math.min(80, cam.w * 0.06, cam.h * 0.06);
-  const pts = [];
+  const T = TG, mx = Math.min(76, cam.w * 0.07), my = Math.min(30, cam.h * 0.035);
+  const mesh = [], con = [];
   const X = i => T.x0 + i * TCELL, Y = j => T.y0 + j * TCELL;
   for (let j = 0; j < T.ny; j += Math.max(1, (T.ny - 1) >> 3)) {
     for (let i = 0; i < T.nx; i += Math.max(1, (T.nx - 1) >> 3)) {
-      pts.push([X(i), Y(j), T.h[j * T.nx + i]]);
-      pts.push([X(i), Y(j), T.lo - TDEEP]);
+      mesh.push([X(i), Y(j), T.h[j * T.nx + i]]);
+      mesh.push([X(i), Y(j), T.lo - TDEEP]);
     }
   }
-  cam.s = 1; cam.ox = cam.oy = 0;
-  let ax = 1e9, bx = -1e9, ay = 1e9, by = -1e9;
-  for (const q of pts) {
-    const r = iso(q[0], q[1], q[2]);
-    ax = Math.min(ax, r[0]); bx = Math.max(bx, r[0]);
-    ay = Math.min(ay, r[1]); by = Math.max(by, r[1]);
+  // A prop's own footprint, not just the spot it stands on. Framing the spots
+  // put half the coal plant off the left edge of a phone, because the hall
+  // reaches 5 km west of the point the label hangs from.
+  const near = (x, y, rx, ry, z) => {
+    const g = gz(x, y);
+    con.push([x - rx, y - ry, g], [x + rx, y + ry, g],
+      [x - rx, y + ry, g + z], [x + rx, y - ry, g + z]);
+  };
+  for (const t of SITE) {
+    con.push([t.x, t.y, gz(t.x, t.y) + LIFT]);
+    const n = t.gen.length;
+    t.gen.forEach((g, j) => {
+      const q = genSpot(t, j, n);
+      near(q[0], q[1], 6, 4, 10.5 * VK);                      // hall and stack
+    });
+    if (t.load > 0.01) {
+      const q = townSpot(t);
+      near(q[0], q[1], 9, 9, 2 * VK);                         // the whole town
+    }
   }
+  const box = list => {
+    let ax = 1e9, bx = -1e9, ay = 1e9, by = -1e9;
+    for (const q of list) {
+      const r = iso(q[0], q[1], q[2]);
+      ax = Math.min(ax, r[0]); bx = Math.max(bx, r[0]);
+      ay = Math.min(ay, r[1]); by = Math.max(by, r[1]);
+    }
+    return [ax, bx, ay, by];
+  };
+  cam.s = 1; cam.ox = cam.oy = 0;
+  const m0 = box(mesh), c0 = box(con.length ? con : mesh);
   // iso() adds the canvas centre, so the spans are what matter, not the values
   cam.s = Math.max(0.2, Math.min(60,
-    Math.min((cam.w - 2 * m) / Math.max(bx - ax, 1e-6),
-      (cam.h - 2 * m) / Math.max(by - ay, 1e-6))));
-  ax = 1e9; bx = -1e9; ay = 1e9; by = -1e9;
-  for (const q of pts) {
-    const r = iso(q[0], q[1], q[2]);
-    ax = Math.min(ax, r[0]); bx = Math.max(bx, r[0]);
-    ay = Math.min(ay, r[1]); by = Math.max(by, r[1]);
-  }
-  cam.ox = cam.w / 2 - (ax + bx) / 2;
-  cam.oy = cam.h / 2 - (ay + by) / 2;
+    Math.min((cam.w - 2 * mx) / Math.max(c0[1] - c0[0], 1e-6),
+      (cam.h - 2 * my) / Math.max(m0[3] - m0[2], 1e-6))));
+  const m1 = box(mesh), c1 = box(con.length ? con : mesh);
+  cam.ox = cam.w / 2 - (c1[0] + c1[1]) / 2;           // content, left to right
+  cam.oy = cam.h / 2 - (m1[2] + m1[3]) / 2;           // the model, top to bottom
 }
 let touched = false;              // has the reader moved the view by hand?
 function resize() {
@@ -170,7 +196,10 @@ const FUEL_ORDER = ['hydro', 'solar', 'wind', 'nuclear', 'coal', 'ng'];
 // line's rating, not where a hill is. It is a diorama for a lesson that talks
 // about a coalfield and a city, built the way `oahu/` builds its island, by
 // hand rather than by sharing code, because the two pages share none.
-const TCELL = 1.6, TPAD = 28, TDEEP = 0.22;      // km: a cell, the margin, the plinth
+// km: a cell, the margin, the plinth. The margin is what the props need and no
+// more, 15 km out from the bus plus the hall itself: the diamond's own corners
+// are no longer framed, so paying for them in ground was paying twice.
+const TCELL = 1.6, TPAD = 21, TDEEP = 0.22;
 let TG = null;
 function hNoise(x, y) {
   return Math.sin(x * 0.047 + 0.7) * Math.cos(y * 0.039 - 1.3)
@@ -912,14 +941,14 @@ function toyLabels(inf) {
       // Shift the label along the stub as well as below it. A plant due right
       // of its bus had a label wide enough to reach back across the disc.
       const lx = cx + q.ux * 40;
-      const y = boxAt(tight ? G.type + ' ' + mw + '/' + cap + ' MW'
-        : G.type + ', making ' + mw + ' of ' + cap + ' MW',
+      // One box, not two stacked. What a plant makes and what it charges are
+      // one fact about one thing, and two boxes with a gap between them took
+      // half again the height to say it. Six buses on a phone is still too
+      // much, so there the price comes off the diagram: it is in the hover
+      // card and in the panel.
+      boxAt(tight ? G.type + ' ' + mw + '/' + cap + ' MW'
+        : G.type + ', ' + mw + ' of ' + cap + ' MW at ' + ask,
         lx, cy + 30, '600 12px "Barlow Semi Condensed", sans-serif', c);
-      // Six buses on a phone is four labels a bus, which piles up. What a unit
-      // asks is the one of them you can get elsewhere: it is in the hover card
-      // and in the panel, so on a narrow map it comes off the diagram.
-      if (!tight) boxAt('sells at ' + ask + '/MWh', lx, y + 17,
-        '600 12px "Barlow Semi Condensed", sans-serif', css('--mute'));
     }
 
     if (e.load) {

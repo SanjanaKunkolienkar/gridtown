@@ -2483,6 +2483,20 @@ push its top edge up by an amount that depends on the very scale being solved fo
 `fit3` measures the projection at a trial scale, takes the ratio, and then recentres with
 a screen-space offset. That offset is the only thing `cam.ox` and `cam.oy` exist for.
 
+**And it is not framing one thing, either.** Framing the whole diamond wasted most of the
+canvas. The network has to lie along the diagonal for its line to come out horizontal, and
+the diamond's left and right corners are then on that same diagonal, holding nothing but
+plinth: the two buses ended up spanning 530 pixels of a 1060 pixel canvas with scenery on
+either side. So the fit now frames two boxes. The mesh has to fit top to bottom, because
+the hills and the plinth are there and they are what makes it a model. The content has to
+fit side to side, and the corners are simply allowed to run off the edges. The same
+picture is now 747 pixels across. The content box has to take each prop's footprint rather
+than the point it stands on, which is a detail learned by putting half the coal plant off
+the left edge of a phone.
+
+The margin of ground around the network could then shrink to what the props actually need,
+since ground in a corner nobody sees is ground paid for twice.
+
 **Light the relief that is drawn, not the relief that is modelled.** The ground falls less
 than a kilometre over a hundred, so its true normals are all but flat and the first
 shaded version came out as a plain slab. The gradient is multiplied by the vertical
