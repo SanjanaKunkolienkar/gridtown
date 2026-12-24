@@ -24,16 +24,13 @@
 // first: the triangle gives $80 instead, and the only thing that changed is
 // that the power had somewhere else to go.
 const NET_2 = {
-  name: 'Two buses', toy: true, terrain: 1,
-  // Straight across, and that has to survive the projection. This network is
-  // drawn as a tilted diorama at a 45 degree yaw, where a span laid along the
-  // world x axis comes back out as a diagonal, which is the thing the straight
-  // line was meant to fix. A span projects horizontally when it runs along
-  // y = x, so the city sits 90 km away down that diagonal.
-  subs: [{ n: 'Coalfield', x: 0, y: 0 }, { n: 'City', x: 63.64, y: 63.64 }],
+  name: 'Two buses', toy: true,
+  // Straight across. The coordinates are only a drawing: on two buses there is
+  // nothing a direction could mean, and a diagonal reads as if it did.
+  subs: [{ n: 'Coalfield', x: 0, y: 0 }, { n: 'City', x: 90, y: 0 }],
   buses: [
     { n: 'Coalfield', kv: 345, sub: 0, x: 0, y: 0, load: 0, ref: 0 },
-    { n: 'City', kv: 345, sub: 1, x: 63.64, y: 63.64, load: 120, ref: 1 }
+    { n: 'City', kv: 345, sub: 1, x: 90, y: 0, load: 120, ref: 1 }
   ],
   br: [
     [0, 1, 0.1, 60, 0]         // 0  the only line there is

@@ -259,8 +259,15 @@ function lp(cost, up, rows, rhs) {
 function solve(S) {
   var i, k, q;
   useNet(S.net);                     // S may have been built on another network
+  // S.dload is a per-bus megawatt delta on top of the case's own load. It
+  // exists for one question, which is the whole definition of a price here:
+  // what does it cost to serve one more megawatt at this bus? Absent, it
+  // changes nothing, so every existing case solves exactly as before.
   var load = new Float64Array(NB), total = 0;
-  for (i = 0; i < NB; i++) { load[i] = BUSES[i].load * S.load; total += load[i]; }
+  for (i = 0; i < NB; i++) {
+    load[i] = BUSES[i].load * S.load + (S.dload ? (S.dload[i] || 0) : 0);
+    total += load[i];
+  }
   var BK = blocks(S);
   var n = BK.length;
   var cost = new Float64Array(n), up = new Float64Array(n);
@@ -300,6 +307,12 @@ function solve(S) {
     for (q = 0; q < con.length; q++) { rows2[q + 1][n + q] = 1; up2[n + q] = 1e9; }
     res = lp(cost2, up2, rows2, rhs);
     if (!res) { S.infeasible = S.infeasible || 'no feasible dispatch'; return S; }
+    // Pass 0 carries no line rows, so its balance dual is the price that would
+    // hold if the wires were infinite. That is the honest split of an LMP into
+    // energy and congestion: a reference bus gives a split too, but it is an
+    // arbitrary one, and on two buses it puts minus thirty dollars of
+    // congestion at the coalfield, which teaches nobody anything.
+    if (pass === 0) S.lamFree = res.y[0];
 
     var inj = new Float64Array(NB);
     for (i = 0; i < NB; i++) inj[i] = base[i] - load[i];
@@ -353,10 +366,14 @@ function solve(S) {
   }
   S.lmp = lmp;
 
-  var cost$ = 0;
+  var cost$ = 0, varc = 0;
   for (i = 0; i < NG; i++) cost$ += GENS[i].run * (pg[i] > 1e-9 ? 1 : 0);
-  for (i = 0; i < n; i++) cost$ += res.x[i] * BK[i].c;
-  S.cost = cost$;
+  for (i = 0; i < n; i++) varc += res.x[i] * BK[i].c;
+  S.cost = cost$ + varc;
+  // What it costs to make the power, with the standing cost of simply being
+  // switched on left out. One more megawatt moves this and not that, so this
+  // is the number a probe has to difference if it is to land on the price.
+  S.varcost = varc;
   var payL = 0, payG = 0;
   for (i = 0; i < NB; i++) payL += lmp[i] * load[i];
   for (i = 0; i < NG; i++) payG += lmp[GENS[i].bus] * pg[i];
@@ -372,7 +389,8 @@ function solve(S) {
 
 // ------------------------------------------------------------------- API ---
 // cfg: {load, ren, out:[branch], rate:{branch:MW}}
-//   load  multiplier on every bus load            (1 = the case as shipped)
+//   load   multiplier on every bus load           (1 = the case as shipped)
+//   dload  {bus: MW} added on top of that          (the one-more-megawatt probe)
 //   ren   multiplier on hydro and solar capacity  (the weather)
 //   out   branches switched out of service
 //   rate  overrides for individual branch ratings (building a line)
@@ -384,6 +402,7 @@ function newSim(cfg) {
     load: cfg.load === undefined ? 1 : cfg.load,
     ren: cfg.ren === undefined ? 1 : cfg.ren,
     out: (cfg.out || []).slice(),
+    dload: cfg.dload || null,
     rate: new Float64Array(NL)
   };
   for (var k = 0; k < NL; k++) S.rate[k] = BR[k][3];

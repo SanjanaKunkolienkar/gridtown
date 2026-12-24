@@ -3,6 +3,70 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Carolina 4.0
+
+### A lesson the reader does, instead of one they watch
+Eight of the eleven steps asked the reader to point at something and read a
+number. The definition an LMP rests on, *what it costs the system to serve one
+more megawatt here*, was stated three times and demonstrated none: the page
+told you the triangle's city pays $80 and asked you to believe it. The toy
+networks exist so that answer can be checked with a pencil, and then nothing
+let anyone check it.
+
+**The probe.** Press a button and the page adds exactly one megawatt of demand
+at one bus and solves the hour again from scratch, beside the original. It
+prints which units moved, which full line did not, and what the fleet cost
+before and after. That difference **is** the price at that bus, to the penny.
+On the triangle it shows the thing the step has always claimed and never
+shown: the coalfield turns **down** by 1 while gas turns up by 2, the full
+line carries exactly what it carried, and the hour costs $80 more.
+
+- It works on the 500-bus case too, and agrees to $0.00000 at every bus
+  sampled. The rule does not get smaller as the network gets bigger.
+- `tests/toy.js` grew from 58 checks to 86, asserting the probe against the
+  same hand-derived numbers the lesson quotes.
+
+### Every price splits into energy and congestion
+Against `S.lamFree`, the price that would hold if no line were ever full,
+which the solver already computes as its first pass. On all three small
+networks the energy part is $20, so the city's $80 reads as $20 of energy and
+$60 of the grid getting in the way. Not split against the reference bus: that
+is an arbitrary choice and on two buses it reports minus thirty dollars of
+congestion at a coalfield where nothing is congested.
+
+### One step asks before it tells
+Having just learned that the two-bus city pays $50, the reader is made to
+commit to an answer for the triangle before it is revealed. Nearly everyone
+says $50. Being wrong is what makes the step land; being told was not working.
+
+### Two new steps, at the two ends
+A first step on why electricity is priced at all: it cannot be stored, supply
+has to match demand every second, somebody must choose who runs, and paying
+everyone the price of the last megawatt is what makes bidding your real cost
+the best move. A last step on what a locational price is **for**: it is the
+only number in the system that points at a map, and the gap across a full line
+is what a bigger line would earn in every hour it is full.
+
+### The 3D diorama is gone
+Terrain, power stations, houses, pylons, the second camera, `fit3`: about 420
+lines and 19 KB. Not because it looked wrong. Because nothing in it moved when
+the reader did anything, on a page whose entire subject is what moves. The
+canvas now spends its ink on quantities that change: while a probe is up, each
+generator that moved carries a delta and the line that could not carries
+`unchanged`.
+
+- `NET_2` goes back to two buses on a straight horizontal line. It had been
+  pushed onto `y = x` so that its span would project horizontally at a 45
+  degree yaw, and there is no longer a yaw.
+
+### Also
+- `engine.js` gains `S.dload` (a per-bus megawatt delta), `S.varcost` (block
+  cost without the standing term, which is what a probe must difference) and
+  `S.lamFree`. All three are inert unless used; `opfref.js` and `sweep.js` are
+  unchanged and still pass.
+- A `<b>` anywhere in a step's task text had been rendering as a second
+  uppercase orange "TRY THIS" chip. `.task b` is now scoped to the chip.
+
 ## Carolina 3.2
 
 ### The diorama was mostly scenery

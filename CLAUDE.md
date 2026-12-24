@@ -237,10 +237,7 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
   - `NET_2`: one line, so no path to choose, and it is drawn **straight across**: the coordinates
     are only a drawing, and on two buses there is nothing a direction could mean. It began as two
     corners of the triangle and inherited a diagonal that said nothing.
-    - Its two buses sit on **y = x** and nowhere else. This network is drawn as a tilted diorama at
-      a 45 degree yaw, where a span along the x axis comes back out as a diagonal, which is the
-      thing the straight line was there to fix. Only a span along y = x projects horizontally.
-      Moving either bus off that diagonal brings the slope back. At 120 MW of demand against a 60 MW line the coalfield
+    At 120 MW of demand against a 60 MW line the coalfield
     sells 60, the city's own gas plant makes 60, prices are $20 and $50, the line is worth $30 and
     the rent is $1,800. **This is the intuitive answer, and that is its whole job**: the city pays
     what its own dearest plant charges. It exists so the triangle's $80 can be a surprise.
@@ -260,7 +257,7 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
     widening the full line moves the bottleneck rather than ending congestion, which makes the city
     cheaper ($86 to $27) and the town dearer ($38 to $73). One fix, one winner, one loser.
   - **The toy numbers are load-bearing: the lesson text quotes them.** `tests/toy.js` states the
-    hand-derived values as literals, 58 checks, and fails if the solver drifts. Change a reactance or a rating
+    hand-derived values as literals, 86 checks, and fails if the solver drifts. Change a reactance or a rating
     in `toy.js` and that test, and the step text, both have to move.
   - Toy units have `pmin: 0` and one cost block each, so there is no must-run floor to explain and
     marginal cost is a single number. The real case has neither luxury.
@@ -287,6 +284,13 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
   - `blocks(S)` expands a unit into a must-run floor at Pmin plus blocks of increasing price. The
     blocks need no ordering constraint because their prices increase, so the LP fills them in order
     by itself.
+  - Three things exist only so the page can teach, and all three are free. `S.dload` is a
+    `{bus: MW}` delta added to the case's own load, which is how the one-more-megawatt probe is
+    built; absent, nothing changes and every existing case solves exactly as before. `S.varcost`
+    is the block cost alone, without each unit's standing `run` term, so differencing it under a
+    probe lands on the price. `S.lamFree` is the balance dual of **pass 0**, which carries no line
+    rows at all, and is therefore the price that would hold with infinite wires: the energy half
+    of every energy-plus-congestion split on the page.
 - **The duals are the point of the page, and their signs are easy to get wrong.** `S.mu[k]` is a
   magnitude, matching MATPOWER's convention and always positive. The price formula needs the signed
   value, because a constraint can bind in either direction: `lmp[i] = lambda - sum(mu_signed_k *
@@ -339,58 +343,37 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
     coal, a flame for gas, a turbine for wind, a sun, water, orbits. The arrow points into a
     **skyline** from `skyline()`, sized by the demand. The lesson calls these places, so the diagram
     should look like it is talking about the same things.
-- **A network that sets `terrain` is drawn as a 3D diorama**, built the way `oahu/` builds its
-  island but written separately, since the two pages share no code. Only `NET_2` sets it. The
-  terrain is **invented** and nothing in the model reads it: what sets a price is reactance and a
-  line's rating, not where a hill is. Never give it a scale, a legend or a colour that means
-  anything.
-  - **There are two cameras and one `toScr`.** Flat networks keep the pan-and-scale map; `D3`
-    switches `toScr` to `iso(x, y, gz(x, y) + LIFT)`, a 45 degree yaw and a 0.52 tilt. Everything
-    downstream, branches, hit testing, the labels hanging off a bus, works in screen space and
-    needs no changes. `toWorld` inverts the **ground plane only**, which is all panning and
-    zoom-at-pointer need, and `panBy` is the same inverse without the origin.
-  - `cam.ox` / `cam.oy` are a screen-space offset that only `fit3` sets. A diorama cannot be framed
-    by centring a world rectangle: the plinth projects to a diamond and the hills push its top edge
-    up by an amount that depends on the scale being solved for, so `fit3` measures the projection
-    at a trial scale, takes the ratio, then recentres with those offsets.
-  - **`fit3` frames two different boxes, and must keep doing so.** The mesh fits top to bottom,
-    because that is where the hills and the plinth are; the **content** fits side to side, and the
-    diamond's left and right corners are allowed to run off the canvas, because the network lies
-    along the diagonal and those corners hold nothing but plinth. Framing the whole mesh left the
-    two buses spanning 530 px of a 1060 px canvas; this is 747, on the same picture. The content
-    box takes each prop's **footprint**, not the spot it stands on: framing the spots put half the
-    coal plant off the left edge of a phone. `TPAD` is now only what the props need, 21 km, since
-    ground in the corners is no longer ground anybody sees.
-  - **Light the relief that is drawn, not the relief that is modelled.** The ground falls under a
-    kilometre over a hundred, so its true normals are flat and the hills came out unshaded; the
-    gradient is multiplied by `EXAG` because that is what the eye is being shown.
-  - **Quantising is the thing that keeps going wrong here.** Colour bands by height, and then nine
-    steps of light, both terraced a smooth landscape into sawtooth contour stripes louder than the
-    hills. `oahu/` can afford bands because a 327 m cell makes a contour read as landform. Here it
-    is one base colour and `LITE = 28` steps of light. Run-length merging survives a finer ramp, so
-    it costs only a few more runs a row: about 3.4 ms a frame.
-  - A span is a straight line only on a flat map. `spanPts` samples it and holds it clear of the
-    ground beneath, the same rule `oahu/` uses, and `pylons` stands towers under it.
-  - `buildTerrain` eases the ground flat in a 13 km disc around each site, because a substation is
-    built on ground somebody levelled and a plant on a 1 in 2 slope looks like a bug.
-  - **In the diorama the plant and the town are built, not drawn as symbols.** `props()` stands a
-    station on the ground behind each generator bus (`plant3`: a hall, and chimneys or rotors that
-    say which fuel) and a scatter of houses in front of each load bus (`house3`). They are the
-    one-line symbols made literal, so `toyLabels` draws neither the circle-on-a-stub nor the
-    load arrow when `D3`, and hangs each label off its building instead. The legend hint swaps
-    with them.
-    - `box3` is `oahu/box` with the y axis the other way round. Carolina's `iso` takes
-      `cam.y - wy`, so **nearer is smaller y**, and the camera sits off toward +x and -y: the
-      visible faces are the one at max x and the one at **min** y. Taking Oahu's `faceY` unchanged
-      drew the back of every box, and left both visible faces on the same side of the sun's
-      formula, so every prop came out a flat grey wedge. The `ny` term in `lightOf3` carries the
-      same sign flip.
-    - Props are sorted back to front on `x - y` and drawn between the ground and the conductors.
-      Heights are written in `VK`, a plan kilometre's worth of screen height, because z goes
-      through the terrain's `EXAG` and a house given a real kilometre outgrows the mountain.
-    - The town's house count comes from the bus's **served** load, so it grows as the reader drags
-      the demand slider: three houses at 40%, seven at 100%. Keep that, it ties the slider to the
-      picture.
+- **The reader can ask the model what a megawatt costs, and that is the centre of the page.**
+  `probeAt(bus)` solves the same hour again with `dload: {bus: 1}` and keeps the result in `PR`
+  beside the base solve, so the panel can show a before and an after: which units moved, which
+  full line did not, and what the hour cost. The change in `S.varcost` **is** the LMP at that bus,
+  exactly, and `tests/toy.js` asserts it on all three small networks and on the move the hardest
+  step describes (coal -1, gas +2, the full line unmoved).
+  - Everything that changes the case clears `PR`: `rebuild`, `resolve` and `goStep`. A stale
+    "after" is worse than none.
+  - It has to difference `varcost`, not `cost`. `cost` carries each unit's standing `run` term,
+    which does not change with one more megawatt but does jump if a unit crosses zero output, and
+    a probe that reported that jump would be measuring the wrong thing.
+  - The panel says so when the two numbers disagree by more than a cent, which happens when one
+    megawatt is enough to run a unit past the end of a cost block. A price is a slope at a point,
+    and a whole megawatt is not quite a point. Do not hide that.
+- **Every price splits into energy and congestion, against `S.lamFree`.** That is the balance dual
+  of the solver's own first pass, which carries no line rows, so it is the price that would hold
+  if no line were ever full, and it costs nothing to compute. Do **not** split against the
+  reference bus: it is an arbitrary choice and on two buses it reports minus thirty dollars of
+  congestion at a coalfield where nothing is congested. On all three toys the energy part is $20.
+- **One step asks before it tells.** A step may carry a `quiz` and an `after`; the reader must
+  commit to an answer before the triangle's $80 is revealed, because a reader who has just learned
+  the two-bus answer will say $50, and being wrong is what makes it stick. `quizPick` is reset by
+  `goStep`. A `<b>` in a task body is ordinary bold: `.task>b:first-child` is scoped to the chip,
+  because `.task b` turned any bold word into a second orange "TRY THIS".
+- While a probe is up the toy diagram shows **the change, not the level**: a delta badge under
+  each generator that moved, and `unchanged` on the line that could not. Marginal reasoning is
+  invisible in a page of levels, which is what this page was before.
+- **There was an isometric diorama here, with an invented heightfield, power stations and houses,
+  and it is gone.** Not because it looked wrong but because nothing in it moved when the reader
+  did anything, on a page whose whole subject is what moves. If terrain comes back it has to earn
+  the canvas against a number that changes.
   - Symbols are placed in the **widest angular gap** between the lines landing at that bus and
     straight up, where the name sits. A bus with both a plant and a load **shares out one gap**
     instead of taking the widest and then the next: taking them in turn put the city's load arrow
@@ -503,6 +486,11 @@ MATLAB and MATPOWER: `matlab -batch "run('D:/Github/gridtown/carolina/tools/mkre
 
 ## Testing
 - Browser checks use Playwright driving the Chrome that is already installed. Keep Playwright **out of the repo** (no package.json here): `npm i playwright` in a scratch folder, then `chromium.launch({ channel: 'chrome' })` so it drives that Chrome and downloads no browser of its own.
+- `carolina/` has its own hook: `DEBUG=1 sh carolina/build.sh` exposes `window.__ct` (S, NET,
+  BUSES, BR, GENS, SUBS, SITE, TOY, toScr, cam, sel, cur, PR, probed, quizPick, STEPS, goStep,
+  draw, render, refresh, newSim, solve, loading, hov, priceColor, probeAt, probeBusOf, fit). The
+  network globals are getters, because `useNet` reassigns them and a snapshot goes stale the
+  moment the lesson changes network.
 - Build with `DEBUG=1` to expose `window.__gt` (S, LP, LINES, SITES, toScr, iso, `gzw` which is `gz`, cam, sel, cur, goStep, PCW, tourOpen, tourGo, tcur, labN, shown, terrain, ground, draw, TG, TERRAIN, OBJ, UNDO, undo), then load `file:///.../oahu/index.html`.
 - **The welcome dialog opens by itself on a fresh profile** and is modal, so every browser test has to
   shut it first: `const h = document.getElementById('hello'); if (h && h.open) h.close();`. A test that

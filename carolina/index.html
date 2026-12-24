@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Carolina: what electricity costs, and where</title>
-<meta name="claude:search" content="An eleven-step lesson for undergraduates on locational marginal prices and transmission congestion. It opens on a three-bus triangle small enough to work out with a pencil, where power splits two thirds and one third between parallel paths and one full line makes the city pay more than either generator charges. It then grows to six buses with a stranded wind farm, and ends on a synthetic 500-bus model of South Carolina. A DC optimal power flow solves all three in the browser. Shows a network diagram coloured by price, a dispatch stack and a panel of who pays what.">
+<meta name="claude:search" content="A thirteen-step lesson for undergraduates on locational marginal prices and transmission congestion. It opens on two buses, grows to a three-bus triangle small enough to work out with a pencil, where power splits two thirds and one third between parallel paths and one full line makes the city pay more than either generator charges, then to six buses with a stranded wind farm, and ends on a synthetic 500-bus model of South Carolina. A DC optimal power flow solves all four in the browser. The reader can add one megawatt of demand at any bus and watch the dispatch, the full line and the cost of the hour respond, which is the definition of a locational marginal price made checkable. Shows a network diagram coloured by price, every price split into energy and congestion, a dispatch stack and a panel of who pays what.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 #lesson details p{font-size:14px;color:var(--mute);margin:7px 0 0}
 #moneySec{margin-top:11px}
 #lesson .task{border-left:3px solid var(--acc);background:var(--soft);padding:8px 11px;border-radius:0 8px 8px 0;margin:11px 0}
-#lesson .task b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--acc)}
+#lesson .task>b:first-child{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--acc)}
 .nav{display:flex;gap:8px;margin-top:12px}
 .nav .next{margin-left:auto;opacity:.55}
 .nav .next.ready{opacity:1;border-color:var(--acc);background:var(--acc);color:#fff}
@@ -93,6 +93,38 @@ h3.sec{margin:0 0 7px;font-size:12px;text-transform:uppercase;letter-spacing:.6p
 .money i{font-style:normal;color:var(--mute)}
 .money b{text-align:right;font-weight:600}
 .money .tot{border-top:1px solid var(--line);padding-top:3px;margin-top:3px}
+/* The probe. Its result is a before and after, so the table is three columns
+   and the change is the one that is coloured: the reader is being taught to
+   read a difference, not a level. */
+#probeSec,#splitSec{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:13px}
+.pbtns{display:flex;gap:7px;flex-wrap:wrap}
+.pbtns button{flex:1 1 90px;min-height:36px;font-size:14px;padding:0 10px}
+.phint{color:var(--mute);font-size:12.5px;margin:0 0 8px}
+.ptab{display:grid;grid-template-columns:1fr auto auto;gap:3px 10px;font-variant-numeric:tabular-nums;margin-top:4px}
+.ptab i{font-style:normal;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ptab span{text-align:right}
+.ptab em{font-style:normal;text-align:right;font-weight:600}
+.ptab em.up{color:var(--dear)}.ptab em.dn{color:var(--cheap)}.ptab em.no{color:var(--mute);font-weight:400}
+.psum{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line)}
+.pmatch{margin-top:9px;padding:8px 10px;border-radius:9px;background:var(--soft)}
+.pmatch b{display:block;font-size:17px;margin-bottom:2px}
+.pmatch small{color:var(--mute);font-size:12px;line-height:1.4;display:block}
+.pback{margin-top:9px;width:100%}
+.spl{display:grid;grid-template-columns:1fr auto auto auto;gap:3px 9px;font-variant-numeric:tabular-nums;font-size:12.5px;align-items:baseline}
+.spl i{font-style:normal;color:var(--mute)}
+.spl .hd{font-size:10.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.4px;text-align:right}
+.spl .hd:first-child{text-align:left}
+.spl span{text-align:right}
+.spl b{text-align:right;font-weight:600}
+.spl .cg{color:var(--dear)}
+/* The guess. It is the only place on the page that asks before it tells. */
+.quiz{margin:12px 0;padding:10px 12px;border:1px solid var(--acc);border-radius:10px}
+.quiz p{margin:0 0 3px;font-weight:600}
+.qb{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.qb button{text-align:left;min-height:36px}
+.qb button.ok{border-color:var(--good);background:color-mix(in srgb,var(--good) 18%,transparent)}
+.qb button.no{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
+.qv{margin-top:9px;font-size:13.5px}
 #det:empty{display:none}
 #det{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:13px}
 #det h3{margin:0 0 5px;font-size:15px}
@@ -151,6 +183,14 @@ dialog summary{cursor:pointer;font-weight:600;margin-top:10px}
   <aside id="side">
     <div id="sideTop">
       <section id="lesson" aria-live="polite"></section>
+      <section id="probeSec" hidden>
+        <h3 class="sec">Ask what one more megawatt costs</h3>
+        <div id="probe"></div>
+      </section>
+      <section id="splitSec" hidden>
+        <h3 class="sec">Where each price comes from</h3>
+        <div id="split"></div>
+      </section>
       <section id="det"></section>
     </div>
     <div id="sideBot">
@@ -170,9 +210,12 @@ dialog summary{cursor:pointer;font-weight:600;margin-top:10px}
   <p>Electricity has a price the way anything does: it costs what the next megawatt costs to make.
      Where there is room to spare that is one number for everybody. This page is about what happens
      when there is not room to spare.</p>
-  <p>It starts on three buses, small enough to work out with a pencil, grows to six, and ends on a
-     500-bus model of South Carolina. The same optimisation solves all three in your browser, every
-     time you move a slider. Eleven short steps, about twenty minutes.</p>
+  <p>It starts on two buses, small enough to work out with a pencil, grows to three and then six,
+     and ends on a 500-bus model of South Carolina. The same optimisation solves all four in your
+     browser, every time you move a slider. At any point you can add one megawatt of demand at one
+     bus and watch the whole system answer: that is what a price here means, and the page lets you
+     check it rather than asking you to take its word. Thirteen short steps, about twenty-five
+     minutes.</p>
   <div class="helloBtns">
     <button id="helloGo" type="button" autofocus>Start the lesson</button>
   </div>
@@ -1018,16 +1061,13 @@ const NET_SC = {
 // first: the triangle gives $80 instead, and the only thing that changed is
 // that the power had somewhere else to go.
 const NET_2 = {
-  name: 'Two buses', toy: true, terrain: 1,
-  // Straight across, and that has to survive the projection. This network is
-  // drawn as a tilted diorama at a 45 degree yaw, where a span laid along the
-  // world x axis comes back out as a diagonal, which is the thing the straight
-  // line was meant to fix. A span projects horizontally when it runs along
-  // y = x, so the city sits 90 km away down that diagonal.
-  subs: [{ n: 'Coalfield', x: 0, y: 0 }, { n: 'City', x: 63.64, y: 63.64 }],
+  name: 'Two buses', toy: true,
+  // Straight across. The coordinates are only a drawing: on two buses there is
+  // nothing a direction could mean, and a diagonal reads as if it did.
+  subs: [{ n: 'Coalfield', x: 0, y: 0 }, { n: 'City', x: 90, y: 0 }],
   buses: [
     { n: 'Coalfield', kv: 345, sub: 0, x: 0, y: 0, load: 0, ref: 0 },
-    { n: 'City', kv: 345, sub: 1, x: 63.64, y: 63.64, load: 120, ref: 1 }
+    { n: 'City', kv: 345, sub: 1, x: 90, y: 0, load: 120, ref: 1 }
   ],
   br: [
     [0, 1, 0.1, 60, 0]         // 0  the only line there is
@@ -1361,8 +1401,15 @@ function lp(cost, up, rows, rhs) {
 function solve(S) {
   var i, k, q;
   useNet(S.net);                     // S may have been built on another network
+  // S.dload is a per-bus megawatt delta on top of the case's own load. It
+  // exists for one question, which is the whole definition of a price here:
+  // what does it cost to serve one more megawatt at this bus? Absent, it
+  // changes nothing, so every existing case solves exactly as before.
   var load = new Float64Array(NB), total = 0;
-  for (i = 0; i < NB; i++) { load[i] = BUSES[i].load * S.load; total += load[i]; }
+  for (i = 0; i < NB; i++) {
+    load[i] = BUSES[i].load * S.load + (S.dload ? (S.dload[i] || 0) : 0);
+    total += load[i];
+  }
   var BK = blocks(S);
   var n = BK.length;
   var cost = new Float64Array(n), up = new Float64Array(n);
@@ -1402,6 +1449,12 @@ function solve(S) {
     for (q = 0; q < con.length; q++) { rows2[q + 1][n + q] = 1; up2[n + q] = 1e9; }
     res = lp(cost2, up2, rows2, rhs);
     if (!res) { S.infeasible = S.infeasible || 'no feasible dispatch'; return S; }
+    // Pass 0 carries no line rows, so its balance dual is the price that would
+    // hold if the wires were infinite. That is the honest split of an LMP into
+    // energy and congestion: a reference bus gives a split too, but it is an
+    // arbitrary one, and on two buses it puts minus thirty dollars of
+    // congestion at the coalfield, which teaches nobody anything.
+    if (pass === 0) S.lamFree = res.y[0];
 
     var inj = new Float64Array(NB);
     for (i = 0; i < NB; i++) inj[i] = base[i] - load[i];
@@ -1455,10 +1508,14 @@ function solve(S) {
   }
   S.lmp = lmp;
 
-  var cost$ = 0;
+  var cost$ = 0, varc = 0;
   for (i = 0; i < NG; i++) cost$ += GENS[i].run * (pg[i] > 1e-9 ? 1 : 0);
-  for (i = 0; i < n; i++) cost$ += res.x[i] * BK[i].c;
-  S.cost = cost$;
+  for (i = 0; i < n; i++) varc += res.x[i] * BK[i].c;
+  S.cost = cost$ + varc;
+  // What it costs to make the power, with the standing cost of simply being
+  // switched on left out. One more megawatt moves this and not that, so this
+  // is the number a probe has to difference if it is to land on the price.
+  S.varcost = varc;
   var payL = 0, payG = 0;
   for (i = 0; i < NB; i++) payL += lmp[i] * load[i];
   for (i = 0; i < NG; i++) payG += lmp[GENS[i].bus] * pg[i];
@@ -1474,7 +1531,8 @@ function solve(S) {
 
 // ------------------------------------------------------------------- API ---
 // cfg: {load, ren, out:[branch], rate:{branch:MW}}
-//   load  multiplier on every bus load            (1 = the case as shipped)
+//   load   multiplier on every bus load           (1 = the case as shipped)
+//   dload  {bus: MW} added on top of that          (the one-more-megawatt probe)
 //   ren   multiplier on hydro and solar capacity  (the weather)
 //   out   branches switched out of service
 //   rate  overrides for individual branch ratings (building a line)
@@ -1486,6 +1544,7 @@ function newSim(cfg) {
     load: cfg.load === undefined ? 1 : cfg.load,
     ren: cfg.ren === undefined ? 1 : cfg.ren,
     out: (cfg.out || []).slice(),
+    dload: cfg.dload || null,
     rate: new Float64Array(NL)
   };
   for (var k = 0; k < NL; k++) S.rate[k] = BR[k][3];
@@ -1505,7 +1564,7 @@ function loading(S, k) {
 }
 // Carolina: the map, the panels and the lesson. Everything that touches the
 // DOM lives here; engine.js knows nothing about any of it.
-const VERSION = '3.2';
+const VERSION = '4.0';
 
 const cv = document.getElementById('map');
 const ctx = cv.getContext('2d');
@@ -1534,35 +1593,20 @@ const dark = () => css('--bg') === css('--ink') ? false :
 // tilt and lifts the point onto the ground. Everything downstream, the lines,
 // the hit testing, the labels hanging off a bus, goes on working in screen
 // coordinates without knowing which camera it is looking through.
-const cam = { x: 0, y: 0, s: 3, w: 0, h: 0, ox: 0, oy: 0 };
-const YAW = Math.PI / 4, TILT = 0.52, EXAG = 22;
-const cYaw = Math.cos(YAW), sYaw = Math.sin(YAW);
-const LIFT = 0.1;                       // a site stands this far proud of the ground
-let D3 = false;
-function iso(wx, wy, z) {
-  const dx = wx - cam.x, dy = cam.y - wy;
-  const u = dx * cYaw - dy * sYaw, v = dx * sYaw + dy * cYaw;
-  return [cam.w / 2 + u * cam.s + cam.ox,
-    cam.h / 2 + v * cam.s * TILT - z * cam.s * EXAG + cam.oy];
-}
+// A pan and a scale over kilometres, and that is the whole camera. There was
+// an isometric one here as well, with an invented heightfield, power stations
+// and houses standing on it. It went because none of it moved when the reader
+// did anything: a diorama is a picture of a place, and this page is about a
+// quantity. What the canvas owes the lesson is every number that changes.
+const cam = { x: 0, y: 0, s: 3, w: 0, h: 0 };
 function toScr(wx, wy) {
-  if (D3) return iso(wx, wy, gz(wx, wy) + LIFT);
   return [(wx - cam.x) * cam.s + cam.w / 2, (cam.y - wy) * cam.s + cam.h / 2];
 }
-// The inverse of the ground plane at z = 0. Good enough for panning and for
-// zooming at the pointer; nothing needs to invert the height.
 function toWorld(sx, sy) {
-  if (!D3) return [(sx - cam.w / 2) / cam.s + cam.x, cam.y - (sy - cam.h / 2) / cam.s];
-  const u = (sx - cam.w / 2 - cam.ox) / cam.s;
-  const v = (sy - cam.h / 2 - cam.oy) / (cam.s * TILT);
-  return [cam.x + u * cYaw + v * sYaw, cam.y - (v * cYaw - u * sYaw)];
+  return [(sx - cam.w / 2) / cam.s + cam.x, cam.y - (sy - cam.h / 2) / cam.s];
 }
 // A drag is a screen delta, so it needs the same inverse without the origin.
-function panBy(ddx, ddy) {
-  if (!D3) return [ddx / cam.s, -ddy / cam.s];
-  const u = ddx / cam.s, v = ddy / (cam.s * TILT);
-  return [u * cYaw + v * sYaw, -(v * cYaw - u * sYaw)];
-}
+function panBy(ddx, ddy) { return [ddx / cam.s, -ddy / cam.s]; }
 // Frame a window about 70 km across on whatever is congested, so a reader who
 // cannot find a 3 km line has a button rather than a hunt.
 function showLine(k) {
@@ -1579,8 +1623,6 @@ function fit() {
     y0 = Math.min(y0, s.y); y1 = Math.max(y1, s.y);
   }
   cam.x = (x0 + x1) / 2; cam.y = (y0 + y1) / 2;
-  cam.ox = cam.oy = 0;
-  if (D3) return fit3();
   if (TOY) {
     // A toy bus carries a plant symbol, a load arrow and their labels, and all
     // of those hang off it in pixels rather than in kilometres, so the margin
@@ -1601,66 +1643,6 @@ function fit() {
     cam.s = Math.min(cam.w / (x1 - x0 + 40), cam.h / (y1 - y0 + 40));
   }
 }
-// Framing a diorama is not framing a rectangle: the plinth projects to a
-// diamond and the hills push its top edge up by an amount that depends on the
-// scale being solved for. So measure the projection at a trial scale, take the
-// ratio, then recentre with a screen offset, which is what ox and oy are for.
-// Two things to frame, and not the same one. The mesh has to fit top to
-// bottom, because that is where the hills and the plinth are. The content has
-// to fit side to side. They differ because the network runs down the
-// diamond's diagonal: the diamond's left and right corners then hold nothing
-// but plinth, and framing the whole of it left the two buses spanning 530 px
-// of a 1060 px canvas with scenery either side. So the corners are allowed to
-// run off the edges, and the scale is whichever of the two rules binds first.
-function fit3() {
-  const T = TG, mx = Math.min(76, cam.w * 0.07), my = Math.min(30, cam.h * 0.035);
-  const mesh = [], con = [];
-  const X = i => T.x0 + i * TCELL, Y = j => T.y0 + j * TCELL;
-  for (let j = 0; j < T.ny; j += Math.max(1, (T.ny - 1) >> 3)) {
-    for (let i = 0; i < T.nx; i += Math.max(1, (T.nx - 1) >> 3)) {
-      mesh.push([X(i), Y(j), T.h[j * T.nx + i]]);
-      mesh.push([X(i), Y(j), T.lo - TDEEP]);
-    }
-  }
-  // A prop's own footprint, not just the spot it stands on. Framing the spots
-  // put half the coal plant off the left edge of a phone, because the hall
-  // reaches 5 km west of the point the label hangs from.
-  const near = (x, y, rx, ry, z) => {
-    const g = gz(x, y);
-    con.push([x - rx, y - ry, g], [x + rx, y + ry, g],
-      [x - rx, y + ry, g + z], [x + rx, y - ry, g + z]);
-  };
-  for (const t of SITE) {
-    con.push([t.x, t.y, gz(t.x, t.y) + LIFT]);
-    const n = t.gen.length;
-    t.gen.forEach((g, j) => {
-      const q = genSpot(t, j, n);
-      near(q[0], q[1], 6, 4, 10.5 * VK);                      // hall and stack
-    });
-    if (t.load > 0.01) {
-      const q = townSpot(t);
-      near(q[0], q[1], 9, 9, 2 * VK);                         // the whole town
-    }
-  }
-  const box = list => {
-    let ax = 1e9, bx = -1e9, ay = 1e9, by = -1e9;
-    for (const q of list) {
-      const r = iso(q[0], q[1], q[2]);
-      ax = Math.min(ax, r[0]); bx = Math.max(bx, r[0]);
-      ay = Math.min(ay, r[1]); by = Math.max(by, r[1]);
-    }
-    return [ax, bx, ay, by];
-  };
-  cam.s = 1; cam.ox = cam.oy = 0;
-  const m0 = box(mesh), c0 = box(con.length ? con : mesh);
-  // iso() adds the canvas centre, so the spans are what matter, not the values
-  cam.s = Math.max(0.2, Math.min(60,
-    Math.min((cam.w - 2 * mx) / Math.max(c0[1] - c0[0], 1e-6),
-      (cam.h - 2 * my) / Math.max(m0[3] - m0[2], 1e-6))));
-  const m1 = box(mesh), c1 = box(con.length ? con : mesh);
-  cam.ox = cam.w / 2 - (c1[0] + c1[1]) / 2;           // content, left to right
-  cam.oy = cam.h / 2 - (m1[2] + m1[3]) / 2;           // the model, top to bottom
-}
 let touched = false;              // has the reader moved the view by hand?
 function resize() {
   const r = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
@@ -1679,9 +1661,6 @@ let NET = null, SITE = [], SITE_OF_BUS = [], TOY = false;
 function setNet(net) {
   NET = net;
   TOY = !!net.toy;
-  D3 = !!net.terrain;
-  TG = null;
-  if (D3) buildTerrain(net);
   SITE = net.subs.map((s, i) => ({ i: i, n: s.n, x: s.x, y: s.y, bus: [], load: 0, gen: [], cap: 0 }));
   net.buses.forEach((b, i) => { SITE[b.sub].bus.push(i); SITE[b.sub].load += b.load; });
   net.gens.forEach((g, i) => { const t = SITE[net.buses[g.bus].sub]; t.gen.push(i); t.cap += g.pmax; });
@@ -1695,317 +1674,6 @@ const FUEL = {
 };
 const FUEL_ORDER = ['hydro', 'solar', 'wind', 'nuclear', 'coal', 'ng'];
 
-// ------------------------------------------------------------ the ground --
-// Invented, and it says so. No network on this page has a geography, and
-// nothing here is read by the model: what sets a price is reactance and a
-// line's rating, not where a hill is. It is a diorama for a lesson that talks
-// about a coalfield and a city, built the way `oahu/` builds its island, by
-// hand rather than by sharing code, because the two pages share none.
-// km: a cell, the margin, the plinth. The margin is what the props need and no
-// more, 15 km out from the bus plus the hall itself: the diamond's own corners
-// are no longer framed, so paying for them in ground was paying twice.
-const TCELL = 1.6, TPAD = 21, TDEEP = 0.22;
-let TG = null;
-function hNoise(x, y) {
-  return Math.sin(x * 0.047 + 0.7) * Math.cos(y * 0.039 - 1.3)
-    + Math.sin(x * 0.101 - 2.1) * Math.cos(y * 0.086 + 0.4) * 0.45
-    + Math.sin((x + y) * 0.030 + 2.6) * 0.5
-    + Math.sin((x - y) * 0.071 - 0.9) * 0.3;
-}
-const hRaw = (x, y) => Math.max(0.03, hNoise(x, y) * 0.34 + 0.40);
-function buildTerrain(net) {
-  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-  for (const t of net.subs) {
-    x0 = Math.min(x0, t.x); x1 = Math.max(x1, t.x);
-    y0 = Math.min(y0, t.y); y1 = Math.max(y1, t.y);
-  }
-  x0 -= TPAD; x1 += TPAD; y0 -= TPAD; y1 += TPAD;
-  const nx = Math.round((x1 - x0) / TCELL) + 1, ny = Math.round((y1 - y0) / TCELL) + 1;
-  const h = new Float32Array(nx * ny);
-  for (let j = 0; j < ny; j++) {
-    for (let i = 0; i < nx; i++) h[j * nx + i] = hRaw(x0 + i * TCELL, y0 + j * TCELL);
-  }
-  // A substation is built on ground somebody levelled, and a plant standing on
-  // a 1 in 2 slope looks like a mistake. Ease each site's own patch flat.
-  for (const t of net.subs) {
-    const z = hRaw(t.x, t.y), r = 13;
-    const ia = Math.max(0, Math.floor((t.x - r - x0) / TCELL));
-    const ib = Math.min(nx - 1, Math.ceil((t.x + r - x0) / TCELL));
-    const ja = Math.max(0, Math.floor((t.y - r - y0) / TCELL));
-    const jb = Math.min(ny - 1, Math.ceil((t.y + r - y0) / TCELL));
-    for (let j = ja; j <= jb; j++) {
-      for (let i = ia; i <= ib; i++) {
-        const d = Math.hypot(x0 + i * TCELL - t.x, y0 + j * TCELL - t.y);
-        if (d >= r) continue;
-        const w = 0.5 * (1 + Math.cos(Math.PI * d / r));
-        const k = j * nx + i;
-        h[k] = h[k] * (1 - w) + z * w;
-      }
-    }
-  }
-  // Light a 2 km cell by its own gradient and the slopes come out as speckle,
-  // because the sampling noise is as big as the landform. Blur the normals,
-  // not the geometry: the mesh keeps h, the shading reads hs.
-  let hs = h;
-  for (let pass = 0; pass < 2; pass++) {
-    const o = hs, n = new Float32Array(nx * ny);
-    for (let j = 0; j < ny; j++) {
-      for (let i = 0; i < nx; i++) {
-        let t = 0, c = 0;
-        for (let b = -1; b <= 1; b++) {
-          for (let a = -1; a <= 1; a++) {
-            const u = i + a, v = j + b;
-            if (u < 0 || v < 0 || u >= nx || v >= ny) continue;
-            t += o[v * nx + u]; c++;
-          }
-        }
-        n[j * nx + i] = t / c;
-      }
-    }
-    hs = n;
-  }
-  let lo = 1e9, hi = -1e9;
-  for (let k = 0; k < h.length; k++) { lo = Math.min(lo, h[k]); hi = Math.max(hi, h[k]); }
-  TG = { x0: x0, y0: y0, nx: nx, ny: ny, h: h, hs: hs, lo: lo, hi: hi };
-}
-function gz(x, y) {
-  if (!TG) return 0;
-  const u = (x - TG.x0) / TCELL, v = (y - TG.y0) / TCELL;
-  const i = Math.max(0, Math.min(TG.nx - 2, Math.floor(u)));
-  const j = Math.max(0, Math.min(TG.ny - 2, Math.floor(v)));
-  const fu = Math.max(0, Math.min(1, u - i)), fv = Math.max(0, Math.min(1, v - j));
-  const H = TG.h, n = TG.nx;
-  return (H[j * n + i] * (1 - fu) + H[j * n + i + 1] * fu) * (1 - fv)
-    + (H[(j + 1) * n + i] * (1 - fu) + H[(j + 1) * n + i + 1] * fu) * fv;
-}
-// One colour, lit. Bands of colour by height came first and were a mistake
-// here: oahu can afford them because a 327 m cell makes a contour read as
-// landform, but at this size the band edges came out as sawtooth terraces
-// louder than the hills they were drawn on. So the relief is carried by the
-// light alone, like a clay model, with height folded into the same ramp
-// rather than given edges of its own. Precomputed: one lookup per cell.
-const LAND_L = '#c3cdb6', LAND_D = '#2d3f3c';
-// Nine steps of light terraced a smooth landscape into contour stripes, which
-// is the same mistake as the colour bands wearing a different hat. The run of
-// equal cells still merges, so the only cost of a finer ramp is a few more
-// runs a row.
-const LITE = 28;
-function shade(hex, k) {
-  const v = parseInt(hex.slice(1), 16);
-  const f = c => Math.max(0, Math.min(255,
-    Math.round(k > 1 ? c + (255 - c) * (k - 1) : c * k)));
-  return 'rgb(' + f(v >> 16) + ',' + f((v >> 8) & 255) + ',' + f(v & 255) + ')';
-}
-let TCOL = null, TCOLDark = null;
-function tcols() {
-  const d = dark();
-  if (d ? TCOLDark : TCOL) return d ? TCOLDark : TCOL;
-  const out = [];
-  for (let q = 0; q < LITE; q++) {
-    out[q] = shade(d ? LAND_D : LAND_L, 0.76 + q / (LITE - 1) * 0.42);
-  }
-  if (d) TCOLDark = out; else TCOL = out;
-  return out;
-}
-function fillP(pts, col) {
-  ctx.beginPath();
-  ctx.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-  ctx.closePath();
-  ctx.fillStyle = col; ctx.fill();
-  ctx.strokeStyle = col; ctx.lineWidth = 0.7; ctx.stroke();   // hairline seams
-}
-// ------------------------------------------------------------ what stands --
-// Boxes on the ground, the way oahu draws its props: only the two side faces
-// turned toward the camera, each lit by a fixed sun, and a lid. Heights are
-// written in VK, which is a plan kilometre's worth of screen height, because
-// z goes through the same EXAG the terrain needs and a house given a real
-// kilometre would stand taller than the mountain.
-const VK = 1 / EXAG;
-// Nearer means larger v, and v rises with x and FALLS with y, so the camera
-// sits off toward +x and -y: the faces it can see are the one at max x and
-// the one at MIN y. Oahu's y runs the other way, and taking its two lines
-// unchanged drew the back of every box and gave both visible faces the same
-// shade, so the props came out as flat grey wedges. The sun's y term flips
-// with the axis for the same reason.
-const faceY3 = (y, d) => [y, -1];
-const faceX3 = (x, w) => [x + w, 1];
-const lightOf3 = (nx, ny) => 0.66 + 0.3 * Math.max(0, -0.55 * nx - 0.83 * ny);
-function box3(x, y, w, d, h, c, z) {
-  const fy = faceY3(y, d), fx = faceX3(x, w);
-  fillP([iso(x, fy[0], z), iso(x + w, fy[0], z),
-    iso(x + w, fy[0], z + h), iso(x, fy[0], z + h)], shade(c, lightOf3(0, fy[1])));
-  fillP([iso(fx[0], y, z), iso(fx[0], y + d, z),
-    iso(fx[0], y + d, z + h), iso(fx[0], y, z + h)], shade(c, lightOf3(fx[1], 0)));
-  fillP([iso(x, y, z + h), iso(x + w, y, z + h),
-    iso(x + w, y + d, z + h), iso(x, y + d, z + h)], shade(c, 1.07));
-}
-const CBODY = () => dark() ? '#53606a' : '#ddd7c9';
-const CROOF = () => dark() ? '#8a5048' : '#b4705c';   // terracotta: it reads as a house
-function house3(x, y, k) {
-  const w = 3.0 * k, d = 3.0 * k, h = 1.9 * k * VK, r = 1.3 * k * VK, z = gz(x, y);
-  const c = CBODY(), rf = CROOF();
-  box3(x, y, w, d, h, c, z);
-  const yf = y - 0.25, yb = y + d + 0.25;            // front is the smaller y
-  const mid = y + d / 2;
-  fillP([iso(x - .2, yb, z + h), iso(x + w + .2, yb, z + h),
-    iso(x + w + .2, mid, z + h + r), iso(x - .2, mid, z + h + r)], shade(rf, 0.8));
-  const fx = faceX3(x, w);
-  fillP([iso(fx[0], y, z + h), iso(fx[0], y + d, z + h),
-    iso(fx[0], mid, z + h + r)], shade(c, lightOf3(fx[1], 0) - 0.06));
-  fillP([iso(x - .2, yf, z + h), iso(x + w + .2, yf, z + h),
-    iso(x + w + .2, mid, z + h + r), iso(x - .2, mid, z + h + r)], rf);
-}
-// A station: a hall, and whatever stands on top of it says which fuel it is.
-function plant3(x, y, fuel) {
-  const z = gz(x, y), c = CBODY(), accent = FUEL[fuel] ? FUEL[fuel].c : c;
-  if (fuel === 'wind') {
-    for (let i = 0; i < 3; i++) {
-      const tx = x + (i - 1) * 5.2, ty = y - (i - 1) * 1.4, g = gz(tx, ty), hh = 7.4 * VK;
-      box3(tx, ty, 0.75, 0.75, hh, c, g);
-      const o = iso(tx + 0.37, ty + 0.37, g + hh);
-      ctx.strokeStyle = shade(accent, 0.9); ctx.lineWidth = 1.7; ctx.lineCap = 'round';
-      for (let b = 0; b < 3; b++) {
-        const a = -Math.PI / 2 + b * 2 * Math.PI / 3;
-        ctx.beginPath(); ctx.moveTo(o[0], o[1]);
-        ctx.lineTo(o[0] + Math.cos(a) * 9, o[1] + Math.sin(a) * 9); ctx.stroke();
-      }
-      ctx.lineCap = 'butt';
-    }
-    return;
-  }
-  // Centred on the spot, so the spot is also where a label can hang from.
-  const hx = x - 4.5, hy = y - 3;
-  box3(hx, hy, 9, 6, 2.5 * VK, c, z);                  // the hall
-  const stacks = fuel === 'coal' ? [[0.9, 0.7], [3.4, 0.7]] : [[1.2, 0.8]];
-  for (const q of stacks) {
-    const sx = hx + q[0], sy = hy + q[1], hh = 7.6 * VK;
-    box3(sx, sy, 1.25, 1.25, hh, c, z + 2.5 * VK);
-    box3(sx - 0.15, sy - 0.15, 1.55, 1.55, 0.8 * VK, accent, z + 2.5 * VK + hh - 0.8 * VK);
-  }
-  if (fuel !== 'coal') box3(hx + 6.2, hy + 3.6, 2.4, 2.4, 3.4 * VK, c, z);
-}
-// Where a thing stands, in the projection rather than in the world, so that
-// plants sit behind their substation and the town in front of it whatever
-// direction the network happens to run.
-function offProj(t, U, V) {
-  return [t.x + U * cYaw + V * sYaw, t.y + U * sYaw - V * cYaw];
-}
-// Plants stand behind their substation and the town in front of it, far
-// enough out that neither crowds the price disc or the name above it.
-const genSpot = (t, j, n) => offProj(t, (j - (n - 1) / 2) * 19, -21);
-const townSpot = t => offProj(t, 0, 23);
-function props() {
-  const list = [];
-  for (const t of SITE) {
-    const n = t.gen.length;
-    t.gen.forEach((g, j) => {
-      const q = genSpot(t, j, n), f = NET.gens[g].fuel;
-      list.push({ d: q[0] - q[1], go: () => plant3(q[0], q[1], f) });
-    });
-    if (t.load > 0.01) {
-      const c = townSpot(t);
-      const k = Math.max(3, Math.min(10, Math.round(t.load * S.load / 16)));
-      for (let i = 0; i < k; i++) {
-        const a = i * 2.39996, r = 1.6 + 3.6 * Math.sqrt(i);   // a steady scatter
-        const hx = c[0] + Math.cos(a) * r, hy = c[1] + Math.sin(a) * r;
-        const k = 0.82 + 0.36 * ((i * 0.6180339) % 1);         // not all one size
-        list.push({ d: hx - hy, go: () => house3(hx, hy, k) });
-      }
-    }
-  }
-  list.sort((a, b) => a.d - b.d);                      // back to front
-  for (const q of list) q.go();
-}
-
-// A span is a straight line only on a flat map. Over terrain it hangs between
-// two towers and is held clear of the ground beneath it, the same rule oahu
-// uses, so a conductor never dives into a hillside.
-const TOWER = 0.34, CLEAR = 0.19;
-function spanPts(a, b) {
-  if (!D3) return [toScr(a.x, a.y), toScr(b.x, b.y)];
-  const za = gz(a.x, a.y) + TOWER, zb = gz(b.x, b.y) + TOWER, out = [];
-  for (let i = 0; i <= 26; i++) {
-    const t = i / 26, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
-    out.push(iso(x, y, Math.max(za + (zb - za) * t, gz(x, y) + CLEAR)));
-  }
-  return out;
-}
-function pathOf(pts) {
-  ctx.beginPath();
-  ctx.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-}
-function pylons(a, b) {
-  const za = gz(a.x, a.y) + TOWER, zb = gz(b.x, b.y) + TOWER;
-  const km = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.round(km / 15));
-  ctx.strokeStyle = css('--mute'); ctx.lineWidth = 1.7; ctx.globalAlpha = 0.8;
-  for (let i = 1; i < n; i++) {
-    const t = i / n, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
-    const g = gz(x, y), z = Math.max(za + (zb - za) * t, g + CLEAR);
-    const f = iso(x, y, g), h = iso(x, y, z);
-    ctx.beginPath(); ctx.moveTo(f[0], f[1]); ctx.lineTo(h[0], h[1]); ctx.stroke();
-    ctx.beginPath();                                 // a crossarm, so it reads
-    ctx.moveTo(h[0] - 7, h[1] + 4); ctx.lineTo(h[0] + 7, h[1] + 4); ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
-}
-function ground() {
-  const T = TG, nx = T.nx, ny = T.ny, H = T.h, HS = T.hs, col = tcols();
-  const span = Math.max(1e-6, T.hi - T.lo);
-  const Lx = -0.41, Ly = 0.62, Lz = 0.67;
-  const X = i => T.x0 + i * TCELL, Y = j => T.y0 + j * TCELL;
-  // Back to front. v rises with x and falls with y, so near is low j, high i.
-  for (let j = ny - 2; j >= 0; j--) {
-    let ra = -1, rb = -1, key = -1;
-    const flush = () => {
-      if (ra < 0) return;
-      const pts = [];
-      for (let t = ra; t <= rb + 1; t++) pts.push(iso(X(t), Y(j), H[j * nx + t]));
-      for (let t = rb + 1; t >= ra; t--) pts.push(iso(X(t), Y(j + 1), H[(j + 1) * nx + t]));
-      fillP(pts, col[key]);
-      ra = -1;
-    };
-    for (let i = 0; i < nx - 1; i++) {
-      const k = j * nx + i;
-      const s00 = HS[k], s10 = HS[k + 1], s01 = HS[k + nx], s11 = HS[k + nx + 1];
-      // Light the relief that is drawn, not the relief that is modelled. The
-      // ground falls 0.9 km over 100, so its true normals are all but flat
-      // and the hills came out unshaded; EXAG is what the eye is being shown.
-      const gx = EXAG * (s10 + s11 - s00 - s01) / (2 * TCELL);
-      const gy = EXAG * (s01 + s11 - s00 - s10) / (2 * TCELL);
-      const m = Math.sqrt(gx * gx + gy * gy + 1);
-      const lit = (-gx * Lx - gy * Ly + Lz) / m;
-      const mean = (H[k] + H[k + 1] + H[k + nx] + H[k + nx + 1]) / 4;
-      const t = lit * 0.84 + (mean - T.lo) / span * 0.16;
-      const c = Math.max(0, Math.min(LITE - 1, Math.round(t * (LITE - 1))));
-      if (c !== key) { flush(); key = c; ra = i; }
-      rb = i;
-    }
-    flush();
-  }
-  // The plinth. Two of its four walls face the camera: the low-y edge and the
-  // high-x edge. Without them the mesh looks like a torn sheet.
-  const wall = shade(dark() ? '#1b2628' : '#b3b3a4', 1);
-  const wall2 = shade(dark() ? '#141d1f' : '#a3a396', 1);
-  const base = T.lo - TDEEP;
-  for (let i = 0; i < nx - 1; i++) {
-    fillP([iso(X(i), Y(0), H[i]), iso(X(i + 1), Y(0), H[i + 1]),
-      iso(X(i + 1), Y(0), base), iso(X(i), Y(0), base)], wall);
-  }
-  for (let j = 0; j < ny - 1; j++) {
-    const i = nx - 1;
-    fillP([iso(X(i), Y(j), H[j * nx + i]), iso(X(i), Y(j + 1), H[(j + 1) * nx + i]),
-      iso(X(i), Y(j + 1), base), iso(X(i), Y(j), base)], wall2);
-  }
-}
-
-// --------------------------------------------------- pictures of a place --
-// Only the small networks use these. A circle on a stub says "a generator is
-// here", which is correct and tells a reader nothing about the place; the
-// lesson talks about a coalfield, a wind farm and a city as places, so the
-// diagram should look like it is talking about the same things. They are
-// drawn at a fixed size in screen pixels, like every other toy label.
 function fuelGlyph(f, cx, cy, c) {
   ctx.save();
   ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
@@ -2106,12 +1774,44 @@ let half = 1;                      // half-range of the price colour scale
 let seenSites = new Set(), seenBr = new Set(), seenLoad = { lo: false, hi: false };
 let seenRen = false, everBound = false;
 let userRate = {}, userOut = [];
+let probed = false, quizPick = null;
+
+// The probe. A locational price is defined as what it costs the system to
+// serve one more megawatt at one bus, and until now the page only asserted
+// that. PR holds a second solve of the same case with exactly that one extra
+// megawatt, kept beside the base solve so the panel can show a before and an
+// after: the change in the cost of running the fleet is the price, to the
+// penny, and the reader watches the two numbers land on each other.
+// It is cleared by anything that changes the case, because a stale after is
+// worse than none.
+let PR = null;
+function probeAt(bus) {
+  const d = {}; d[bus] = 1;
+  PR = {
+    bus: bus,
+    S2: newSim({
+      load: S.load, ren: S.ren, net: NET, dload: d,
+      out: userOut.slice(), rate: Object.assign({}, userRate)
+    })
+  };
+  probed = true;
+}
+// Which bus a probe should land on. A toy names its buses; on the real case
+// the reader picks a substation, and a substation is several buses, so take
+// the one carrying the load, or its first.
+function probeBusOf(siteIdx) {
+  const t = SITE[siteIdx];
+  let best = t.bus[0], bl = -1;
+  for (const b of t.bus) if (NET.buses[b].load > bl) { bl = NET.buses[b].load; best = b; }
+  return best;
+}
 
 function rebuild(cfg) {
   const c = Object.assign({ load: 1, ren: 1, net: NET_SC }, cfg || {});
   c.out = userOut.slice();
   c.rate = Object.assign({}, userRate);
   if (c.net !== NET) setNet(c.net);
+  PR = null;
   S = newSim(c);
   after();
 }
@@ -2121,6 +1821,7 @@ function resolve() {                // same topology, cheap: reuse the factors
     const g = NET.gens[i], w = g.fuel === 'hydro' || g.fuel === 'solar' || g.fuel === 'wind';
     S.cap[i] = w ? g.pmax * S.ren : g.pmax;
   }
+  PR = null;
   solve(S);
   after();
 }
@@ -2144,19 +1845,17 @@ function after() {
 function draw() {
   ctx.clearRect(0, 0, cam.w, cam.h);
   ctx.fillStyle = css('--land'); ctx.fillRect(0, 0, cam.w, cam.h);
-  if (D3) { ground(); props(); }
   const inf = !!S.infeasible;
 
   // branches
   for (const k of S.F.live) {
     const a = NET.buses[NET.br[k][0]], b = NET.buses[NET.br[k][1]];
     if (a.sub === b.sub) continue;                  // a transformer inside one yard
-    const pts = spanPts(a, b), p = pts[0], q = pts[pts.length - 1];
+    const p = toScr(a.x, a.y), q = toScr(b.x, b.y);
     const l = inf ? 0 : loading(S, k);
     const bind = !inf && S.binding.indexOf(k) >= 0;
     const big = a.kv >= 300;
-    if (D3) pylons(a, b);
-    pathOf(pts);
+    ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
     ctx.lineWidth = TOY ? (bind ? 7 : 4) : (big ? 2.2 : 1) * (bind ? 2.4 : 1);
     ctx.strokeStyle = bind ? css('--bad') : loadColor(l);
     // 295 lines at one weight is a hairball. The 345 kV backbone carries the
@@ -2166,7 +1865,7 @@ function draw() {
     ctx.stroke();
     ctx.globalAlpha = 1;
     if (bind) {                                     // a full line gets a halo
-      pathOf(pts);
+      ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
       ctx.lineWidth = 9; ctx.strokeStyle = css('--bad'); ctx.globalAlpha = 0.17;
       ctx.stroke(); ctx.globalAlpha = 1;
     }
@@ -2213,6 +1912,12 @@ function draw() {
         ctx.globalAlpha = .9; ctx.stroke(); ctx.globalAlpha = 1;
       }
     }
+  }
+
+  if (PR && !TOY) {
+    const t = SITE[SITE_OF_BUS[PR.bus]], p = toScr(t.x, t.y);
+    ctx.beginPath(); ctx.arc(p[0], p[1], 11, 0, 7);
+    ctx.lineWidth = 2.5; ctx.strokeStyle = css('--acc'); ctx.stroke();
   }
 
   // A full line is the point of the page, and this one is 3 km long on a 250 km
@@ -2332,6 +2037,15 @@ function toyLabels(inf) {
     boxAt(Math.abs(f).toFixed(0) + ' of ' + S.rate[k].toFixed(0) + ' MW', mx, my,
       (bind ? '700 ' : '600 ') + '13px "Barlow Semi Condensed", sans-serif',
       bind ? css('--bad') : css('--ink'), bind ? css('--bad') : css('--line'), bind);
+    // While a probe is up, what matters is what moved. A full line that does
+    // not move is the whole reason the price went where it went.
+    if (PR && !PR.S2.infeasible) {
+      const dv = Math.abs(PR.S2.flow[k]) - Math.abs(f);
+      boxAt(Math.abs(dv) < 0.05 ? 'unchanged' : dMW(dv) + ' MW', mx, my + 19,
+        '700 11px "Barlow Semi Condensed", sans-serif',
+        Math.abs(dv) < 0.05 ? css('--mute') : css('--acc'),
+        Math.abs(dv) < 0.05 ? css('--line') : css('--acc'), true);
+    }
   }
   // What stands at each bus is drawn the way a one-line diagram draws it: a
   // generator hangs off the bus on a stub, demand is an arrow leaving it. The
@@ -2383,31 +2097,13 @@ function toyLabels(inf) {
     let slot = 0;
     const nextDir = () => dirs.length ? dirs[Math.min(slot++, dirs.length - 1)] : -Math.PI / 2;
 
-    // In the diorama the plant and the town are real things standing on the
-    // ground, so a label belongs under whichever one it describes. There is
-    // no stub to hang it from and no symbol to draw: the building is the
-    // symbol. On a flat network the stub and the glyph are still the only
-    // way to say what is here.
-    const ng = t.gen.length;
-    t.gen.forEach((g, j) => {
-      if (D3) {
-        const q = genSpot(t, j, ng), r = iso(q[0], q[1], gz(q[0], q[1]));
-        e.gen.push({ g: g, ux: 0, uy: 1, cx: r[0], cy: r[1] + 2 });
-        hold(r[0], r[1] - 16, 48, 44);
-        return;
-      }
+    t.gen.forEach(g => {
       const a = nextDir(), ux = Math.cos(a), uy = Math.sin(a);
       e.gen.push({ g: g, ux: ux, uy: uy, cx: p[0] + ux * 48, cy: p[1] + uy * 48 });
       hold(p[0] + ux * 48, p[1] + uy * 48, 34, 12);
     });
     if (t.load > 0.01) {
       const mw = t.load * S.load;
-      if (D3) {
-        const q = townSpot(t), r = iso(q[0], q[1], gz(q[0], q[1]));
-        e.load = { ux: 0, uy: 1, mw: mw, u: 0, tx: r[0], ty: r[1], sx: r[0], gy: r[1] + 8 };
-        hold(r[0], r[1] - 8, 62, 36);
-        continue;
-      }
       const a = nextDir(), ux = Math.cos(a), uy = Math.sin(a);
       const u = tight ? 5 : Math.max(5.5, Math.min(8, 4.4 + Math.sqrt(mw) * 0.33));
       const tx = p[0] + ux * 48, ty = p[1] + uy * 48;
@@ -2430,17 +2126,15 @@ function toyLabels(inf) {
 
     for (const q of e.gen) {
       const G = NET.gens[q.g], c = FUEL[G.fuel].c, cx = q.cx, cy = q.cy;
-      if (!D3) {
-        ctx.strokeStyle = c; ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(p[0] + q.ux * 17, p[1] + q.uy * 17);
-        ctx.lineTo(cx - q.ux * 15, cy - q.uy * 15);
-        ctx.stroke();
-        ctx.beginPath(); ctx.arc(cx, cy, 15, 0, 7);
-        ctx.fillStyle = css('--bg'); ctx.fill();
-        ctx.lineWidth = 2.2; ctx.stroke();
-        fuelGlyph(G.fuel, cx, cy, c);               // what kind of plant it is
-      }
+      ctx.strokeStyle = c; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(p[0] + q.ux * 17, p[1] + q.uy * 17);
+      ctx.lineTo(cx - q.ux * 15, cy - q.uy * 15);
+      ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, 15, 0, 7);
+      ctx.fillStyle = css('--bg'); ctx.fill();
+      ctx.lineWidth = 2.2; ctx.stroke();
+      fuelGlyph(G.fuel, cx, cy, c);                 // what kind of plant it is
       const mw = S.pg[q.g].toFixed(0), cap = S.cap[q.g].toFixed(0);
       const ask = '$' + (G.blk.length ? G.blk[0][1] : 0);
       // Shift the label along the stub as well as below it. A plant due right
@@ -2451,30 +2145,39 @@ function toyLabels(inf) {
       // half again the height to say it. Six buses on a phone is still too
       // much, so there the price comes off the diagram: it is in the hover
       // card and in the panel.
-      boxAt(tight ? G.type + ' ' + mw + '/' + cap + ' MW'
+      const ly = boxAt(tight ? G.type + ' ' + mw + '/' + cap + ' MW'
         : G.type + ', ' + mw + ' of ' + cap + ' MW at ' + ask,
         lx, cy + 30, '600 12px "Barlow Semi Condensed", sans-serif', c);
+      if (PR && !PR.S2.infeasible) {
+        const dv = PR.S2.pg[q.g] - S.pg[q.g];
+        if (Math.abs(dv) > 0.005)
+          boxAt('output ' + dMW(dv) + ' MW', lx, ly + 19,
+            '700 12px "Barlow Semi Condensed", sans-serif', css('--acc'), css('--acc'), true);
+      }
     }
 
     if (e.load) {
       const L = e.load, tx = L.tx, ty = L.ty;
-      if (!D3) {
-        ctx.strokeStyle = css('--ink'); ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(p[0] + L.ux * 17, p[1] + L.uy * 17);
-        ctx.lineTo(tx - L.ux * 12, ty - L.uy * 12);
-        ctx.stroke();
-        ctx.beginPath();                            // an arrow leaving the bus
-        ctx.moveTo(tx, ty);
-        ctx.lineTo(tx - L.ux * 13 - L.uy * 6.5, ty - L.uy * 13 + L.ux * 6.5);
-        ctx.lineTo(tx - L.ux * 13 + L.uy * 6.5, ty - L.uy * 13 - L.ux * 6.5);
-        ctx.closePath();
-        ctx.fillStyle = css('--ink'); ctx.fill();
-        skyline(L.sx, L.gy, L.u, css('--ink'));     // pointing into a town
-      }
+      ctx.strokeStyle = css('--ink'); ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(p[0] + L.ux * 17, p[1] + L.uy * 17);
+      ctx.lineTo(tx - L.ux * 12, ty - L.uy * 12);
+      ctx.stroke();
+      ctx.beginPath();                              // an arrow leaving the bus
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(tx - L.ux * 13 - L.uy * 6.5, ty - L.uy * 13 + L.ux * 6.5);
+      ctx.lineTo(tx - L.ux * 13 + L.uy * 6.5, ty - L.uy * 13 - L.ux * 6.5);
+      ctx.closePath();
+      ctx.fillStyle = css('--ink'); ctx.fill();
+      skyline(L.sx, L.gy, L.u, css('--ink'));       // pointing into a town
       boxAt('using ' + L.mw.toFixed(0) + ' MW', L.sx, L.gy + 18,
         '600 12px "Barlow Semi Condensed", sans-serif', css('--ink'));
     }
+  }
+  if (PR) {
+    const t = SITE[SITE_OF_BUS[PR.bus]], p = toScr(t.x, t.y);
+    boxAt('one more MW wanted here', p[0], p[1] + 34,
+      '700 13px "Barlow Semi Condensed", sans-serif', css('--acc'), css('--acc'), true);
   }
 }
 
@@ -2526,6 +2229,9 @@ function hcard(h, sx, sy) {
     html = '<b>' + s.n + '</b>'
       + row('Price', '$' + s.p.toFixed(2) + '/MWh')
       + (hi - lo > 0.5 ? row('across its buses', '$' + lo.toFixed(2) + ' to $' + hi.toFixed(2)) : '')
+      + (S.lamFree === undefined ? ''
+        : row('of which congestion', Math.abs(s.p - S.lamFree) < 0.005 ? 'none'
+          : signed(s.p - S.lamFree)))
       + (TOY ? '' : row('Compared with the system', (s.p >= S.lambda ? '+' : '') + (s.p - S.lambda).toFixed(2)))
       + (s.load > 0 ? row('Demand', s.load.toFixed(0) + ' MW') : '')
       + (s.gen.length ? row('Generating', mw.toFixed(0) + ' of ' + s.cap.toFixed(0) + ' MW') : '')
@@ -2547,8 +2253,144 @@ function hcard(h, sx, sy) {
 }
 const row = (k, v) => '<div><span>' + k + '</span><i>' + v + '</i></div>';
 
+// ------------------------------------------------- one more megawatt --
+// The centre of the page. Every other panel states what a price is; this one
+// asks the model and shows its working. Press it and the page solves the same
+// hour again with one extra megawatt of demand at one bus, then prints what
+// each unit had to do about it, what the full line could not do about it, and
+// what the hour cost before and after. The difference and the price sit next
+// to each other because they are the same number, which is the definition and
+// not a coincidence: tests/toy.js checks it on all three small networks.
+const brName = k => SITE[NET.buses[NET.br[k][0]].sub].n
+  + ' to ' + SITE[NET.buses[NET.br[k][1]].sub].n;
+const signed = v => (v < 0 ? '-$' : '+$') + Math.abs(v).toFixed(2);
+// Round first, then decide how many places to print. Testing v % 1 on the
+// raw number called 0.9999999 a fraction and wrote "+1.0" beside a "+1".
+const dMW = v => {
+  const r = Math.round(v * 10) / 10;
+  return (r > 0 ? '+' : '') + (Math.abs(r - Math.round(r)) > 1e-9 ? r.toFixed(1) : r.toFixed(0));
+};
+
+function probePanel(sh) {
+  $('probeSec').hidden = !sh.probe;
+  if (!sh.probe) return;
+  const el = $('probe');
+  if (S.infeasible) { el.innerHTML = '<p class="phint">No dispatch to add to.</p>'; return; }
+  if (!PR) {
+    let h = '<p class="phint">Add one megawatt of demand at one bus, and watch what the whole '
+      + 'system has to do about it.</p>';
+    if (TOY) {
+      h += '<div class="pbtns">' + SITE.map(t => '<button type="button" data-b="'
+        + probeBusOf(t.i) + '">+1 MW at ' + t.n + '</button>').join('') + '</div>';
+    } else if (sel && sel.t === 'site') {
+      h += '<div class="pbtns"><button type="button" data-b="' + probeBusOf(sel.i)
+        + '">+1 MW at ' + SITE[sel.i].n + '</button></div>';
+    } else {
+      h += '<p class="phint">Pick a substation on the map first.</p>';
+    }
+    el.innerHTML = h;
+    el.querySelectorAll('button[data-b]').forEach(b =>
+      b.onclick = () => { probeAt(+b.dataset.b); refresh(); });
+    return;
+  }
+  const A = S, B = PR.S2, bn = NET.buses[PR.bus].n;
+  if (B.infeasible) {
+    el.innerHTML = '<p class="phint">One more megawatt at <b>' + bn + '</b> has no answer at all: '
+      + 'there is nothing left anywhere that could serve it. That is what an infinite price means.'
+      + '</p><button type="button" class="pback">Take it back</button>';
+  } else {
+    // the units that moved, the biggest mover first
+    const gm = [];
+    for (let i = 0; i < NET.gens.length; i++) {
+      const dv = B.pg[i] - A.pg[i];
+      if (Math.abs(dv) > 0.005) gm.push({ i: i, d: dv });
+    }
+    gm.sort((x, y) => Math.abs(y.d) - Math.abs(x.d));
+    let rows = '';
+    for (const g of gm.slice(0, 6)) {
+      const G = NET.gens[g.i];
+      rows += '<i>' + (TOY ? G.type : FUEL[G.fuel].n + ', ' + SITE[NET.buses[G.bus].sub].n) + '</i>'
+        + '<span>' + A.pg[g.i].toFixed(0) + ' &rarr; ' + B.pg[g.i].toFixed(0) + '</span>'
+        + '<em class="' + (g.d > 0 ? 'up' : 'dn') + '">' + dMW(g.d) + '</em>';
+    }
+    if (!gm.length) rows += '<i>Nothing moved</i><span></span><em class="no">--</em>';
+    // and the line that would not let them. This row is the lesson: a full
+    // line carries exactly what it carried, so the cheap unit behind it is
+    // not available however much is wanted.
+    for (const k of A.binding.slice(0, 3)) {
+      rows += '<i>' + brName(k) + '</i><span>' + Math.abs(A.flow[k]).toFixed(0) + ' &rarr; '
+        + Math.abs(B.flow[k]).toFixed(0) + '</span><em class="no">still full</em>';
+    }
+    const dc = B.varcost - A.varcost, lmp = A.lmp[PR.bus];
+    const agree = Math.abs(dc - lmp) < 0.015;
+    el.innerHTML = '<p class="phint">One more megawatt at <b>' + bn + '</b>:</p>'
+      + '<div class="ptab">' + rows + '</div>'
+      + '<div class="ptab psum"><i>Cost of running the fleet</i><span>$' + fmt(A.varcost)
+      + ' &rarr; $' + fmt(B.varcost) + '</span><em class="' + (dc < 0 ? 'dn' : 'up') + '">'
+      + signed(dc) + '</em></div>'
+      + '<div class="pmatch"><b>' + signed(dc).replace('+', '') + ' = $' + lmp.toFixed(2) + '</b>'
+      + '<small>' + (agree
+        ? 'The hour got ' + signed(dc).replace('+$', '$') + ' dearer and the price at ' + bn
+          + ' is $' + lmp.toFixed(2) + '. The same number, every time, because that is what a '
+          + 'price here means: what one more megawatt at this bus costs the whole system.'
+        : 'These differ by ' + signed(dc - lmp) + ', which happens when one more megawatt is '
+          + 'enough to run a unit past the end of a cost block. A price is the slope at a point, '
+          + 'and a whole megawatt is not quite a point.') + '</small></div>'
+      + '<button type="button" class="pback">Take it back</button>';
+  }
+  el.querySelector('.pback').onclick = () => { PR = null; refresh(); };
+}
+
+// ------------------------------------------------- energy and congestion --
+// Every price on the page splits in two, and the split is against the price
+// that would hold if no line were ever full, which the solver already has:
+// its first pass carries no line rows at all. Splitting against the reference
+// bus instead is the textbook habit and it is useless here, because the
+// reference is an arbitrary choice and on two buses it reports minus thirty
+// dollars of congestion at a coalfield where nothing is congested.
+function splitPanel(sh) {
+  $('splitSec').hidden = !sh.split;
+  if (!sh.split) return;
+  const el = $('split');
+  if (S.infeasible || S.lamFree === undefined) { el.innerHTML = ''; return; }
+  const list = TOY ? SITE.slice()
+    : (sel && sel.t === 'site' ? [SITE[sel.i]] : []);
+  if (!list.length) { el.innerHTML = '<p class="phint">Pick a substation on the map.</p>'; return; }
+  let h = '<div class="spl"><span class="hd">Bus</span><span class="hd">Energy</span>'
+    + '<span class="hd">Congestion</span><span class="hd">Price</span>';
+  for (const t of list) {
+    const cg = t.p - S.lamFree;
+    h += '<i>' + t.n + '</i><span>$' + S.lamFree.toFixed(2) + '</span>'
+      + '<span' + (Math.abs(cg) > 0.005 ? ' class="cg"' : '') + '>'
+      + (Math.abs(cg) < 0.005 ? '--' : signed(cg)) + '</span>'
+      + '<b>$' + t.p.toFixed(2) + '</b>';
+  }
+  h += '</div><p class="phint" style="margin:8px 0 0">Energy is what a megawatt would cost '
+    + 'anywhere if no line were full. Everything above it is the grid getting in the way.</p>';
+  el.innerHTML = h;
+}
+
+// ----------------------------------------------------------- the guess --
+// The one place on the page that asks before it tells. A reader who has just
+// learned the two-bus answer will say fifty, and being wrong is what makes
+// the triangle stick; being told is not.
+function quizHTML(q) {
+  let h = '<div class="quiz"><p>' + q.q + '</p><div class="qb">';
+  q.opts.forEach((o, i) => {
+    const cls = quizPick === null ? ''
+      : o.ok ? ' class="ok"' : quizPick === i ? ' class="no"' : '';
+    h += '<button type="button" data-q="' + i + '"' + cls + '>' + o.t + '</button>';
+  });
+  h += '</div>';
+  if (quizPick !== null) h += '<div class="qv">'
+    + (q.opts[quizPick].ok ? '<b>Yes.</b> ' : '<b>Not that one.</b> ') + q.after + '</div>';
+  return h + '</div>';
+}
+
 // ----------------------------------------------------------- side panels --
 function panels() {
+  const shp = STEPS[cur].show || SHOW_ALL;
+  probePanel(shp); splitPanel(shp);
   // the stack: what is running, cheapest fuel first
   const st = $('stack');
   if (S.infeasible) { st.innerHTML = noAnswer(); }
@@ -2608,6 +2450,10 @@ function panels() {
     for (const g of s.gen) { mw += S.pg[g]; cap += S.cap[g]; }
     d.innerHTML = '<h3>' + s.n + '</h3><div class="kv">'
       + kv('Price here', '$' + s.p.toFixed(2) + '/MWh')
+      + (S.lamFree === undefined ? ''
+        : kv('Energy', '$' + S.lamFree.toFixed(2) + '/MWh')
+          + kv('Congestion', Math.abs(s.p - S.lamFree) < 0.005 ? 'none'
+            : signed(s.p - S.lamFree) + '/MWh'))
       + (TOY ? '' : kv('The system price', '$' + S.lambda.toFixed(2) + '/MWh')
         + kv('Difference', (s.p >= S.lambda ? '+$' : '-$') + Math.abs(s.p - S.lambda).toFixed(2)))
       + (s.load ? kv('Demand', s.load.toFixed(0) + ' MW, costing $' + fmt(s.load * s.p)) : '')
@@ -2651,11 +2497,9 @@ const HINT_MOVE = '<span class="g-fine">Drag to pan, scroll to zoom. Point at a 
 function legend() {
   // On a small network the symbols hanging off each bus are the point, so the
   // hint has to say what they mean. On 500 buses there are no symbols to read.
-  $('legHint').innerHTML = (D3
-    ? 'The buildings are the power stations, the houses are the demand. '
-    : TOY
-      ? 'A circle on a stub is a power station. An arrow leaving a bus is demand. '
-      : 'A coloured ring means a power station. ') + HINT_MOVE;
+  $('legHint').innerHTML = (TOY
+    ? 'A circle on a stub is a power station. An arrow leaving a bus is demand. '
+    : 'A coloured ring means a power station. ') + HINT_MOVE;
   if (S.infeasible) {
     $('legTitle').textContent = 'No price';
     $('ramp').style.background = css('--soft');
@@ -2702,7 +2546,8 @@ const NAME_A = NET_SC.subs[SITE_A].n, NAME_B = NET_SC.subs[SITE_B].n;
 // Each step says what it shows. The page starts nearly bare and grows: four
 // header numbers, two sliders and two panels on screen at step 1 is more than
 // anyone can read, and none of them mean anything yet.
-const SHOW_ALL = { lam: 1, spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1, wx: 1 };
+const SHOW_ALL = { lam: 1, spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1, wx: 1,
+  probe: 1, split: 1 };
 function det(q, a) { return '<details><summary>' + q + '</summary>' + a + '</details>'; }
 
 // Each step says which network it runs on and what it shows. The lesson walks
@@ -2712,28 +2557,38 @@ function det(q, a) { return '<details><summary>' + q + '</summary>' + a + '</det
 const STEPS = [
   // ---- two buses ----------------------------------------------------------
   {
-    t: 'One line, one price', set: { net: NET_2, load: 0.40 },
-    show: { spread: 1 },
+    t: 'Why electricity has a price', set: { net: NET_2, load: 0.40 },
+    show: { spread: 1, dem: 1 },
     body: '<p>A coalfield that will sell power for $20 a megawatt hour, a city that needs 48 of '
       + 'them tonight, and one line between. The city has a gas plant of its own, but it charges '
       + '$50, so it stays off.</p>'
-      + '<p>Everybody pays $20: what the last megawatt cost to make.</p>'
-      + det('Why the last one, and not the average?',
-        '<p>A price answers one question: what would one more megawatt cost? That is whatever the '
-        + 'next generator in line charges. Everyone is paid it, including plants that cost less, '
-        + 'which is how they earn back what they cost to build. A system that paid each generator '
-        + 'its own running cost would never get anything built.</p>'),
-    task: '<span class="g-fine">Point at</span><span class="g-coarse">Tap</span> the coalfield and '
-      + 'then the city. Same price at both.',
-    done: () => seenSites.size >= 2
+      + '<p>Electricity cannot be stored, so what is made and what is used have to match every '
+      + 'second. Somebody has to choose which plants run, and they run cheapest first. Everyone '
+      + 'running is paid what the <b>last</b> megawatt cost, which tonight is $20 at both ends of '
+      + 'the line.</p>'
+      + det('Why pay the cheap plant more than it costs?',
+        '<p>Because paying each generator its own running cost does not work. A plant would then '
+        + 'never earn back what it cost to build, and nobody would build one. The gap between '
+        + 'what a cheap plant is paid and what it spends on fuel is not a windfall, it is the '
+        + 'only thing paying for the plant.</p>'
+        + '<p>It also settles how to bid. If the price everyone gets is set by somebody else, '
+        + 'your best move is to offer your real cost: bid above it and you are passed over in '
+        + 'hours you would have been glad to run, bid below it and you are made to run in hours '
+        + 'that lose you money. That is why an operator who knows nobody\'s costs can still get '
+        + 'the cheapest plants to run.</p>'),
+    task: 'Drag demand up until the two ends of the line stop agreeing on the price. Then notice '
+      + 'that the coalfield still has well over 100 MW it has not sold.',
+    done: () => !S.infeasible && S.binding.length > 0
   },
   {
-    t: 'The line fills', set: { net: NET_2, load: 1.0 },
-    show: { spread: 1, rent: 1, bind: 1, money: 1, dem: 1 },
-    body: '<p>Turn demand up to 120 MW. The line tops out at 60, so the coalfield can deliver only '
-      + '60 however cheap it is, and the city\'s gas plant has to make the other 60.</p>'
-      + '<p>Two prices now: $20 behind the line, $50 in front of it. The city pays what its own '
-      + 'dearest plant charges. Hold on to that number.</p>'
+    t: 'The wire is the reason', set: { net: NET_2, load: 1.0 },
+    show: { spread: 1, rent: 1, bind: 1, money: 1, dem: 1, split: 1 },
+    body: '<p>At 120 MW the line tops out at 60, so the coalfield can deliver only 60 however '
+      + 'cheap it is and however much it has left, and the city\'s gas plant has to make the '
+      + 'other 60.</p>'
+      + '<p>Two prices now: $20 behind the line, $50 in front of it. A price belongs to a place, '
+      + 'which is what the <b>L</b> in LMP is for. The city pays what its own dearest plant '
+      + 'charges. Hold on to that number.</p>'
       + det('The money no longer adds up, and that is correct',
         '<p>The city pays 120 x $50 = $6,000. The generators are paid the price where they stand, '
         + '60 x $20 plus 60 x $50 = $4,200. The $1,800 between them is the <b>congestion rent</b>, '
@@ -2741,6 +2596,24 @@ const STEPS = [
         + 'exactly what the line is worth, $30 a megawatt hour, times the 60 MW it carries.</p>'),
     task: 'Drag demand to 100% and read the price at each end of the line.',
     done: () => S.load >= 0.99 && !S.infeasible && S.binding.length > 0
+  },
+  {
+    t: 'Make the model prove it', set: { net: NET_2, load: 1.0 },
+    show: { spread: 1, bind: 1, money: 1, probe: 1, split: 1 },
+    body: '<p>So far this page has told you the prices. Now make it show its working.</p>'
+      + '<p>A price at a bus is defined as one thing: what it costs the whole system to serve '
+      + '<b>one more megawatt there</b>. The panel below adds one and solves the hour again from '
+      + 'scratch.</p>'
+      + det('Why the two ends answer differently',
+        '<p>One more megawatt at the coalfield is easy. Coal makes one more and the load is '
+        + 'standing next to it, so nothing has to cross anything. $20.</p>'
+        + '<p>One more megawatt in the city is not. Coal is 30 dollars cheaper and has 140 MW '
+        + 'spare, but every megawatt it sends has to cross a line already at 60 of 60. So coal '
+        + 'cannot help at any price, gas makes it instead, and the city pays $50. The line is '
+        + 'not a detail of the delivery. It is what sets the number.</p>'),
+    task: 'Press both buttons, one after the other. Watch which plant moves, watch the full '
+      + 'line fail to move, and watch the change in cost land on the price.',
+    done: () => probed
   },
   // ---- three buses --------------------------------------------------------
   {
@@ -2761,33 +2634,48 @@ const STEPS = [
     done: () => seenBr.size >= 2
   },
   {
-    t: 'The same dispatch, a different price', set: { net: NET_3, load: 1.0 },
-    show: { spread: 1, rent: 1, bind: 1, money: 1, dem: 1 },
-    body: '<p>Turn demand back up to 120 MW. Compare it with two steps ago: the coalfield is held '
-      + 'to 60, the gas plant makes 60, the full line carries 60. <b>Exactly the same dispatch.</b></p>'
-      + '<p>And the city pays $80, not $50. More than either generator on the system charges. The '
-      + 'only thing that changed is that the power now has somewhere else to go.</p>'
-      + det('Where the $80 comes from',
-        '<p>Ask what one more megawatt in the city costs. You cannot just turn the gas plant up, '
-        + 'because a third of its output also lands on the line that is full. The only way to get '
-        + 'one more megawatt there without overloading anything is to add 2 MW of gas and take '
-        + 'away 1 MW of coal, which cancels on the full line and nets one megawatt delivered. '
-        + 'That costs 2 x $50 minus $20, which is $80.</p>'
-        + '<p>The congestion rent has gone from $1,800 to $5,400 for the same reason: the line is '
-        + 'worth $90 a megawatt hour now instead of $30.</p>'),
-    task: 'Drag demand to 100%, then point at all three buses.',
-    done: () => S.load >= 0.99 && seenSites.size >= 3
+    t: 'What will the city pay?', set: { net: NET_3, load: 1.0 },
+    show: { spread: 1, rent: 1, bind: 1, money: 1, dem: 1, probe: 1, split: 1 },
+    body: '<p>Demand is back at 120 MW. Compare it with the two-bus grid three steps ago: the '
+      + 'coalfield is held to 60, the gas plant makes 60, the full line carries 60. '
+      + '<b>Exactly the same dispatch.</b></p>'
+      + '<p>Before you look at the city, commit to an answer.</p>',
+    quiz: {
+      q: 'Coal charges $20 and gas charges $50. The dispatch is identical to the two-bus case. '
+        + 'What does the city pay?',
+      opts: [
+        { t: '$20, what the cheapest plant charges' },
+        { t: '$50, what the dearest plant charges' },
+        { t: '$80, more than either of them charges', ok: 1 },
+        { t: 'Somewhere in between, about $35' }
+      ],
+      after: 'The city pays <b>$80</b>, which is more than any generator on this system charges '
+        + 'and more than any of them is paid. Nothing about the dispatch changed from the two-bus '
+        + 'case. The only thing that changed is that the power now has somewhere else to go.'
+    },
+    after: det('Where the $80 comes from',
+      '<p>Ask what one more megawatt in the city costs. You cannot just turn the gas plant up, '
+      + 'because a third of its output also lands on the line that is full. The only way to get '
+      + 'one more megawatt there without overloading anything is to add 2 MW of gas and take '
+      + 'away 1 MW of coal, which cancels on the full line and nets one megawatt delivered. '
+      + 'That costs 2 x $50 minus $20, which is $80.</p>'
+      + '<p>The congestion rent has gone from $1,800 to $5,400 for the same reason: the line is '
+      + 'worth $90 a megawatt hour now instead of $30. Press the button and watch it happen.</p>'),
+    task: 'Answer, then press +1 MW at the City. Watch the coalfield turn <b>down</b> while '
+      + 'demand goes up.',
+    done: () => quizPick !== null && probed
   },
   // ---- six buses ----------------------------------------------------------
   {
     t: 'The same thing, bigger', set: { net: NET_6, load: 1.0 },
-    show: { spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1 },
+    show: { spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1, split: 1 },
     body: '<p>The same triangle, with a wind farm, a second town and a junction hung off it. The '
       + 'coalfield line still fills, and so does one more, which is the next step.</p>'
       + '<p>Look at the junction. Nothing is generated there and nothing is consumed there, and it '
       + 'still has a price of its own, between the others. A price is a property of a place on the '
       + 'network, not of anything standing on it.</p>',
-    task: 'Point at the junction.',
+    task: 'Point at the junction, then read its row in the panel: a little energy, a little '
+      + 'congestion.',
     done: () => seenSites.size >= 1 && [...seenSites].some(i => SITE[i].n === 'Junction')
   },
   {
@@ -2802,7 +2690,8 @@ const STEPS = [
   },
   {
     t: 'Build a bigger line', set: { net: NET_6, load: 1.0 },
-    help: 'Show me the line', show: { spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1, wx: 1 },
+    help: 'Show me the line',
+    show: { spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1, wx: 1, split: 1 },
     body: '<p>Select the full coalfield line and make it bigger. The city falls from $86 to about '
       + '$27, which is what you would hope for.</p>'
       + '<p>Now look at the town. It went up, from $38 to about $73, because a different line is '
@@ -2825,18 +2714,21 @@ const STEPS = [
   },
   {
     t: 'One line, five hundred prices', set: { net: NET_SC, load: 1.0 },
-    help: 'Show me the line', show: { lam: 1, spread: 1, bind: 1, stack: 1, dem: 1 },
+    help: 'Show me the line',
+    show: { lam: 1, spread: 1, bind: 1, stack: 1, dem: 1, probe: 1, split: 1 },
     body: '<p>At full demand one 138 kV line near Rock Hill fills up, and that is enough to give '
       + 'every bus in the state its own price, from $4.54 to $39.24.</p>'
-      + '<p>It is the triangle again. The only difference is that you cannot count the paths any '
-      + 'more.</p>',
-    task: 'Find the cheapest and the dearest substation. They are ' + NAME_A + ' and ' + NAME_B
-      + ', at the two ends of the full line.',
-    done: () => seenSites.has(SITE_A) && seenSites.has(SITE_B)
+      + '<p>It is the triangle again, and the probe still works: pick a substation and ask what '
+      + 'one more megawatt there would cost. The answer is still the price, to the penny, on a '
+      + 'network nobody could do by hand.</p>',
+    task: 'Select ' + NAME_A + ' and ask for one more megawatt. Then do the same at ' + NAME_B
+      + ', at the other end of the full line.',
+    done: () => probed && seenSites.has(SITE_A) && seenSites.has(SITE_B)
   },
   {
     t: 'The cheap plant that has to stop', set: { net: NET_SC, load: 1.0 },
-    help: 'Show me the line', show: { lam: 1, spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1 },
+    help: 'Show me the line',
+    show: { lam: 1, spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1 },
     body: '<p>Look at the stack. Coal is flat out and nuclear, less than half the price, is not: '
       + 'the nuclear units are behind the full line. Exactly what happened to the coalfield.</p>'
       + '<p>Demand pays $184,004 an hour and generators receive $172,004. The $11,999 between them '
@@ -2847,13 +2739,42 @@ const STEPS = [
     done: () => sel && sel.t === 'br' && S.binding.indexOf(sel.i) >= 0
   },
   {
+    t: 'What the price is for', set: { net: NET_SC, load: 1.0 },
+    help: 'Show me the line',
+    show: { lam: 1, spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1, probe: 1, split: 1 },
+    body: '<p>A price that changes with place is the only number in the system that points at '
+      + 'a map.</p>'
+      + '<p>Where it is high, a megawatt is worth more than it costs to make almost anywhere '
+      + 'else, so that is where a new plant or a battery earns the most. Where two ends of a line '
+      + 'differ by $35, that gap times the megawatts is what a bigger line would earn in every '
+      + 'hour it is full.</p>'
+      + det('So who decides to build it?',
+        '<p>Nobody, directly. The gap is published, every hour, at every bus, and anyone may act '
+        + 'on it: a developer siting a plant, a utility proposing a line, a data centre choosing '
+        + 'a county. That is the whole argument for pricing electricity by location rather than '
+        + 'averaging it away. An average price is a number about last year. These are a map of '
+        + 'where the grid is short, now, and this page has been computing it since step two.</p>')
+      + det('Who collects the congestion rent?',
+        '<p>Not the generators, and not the operator. It is paid out to whoever holds the '
+        + 'financial transmission rights over that path, which are sold at auction beforehand. '
+        + 'Holding one is how a generator stuck behind a constraint protects itself: it is paid '
+        + 'the low price at its own bus, and the right pays it the difference up to the price '
+        + 'where its customers are.</p>'
+        + '<p>Which is why the rent is worth measuring. It is the market putting a number on a '
+        + 'piece of steel that has not been built yet.</p>'),
+    task: 'Ask for one more megawatt at the dearest substation, then at the cheapest. The gap '
+      + 'between those two answers is what the grid is costing, in dollars, this hour.',
+    done: () => probed
+  },
+  {
     t: 'Your turn', set: { net: NET_SC, load: 1.0 },
     help: 'Show me the line', show: SHOW_ALL,
     body: '<p>Everything is switched on. Change the demand, change the weather, take lines out of '
-      + 'service by selecting them, and build the full one bigger.</p>'
-      + '<p>Widening it works once. Then the bottleneck jumps to another line out of the same '
-      + 'substation and stops moving, however much you spend, which is the same thing the six-bus '
-      + 'grid did and is most of why planning a grid is hard.</p>',
+      + 'service by selecting them, build the full one bigger, and ask any substation what one '
+      + 'more megawatt would cost.</p>'
+      + '<p>Widening the full line works once. Then the bottleneck jumps to another line out of '
+      + 'the same substation and stops moving, however much you spend, which is the same thing '
+      + 'the six-bus grid did and is most of why planning a grid is hard.</p>',
     task: 'Nothing to finish. Try to find a change that makes the spread larger instead of '
       + 'smaller.',
     done: () => true
@@ -2865,8 +2786,8 @@ function goStep(i) {
   const st = STEPS[cur];
   sel = null; hov = null;
   seenSites = new Set(); seenBr = new Set(); seenLoad = { lo: false, hi: false };
-  seenRen = false; everBound = false;
-  userRate = {}; userOut = [];
+  seenRen = false; everBound = false; probed = false; quizPick = null;
+  userRate = {}; userOut = []; PR = null;
   rebuild(st.set);
   fit(); touched = false;
   try { localStorage.setItem('gridtown-carolina-step', cur); } catch (e) {}
@@ -2878,6 +2799,8 @@ function render() {
   $('lesson').innerHTML =
     '<div class="step">Step ' + (cur + 1) + ' of ' + STEPS.length + '</div>'
     + '<h2>' + st.t + '</h2>' + st.body
+    + (st.quiz ? quizHTML(st.quiz) : '')
+    + (st.after && quizPick !== null ? st.after : '')
     + '<div class="task"><b>Try this</b>' + st.task + '</div>'
     + '<div class="nav">'
     + (cur > 0 ? '<button type="button" id="prevB">Back</button>' : '')
@@ -2913,6 +2836,8 @@ function render() {
     if (S.ren <= 0.6) seenRen = true;
     resolve(); refresh();
   };
+  $('lesson').querySelectorAll('button[data-q]').forEach(b =>
+    b.onclick = () => { if (quizPick === null) { quizPick = +b.dataset.q; render(); } });
   if (cur > 0) $('prevB').onclick = () => goStep(cur - 1);
   if ($('helpB')) $('helpB').onclick = () => showLine(S.binding[0]);
   $('nextB').onclick = () => goStep(cur === STEPS.length - 1 ? 0 : cur + 1);
@@ -2984,7 +2909,7 @@ $('ver').textContent = VERSION;
 $('helloGo').onclick = () => { $('hello').close(); try { localStorage.setItem('gridtown-carolina-hello', '1'); } catch (e) {} };
 
 addEventListener('resize', () => { resize(); if (!touched) fit(); draw(); });
-new MutationObserver(() => { cmap = {}; TCOL = TCOLDark = null; refresh(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+new MutationObserver(() => { cmap = {}; refresh(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
 resize(); fit();
 let start = 0;

@@ -43,7 +43,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 #lesson details p{font-size:14px;color:var(--mute);margin:7px 0 0}
 #moneySec{margin-top:11px}
 #lesson .task{border-left:3px solid var(--acc);background:var(--soft);padding:8px 11px;border-radius:0 8px 8px 0;margin:11px 0}
-#lesson .task b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--acc)}
+#lesson .task>b:first-child{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--acc)}
 .nav{display:flex;gap:8px;margin-top:12px}
 .nav .next{margin-left:auto;opacity:.55}
 .nav .next.ready{opacity:1;border-color:var(--acc);background:var(--acc);color:#fff}
@@ -66,6 +66,38 @@ h3.sec{margin:0 0 7px;font-size:12px;text-transform:uppercase;letter-spacing:.6p
 .money i{font-style:normal;color:var(--mute)}
 .money b{text-align:right;font-weight:600}
 .money .tot{border-top:1px solid var(--line);padding-top:3px;margin-top:3px}
+/* The probe. Its result is a before and after, so the table is three columns
+   and the change is the one that is coloured: the reader is being taught to
+   read a difference, not a level. */
+#probeSec,#splitSec{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:13px}
+.pbtns{display:flex;gap:7px;flex-wrap:wrap}
+.pbtns button{flex:1 1 90px;min-height:36px;font-size:14px;padding:0 10px}
+.phint{color:var(--mute);font-size:12.5px;margin:0 0 8px}
+.ptab{display:grid;grid-template-columns:1fr auto auto;gap:3px 10px;font-variant-numeric:tabular-nums;margin-top:4px}
+.ptab i{font-style:normal;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ptab span{text-align:right}
+.ptab em{font-style:normal;text-align:right;font-weight:600}
+.ptab em.up{color:var(--dear)}.ptab em.dn{color:var(--cheap)}.ptab em.no{color:var(--mute);font-weight:400}
+.psum{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line)}
+.pmatch{margin-top:9px;padding:8px 10px;border-radius:9px;background:var(--soft)}
+.pmatch b{display:block;font-size:17px;margin-bottom:2px}
+.pmatch small{color:var(--mute);font-size:12px;line-height:1.4;display:block}
+.pback{margin-top:9px;width:100%}
+.spl{display:grid;grid-template-columns:1fr auto auto auto;gap:3px 9px;font-variant-numeric:tabular-nums;font-size:12.5px;align-items:baseline}
+.spl i{font-style:normal;color:var(--mute)}
+.spl .hd{font-size:10.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.4px;text-align:right}
+.spl .hd:first-child{text-align:left}
+.spl span{text-align:right}
+.spl b{text-align:right;font-weight:600}
+.spl .cg{color:var(--dear)}
+/* The guess. It is the only place on the page that asks before it tells. */
+.quiz{margin:12px 0;padding:10px 12px;border:1px solid var(--acc);border-radius:10px}
+.quiz p{margin:0 0 3px;font-weight:600}
+.qb{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.qb button{text-align:left;min-height:36px}
+.qb button.ok{border-color:var(--good);background:color-mix(in srgb,var(--good) 18%,transparent)}
+.qb button.no{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
+.qv{margin-top:9px;font-size:13.5px}
 #det:empty{display:none}
 #det{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:13px}
 #det h3{margin:0 0 5px;font-size:15px}
@@ -124,6 +156,14 @@ dialog summary{cursor:pointer;font-weight:600;margin-top:10px}
   <aside id="side">
     <div id="sideTop">
       <section id="lesson" aria-live="polite"></section>
+      <section id="probeSec" hidden>
+        <h3 class="sec">Ask what one more megawatt costs</h3>
+        <div id="probe"></div>
+      </section>
+      <section id="splitSec" hidden>
+        <h3 class="sec">Where each price comes from</h3>
+        <div id="split"></div>
+      </section>
       <section id="det"></section>
     </div>
     <div id="sideBot">
@@ -143,9 +183,12 @@ dialog summary{cursor:pointer;font-weight:600;margin-top:10px}
   <p>Electricity has a price the way anything does: it costs what the next megawatt costs to make.
      Where there is room to spare that is one number for everybody. This page is about what happens
      when there is not room to spare.</p>
-  <p>It starts on three buses, small enough to work out with a pencil, grows to six, and ends on a
-     500-bus model of South Carolina. The same optimisation solves all three in your browser, every
-     time you move a slider. Eleven short steps, about twenty minutes.</p>
+  <p>It starts on two buses, small enough to work out with a pencil, grows to three and then six,
+     and ends on a 500-bus model of South Carolina. The same optimisation solves all four in your
+     browser, every time you move a slider. At any point you can add one megawatt of demand at one
+     bus and watch the whole system answer: that is what a price here means, and the page lets you
+     check it rather than asking you to take its word. Thirteen short steps, about twenty-five
+     minutes.</p>
   <div class="helloBtns">
     <button id="helloGo" type="button" autofocus>Start the lesson</button>
   </div>

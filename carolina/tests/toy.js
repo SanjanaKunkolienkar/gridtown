@@ -132,6 +132,63 @@ for (const [tag, cfg] of [['2-bus 40%', { net: NET_2, load: 0.4 }],
   eq(tag + ': rent equals sum of mu x limit', (T.payLoad - T.payGen) - rent, 0, 1e-6);
 }
 
+// -- the probe: a price IS a difference in cost -----------------------------
+// The page lets a reader add one megawatt at a bus and claims the change in
+// the cost of running the fleet is that bus's price. That is the definition
+// of an LMP, and it is the one thing on the page a reader is invited to
+// check, so it had better be exact. It is also where the energy-and-congestion
+// split comes from: lamFree is the price with no line limits at all.
+console.log('\nONE MORE MEGAWATT, the definition itself');
+function probe(net, load, bus) {
+  const A = newSim({ net: net, load: load });
+  const d = {}; d[bus] = 1;
+  const B = newSim({ net: net, load: load, dload: d });
+  return { d: B.varcost - A.varcost, lmp: A.lmp[bus], A: A, B: B };
+}
+for (const [tag, net, load, bus, want] of [
+  ['2-bus, at the coalfield', NET_2, 1, 0, 20],
+  ['2-bus, at the city', NET_2, 1, 1, 50],
+  ['3-bus, at the coalfield', NET_3, 1, 0, 20],
+  ['3-bus, at the gas plant', NET_3, 1, 1, 50],
+  ['3-bus, at the city', NET_3, 1, 2, 80],
+  ['6-bus, at the city', NET_6, 1, 2, 86],
+  ['6-bus, at the wind farm', NET_6, 1, 3, 0],
+  ['6-bus, at the junction', NET_6, 1, 4, 26]]) {
+  const r = probe(net, load, bus);
+  eq(tag + ': costs one more MW', r.d, want, 1e-6);
+  eq(tag + ': and that is the price', r.d - r.lmp, 0, 1e-9);
+}
+// The move the lesson's hardest step describes, in full: serving one more
+// megawatt in the city means two more from gas and one less from coal,
+// because that is the only combination the full line will carry.
+{
+  const r = probe(NET_3, 1, 2);
+  eq('3-bus +1 at city: coal turns DOWN by 1', r.B.pg[0] - r.A.pg[0], -1, 1e-9);
+  eq('3-bus +1 at city: gas turns up by 2', r.B.pg[1] - r.A.pg[1], 2, 1e-9);
+  eq('3-bus +1 at city: the full line does not move', r.B.flow[0] - r.A.flow[0], 0, 1e-9);
+}
+// Energy and congestion. The split is against the price with no line limits,
+// which is $20 on all three toys because coal is the cheapest unit and has
+// room; everything above that is the grid getting in the way.
+console.log('  energy and congestion');
+for (const [tag, net, bus, energy, cong] of [
+  ['2-bus coalfield', NET_2, 0, 20, 0],
+  ['2-bus city', NET_2, 1, 20, 30],
+  ['3-bus city', NET_3, 2, 20, 60],
+  ['6-bus city', NET_6, 2, 20, 66]]) {
+  const T = newSim({ net: net, load: 1 });
+  eq(tag + ': energy part', T.lamFree, energy, 1e-6);
+  eq(tag + ': congestion part', T.lmp[bus] - T.lamFree, cong, 1e-6);
+}
+// And a probe must leave the base case alone: dload is per-sim, not global.
+{
+  const A = newSim({ net: NET_3, load: 1 });
+  const before = A.lmp[2];
+  newSim({ net: NET_3, load: 1, dload: { 2: 1 } });
+  const C = newSim({ net: NET_3, load: 1 });
+  eq('a probe does not leak into the next solve', C.lmp[2] - before, 0, 1e-12);
+}
+
 console.log('\n' + (bad ? 'FAIL: ' + bad + ' of ' + checks : 'PASS: all ' + checks)
   + ' checks against hand-computed values\n');
 process.exit(bad ? 1 : 0);

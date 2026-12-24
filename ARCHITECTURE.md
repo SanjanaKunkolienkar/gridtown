@@ -1817,7 +1817,7 @@ These are the things that are easy to break and expensive to notice.
 ## 10.1 In one paragraph
 
 Open `carolina/index.html` and you get a diagram of a power network with two circles on
-it: a coalfield and a city, joined by one line. Beside it is an eleven-step lesson. It
+it: a coalfield and a city, joined by one line. Beside it is a thirteen-step lesson. It
 is not about anything breaking. It is about money: why a megawatt of electricity costs
 $20 in one place and $80 in another on the same grid at the same instant, and why that
 is not anybody overcharging. Two steps in, a third circle appears and the answer
@@ -2086,19 +2086,19 @@ running whenever a line is full.
 
 ```
 carolina/
-  index.html     176 KB   the whole explainer, built; this is what you open
-  head.html      2.5 KB   <head>: fonts, colours, the description search engines read
-  body.html       12 KB   the page's structure and all its layout styling
-  data.js         75 KB   the 500-bus South Carolina network, generated
+  index.html     180 KB   the whole explainer, built; this is what you open
+  head.html      2.7 KB   <head>: fonts, colours, the description search engines read
+  body.html       15 KB   the page's structure and all its layout styling
+  data.js         73 KB   the 500-bus South Carolina network, generated
   toy.js         5.3 KB   the two, three and six-bus networks, written by hand
-  engine.js       16 KB   the model: no drawing, no page, just the mathematics
-  ui.js           65 KB   the diagram, the panels and the lesson
-  build.sh       468 B    glues the six files above into index.html
+  engine.js       17 KB   the model: no drawing, no page, just the mathematics
+  ui.js           68 KB   the diagram, the panels and the lesson
+  build.sh       735 B    glues the six files above into index.html
   tools/
-    prep_sc.py    11 KB   builds data.js from the published case files
+    prep_sc.py    10 KB   builds data.js from the published case files
     mkref.m      1.9 KB   asks MATLAB for the right answer, for the test to check
   tests/
-    toy.js       7.3 KB   the small networks against arithmetic done by hand
+    toy.js        10 KB   the small networks against arithmetic done by hand
     opfref.js    6.3 KB   the big network against MATLAB
     sweep.js     4.6 KB   32 cases audited for self-consistency
     ref.json      15 KB   MATLAB's answer, saved
@@ -2449,124 +2449,107 @@ about a coalfield, a wind farm and a city as places, so the diagram should look 
 talking about the same things, and in the six-bus network the junction visibly has nothing
 on it at all, which is what that step asks the reader to notice.
 
-### The diorama, and what it is not
+### Asking the model what a megawatt costs
 
-The two-bus network is not drawn on a flat map at all. It is a tilted three-dimensional
-landscape on a plinth, with the coalfield and the city standing on the ground and the
-transmission line flying between them on pylons. A network asks for this by setting
-`terrain`; at the time of writing only `NET_2` does.
+This is the centre of the page, and until version 4.0 it did not exist.
 
-Be plain about what it is, because the comparison with Oahu misleads. Oahu's heightfield
-is **real**: measured elevation, and the subject of that lesson, since the island is why
-the grid is shaped as it is. Carolina's is **invented**, a sum of sine waves, and these
-networks have no geography whatever. Nothing in the model reads it. It is a diorama for a
-lesson that talks about a coalfield and a city, and the risk in drawing it is that
-decoration can make a claim: hills behind a price map suggest that where a place sits in
-the landscape has something to do with what power costs there, and here it does not. What
-sets a price is reactance and a line's rating. So the ground is never given a scale, a
-legend, or a colour that means anything.
+A locational marginal price is defined as one thing: what it costs the whole system to
+serve one more megawatt at one bus. Everything in Part 11 is an argument from that
+definition. But the page only ever *stated* the results. It told you the triangle's city
+pays $80, it showed you the arithmetic in a fold, and it asked you to believe both. The
+small networks exist precisely so a reader can check such a claim with a pencil, and then
+nothing on the page let them check it.
 
-**Two cameras, one `toScr`.** The flat map is a pan and a scale. A `terrain` network
-switches a flag and the same call becomes `iso(x, y, gz(x, y) + LIFT)`, a 45 degree yaw
-and a tilt. Everything downstream, the branches, the hit testing, the labels that hang off
-a bus, works in screen coordinates and did not have to change. `toWorld` inverts the
-ground plane only, ignoring height, which is all that panning and zooming at the pointer
-need.
+Now a button does. `probeAt(bus)` solves the same hour over again with one extra megawatt
+of demand at that bus:
 
-**The two-bus line had to stay horizontal through all of that.** It had just been
-straightened, and at a 45 degree yaw a span laid along the x axis comes back out as a
-diagonal. A span projects horizontally only when it runs along `y = x`, so that is where
-the city was put. Move either bus off that diagonal and the slope returns.
+```js
+function probeAt(bus) {
+  const d = {}; d[bus] = 1;
+  PR = { bus: bus, S2: newSim({ load: S.load, ren: S.ren, net: NET, dload: d, ... }) };
+}
+```
 
-**Framing it is not framing a rectangle.** The plinth projects to a diamond, and the hills
-push its top edge up by an amount that depends on the very scale being solved for, so
-`fit3` measures the projection at a trial scale, takes the ratio, and then recentres with
-a screen-space offset. That offset is the only thing `cam.ox` and `cam.oy` exist for.
+The second solve is kept beside the first, not instead of it, because the whole value is
+in the comparison. The panel prints three things: every unit that moved, every full line
+that did **not** move, and the cost of the hour before and after. On the triangle at full
+demand that reads
 
-**And it is not framing one thing, either.** Framing the whole diamond wasted most of the
-canvas. The network has to lie along the diagonal for its line to come out horizontal, and
-the diamond's left and right corners are then on that same diagonal, holding nothing but
-plinth: the two buses ended up spanning 530 pixels of a 1060 pixel canvas with scenery on
-either side. So the fit now frames two boxes. The mesh has to fit top to bottom, because
-the hills and the plinth are there and they are what makes it a model. The content has to
-fit side to side, and the corners are simply allowed to run off the edges. The same
-picture is now 747 pixels across. The content box has to take each prop's footprint rather
-than the point it stands on, which is a detail learned by putting half the coal plant off
-the left edge of a phone.
+```
+Coal                60 -> 59      -1
+Gas                 60 -> 62      +2
+Coalfield to City   60 -> 60      still full
+Cost of the fleet   $4,200 -> $4,280    +$80.00
 
-The margin of ground around the network could then shrink to what the props actually need,
-since ground in a corner nobody sees is ground paid for twice.
+$80.00 = $80.00
+```
 
-**Light the relief that is drawn, not the relief that is modelled.** The ground falls less
-than a kilometre over a hundred, so its true normals are all but flat and the first
-shaded version came out as a plain slab. The gradient is multiplied by the vertical
-exaggeration, because that is the surface the eye is actually being shown.
+and the diagram says the same thing in place: a delta under each generator, the word
+`unchanged` on the line that could not help.
 
-**Quantising is the thing that kept going wrong.** First the ground was coloured in bands
-by height, and the band edges came out as sawtooth terraces louder than the hills they
-were drawn on. Replacing them with nine steps of light produced exactly the same artifact
-wearing a different hat, because the landscape is smooth and large in scale, so each step
-covered a wide swathe with a jagged boundary. Oahu can afford bands because a 327 m cell
-makes a contour read as landform. Here it is one colour and twenty-eight steps of light.
-Run-length merging along each row survives the finer ramp, so the whole frame costs about
-3.4 milliseconds.
+That is the lesson of Part 11.4 happening in front of the reader rather than being
+asserted at them. The coalfield turning **down** while demand goes **up** is the moment
+the whole subject either lands or does not.
 
-Two smaller things. A span is a straight line only on a flat map: over terrain it is
-sampled and held clear of the ground beneath it, the same rule Oahu uses so a conductor
-never dives into a hillside. And the ground is eased flat in a disc around every
-substation, because a substation is built on ground somebody levelled, and a power station
-pitched on a one-in-two slope reads as a bug rather than as a hill.
+**Why it differences `varcost` and not `cost`.** `S.cost` includes each unit's standing
+`run` term, the cost of merely being switched on. One more megawatt does not change that,
+but it would jump if the extra megawatt happened to start a unit that was at zero, and a
+probe that reported such a jump would be measuring the wrong quantity. `S.varcost` is the
+block cost alone, which is the integral of marginal cost, and differencing it lands on
+the price exactly.
 
-### What is built on it
+It does land exactly. `tests/toy.js` asserts it at eight buses across the three small
+networks, and a sweep of the 500-bus case agrees to $0.00000 at every bus sampled. Where
+it would not agree, because one whole megawatt is enough to run a unit past the end of a
+cost block, the panel says so rather than hiding it: a price is a slope at a point, and a
+megawatt is not quite a point.
 
-A landscape with nothing on it is a landscape, not a place. In the diorama each generator
-bus has a **power station** standing behind it, a hall with chimneys or, for wind, three
-towers with rotors, and each load bus has a **scatter of houses** in front of it. The
-symbols from the flat map, the circle on a stub and the arrow into a skyline, are not
-drawn here at all: the building is the symbol, and each label hangs off whichever building
-it describes rather than off a stub.
+### Energy, and the grid getting in the way
 
-The number of houses comes from the load the bus is actually served, so the town **grows
-as the reader drags the demand slider** — three houses at forty per cent, seven at a
-hundred. That was not planned. It is kept because it ties the slider to the picture: the
-reader is not raising a number, they are adding houses.
+Every price on the page also splits in two, and the split is worth care because the
+obvious way to do it is useless here.
 
-Boxes are drawn Oahu's way, two faces and a lid, each face lit by a fixed sun, which is
-cheap and reads as solid. Carolina's projection subtracts the world y instead of adding
-it, though, so **nearer is smaller y**, and the camera sits off toward plus-x and minus-y.
-Taking Oahu's face-picking line unchanged therefore drew the *back* of every box, and left
-both visible faces on the same side of the sun's formula, so the two came out the same
-shade and every prop was a flat grey wedge. The fix is one sign in the face test and one
-in the lighting, and it is the kind of bug that is invisible in the code and obvious the
-moment anything is rendered.
+The textbook habit is to split against the reference bus: energy is lambda, congestion is
+everything else. But the reference bus is an arbitrary modelling choice, and on the
+two-bus network it happens to be the city, so that split reports **minus thirty dollars
+of congestion at a coalfield where nothing whatever is congested**. A student reading that
+learns something false.
 
-Heights are written in a unit called `VK`, a plan kilometre's worth of screen height,
-because z runs through the same vertical exaggeration the terrain needs, and a house given
-a real kilometre of height would stand taller than the mountain behind it.
+So the split is against `S.lamFree`: the price that would hold if no line were ever full.
+It costs nothing to compute, because the solver already has it. `solve()` adds line
+constraints lazily, so its very first pass is the unconstrained economic dispatch, and
+that pass's balance dual is exactly the number wanted:
 
-Labels used to be written over all of this. The routine that places them stepped each one
-clear of the labels already placed, but it knew nothing about the shapes, so the city's
-own captions were drawn across its disc and its arrow. Shapes now claim their space first,
-which is why the drawing happens in two passes: one that works out where every symbol goes
-and holds its space, and one that draws. A label placed before the next bus's arrow exists
-has no way to step clear of it. Only solid shapes are held. A label carries its own
-background and may cross a two-pixel stub, and holding the stubs pushed the city's plant
-captions down past its own town.
+```js
+if (pass === 0) S.lamFree = res.y[0];
+```
 
-The symbols are placed by angle rather than at fixed positions, because the networks
-have different shapes. For each bus the renderer collects the directions already spoken
-for, which are the lines landing there plus straight up, where the name sits, and finds
-the widest gap between them. When a bus carries both a plant and demand it **shares out
-that one gap** rather than taking the widest and then the next widest: taking them in
-turn put the city's load arrow in the narrow wedge between its line and its name, and
-its label landed on top of the bus.
+On all three small networks it is $20, the cost of coal, which has room to spare in every
+one of them. So the city's $80 reads as $20 of energy and $60 of the grid getting in the
+way, and the junction's $26 as $20 and $6. That is a sentence a reader can carry to the
+500-bus case, where no one can count the paths.
 
-Two consequences for the camera and the text, both of which had to be fixed with this:
+### What used to be here
 
-- The symbols hang off a bus in **pixels**, but the fit computed its margin in
-  **kilometres**, forty of them. Around a network forty kilometres across, that left the
-  diagram small in the middle of an empty canvas and still clipped the labels. A toy
-  network now gets a margin in pixels.
+Versions 3.0 to 3.2 drew the two-bus network as an isometric diorama: an invented
+heightfield on a plinth, a power station and a scatter of houses standing on it, the
+transmission line flying between them on pylons. It was about 420 lines and 19 KB, and it
+is gone.
+
+It was not removed for looking wrong. It was removed because **nothing in it moved when
+the reader did anything**, on a page whose entire subject is what moves. Three successive
+rounds of work went into framing it more efficiently, and the last of those measured the
+thing that should have been obvious at the start: the content occupied 40% of the canvas
+and no camera change could fix it, because a horizontal two-bus composition is a 2.4:1
+strip and the canvas is 1.28:1. The answer to "this picture is not working" was never
+going to be a better picture of the same nothing.
+
+`NET_2` consequently goes back to two buses on a straight horizontal line. It had been
+pushed onto `y = x` so its span would come out horizontal under a 45 degree yaw, and
+there is no longer a yaw.
+
+If terrain ever returns here, it has to earn the canvas against a number that changes.
+
 - On a phone, a label beside a symbol can hang off the canvas with it. Every label is
   clamped to stay on screen, the wording shortens below 560 px, and what a unit asks for
   a megawatt comes off the diagram entirely, because that is the one fact on there you
@@ -2677,7 +2660,7 @@ TWO BUSES AGAINST THREE, both at 100% of demand
     ok   but the city pays $50 on two buses                50.00
     ok   and $80 on three                                  80.00
 
-PASS: all 58 checks against hand-computed values
+PASS: all 86 checks against hand-computed values
 ```
 
 This test does more than check the solver. **The lesson's text quotes those numbers**,
@@ -2742,7 +2725,7 @@ It also reports the timing, which is what makes the page feel the way it does:
 
 The same approach as [8.5](#85-checking-it-in-a-real-browser), driving the installed
 Chrome with Playwright from a scratch folder outside the repository. What is checked
-here that cannot be checked anywhere else: that **every one of the eleven tasks can
+here that cannot be checked anywhere else: that **every one of the thirteen tasks can
 actually be completed** by doing what the step asks, through real clicks and real
 pointer movement, and that switching between the three networks in any order leaves the
 page consistent. Several of the problems in Part 15 were found that way and by no other
