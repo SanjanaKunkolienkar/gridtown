@@ -3,6 +3,65 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Carolina 5.1
+
+### The grid stands on real ground
+
+The ground was a plain tilted plane. It is now shaded relief.
+
+Under the 500-bus case it is real South Carolina: `carolina/terrain.js`, a 161 x 149
+height grid at about 2 km a cell, sea level to the Blue Ridge at 1,840 m, built by
+`carolina/tools/mkterrain.py` from public AWS Terrain Tiles with stdlib Python, the
+same way `oahu/terrain.js` is built. The mountains are where the mountains are, and
+the coastal plain is flat because it is flat. `prep_sc.py` now writes a `geo` block
+into `data.js` giving the projection it used, and the terrain tool reads it back, so
+the heightfield and the network cannot drift apart.
+
+Under the two-, three- and six-bus networks the ground is invented, generated once per
+network from value noise, and pulled up under a coalfield or a wind farm and down under
+a town, so that a reader sees coal in the uplands and a city on the plain.
+
+None of it enters the model. A line is as long as the case says it is whatever the hills
+do between its ends. Step 1 carries a fold that says so and the About box repeats it.
+
+Everything standing on the ground now stands on the ground: the substation yards, the
+power stations, the towns, the price columns, the conductors and both hit tests all go
+through one `gScr`. A thing drawn at one height and clicked at another is a thing that
+does not work.
+
+A price column still measures the price and nothing else, but its foot is now on the
+terrain. That lift is small where it matters: across the middle half of the case the
+substations sit between 130 and 256 m, about 2 to 5 px, against 39 px for the tallest
+column.
+
+### Making it legible, and making it cheap
+
+Three things were wrong with the first version of this and all three are worth recording.
+
+The light was honest and therefore useless. The Piedmont rises about 50 m across a 2 km
+cell, a slope of one in forty, and lit at the true slope it is a flat green sheet. The
+normals now use their own exaggeration, 21 against the geometry's 6, which is what every
+shaded relief map does.
+
+The invented hills were too long. With the shortest octave at 6 km but most of the
+amplitude at 78 km, the 130 km the canvas actually shows held about one and a half
+wavelengths, so the ground read as fog. The octaves are now 44, 19, 8.5 and 3.8 km, and
+the last three are folded about their middle so they crease into ridges rather than
+rounding into blobs.
+
+The colour was too loud. The only saturated colours on this page mean a price, and the
+first palette put a hypsometric map underneath them. The nine bands now barely differ
+and the shape comes from the light.
+
+It also cost 26 ms a frame, which is not a draggable map. Every colour the land can be is
+one of nine bands at one of 24 light levels, so all 216 are worked out once and the inner
+loop indexes them with two integers rather than building a colour string and calling
+`toFixed` on a float. Runs of same-coloured cells go into one path and are filled together.
+Full state is now 9.9 ms, the six-bus network 6.7 ms, zoomed in on the congested line
+2.5 ms.
+
+The page is 253 KB, up from 208 KB; the height map is 45 KB of that.
+
 ## Carolina 5.0
 
 ### The ground is tilted, and the third axis is the price

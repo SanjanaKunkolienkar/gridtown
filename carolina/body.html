@@ -138,7 +138,7 @@ dialog summary{cursor:pointer;font-weight:600;margin-top:10px}
 </header>
 <main class="app">
   <section class="stage" aria-label="Map of the grid">
-    <canvas id="map" role="img" aria-label="Map of a synthetic South Carolina transmission grid, drawn on tilted ground. Each substation is coloured by its price and stands as tall as that price. The lesson panel and the panels beside the map give the same numbers in text."></canvas>
+    <canvas id="map" role="img" aria-label="Map of a synthetic South Carolina transmission grid, drawn on tilted, shaded terrain of the state. Each substation is coloured by its price and stands as tall as that price. The lesson panel and the panels beside the map give the same numbers in text."></canvas>
     <div class="hcard" id="hcard" hidden aria-hidden="true"></div>
     <div class="bar" id="bar"><button id="resetBtn" type="button">Reset this step</button></div>
     <div class="zoom" id="zoomBtns">
@@ -209,6 +209,10 @@ dialog summary{cursor:pointer;font-weight:600;margin-top:10px}
        208 substations on real South Carolina coordinates, 597 lines and transformers, 56
        generating units with fuel types and cost curves. It represents no real utility and is
        published under CC BY 4.0.</p>
+    <p>The ground under the 500-bus case is real South Carolina, a height map built from public
+       elevation tiles: 161 by 149 cells of about 2 km, from sea level to the Blue Ridge at
+       1,840 m. The ground under the first two networks is invented, and is only scenery. Neither
+       one enters the model, which has no idea where a hill is.</p>
     <p>All three go through the same solver: a DC optimal power flow, written as a linear program.
        On the 500-bus case the answers were checked against MATPOWER 7.1, and bus prices agree to
        within 0.00003 dollars per megawatt hour.</p>

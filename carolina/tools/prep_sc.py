@@ -206,6 +206,13 @@ def build():
     # cannot each claim the names SUBS, BUSES, BR and GENS.
     js.append('const NET_SC = {\n')
     js.append("  name: 'South Carolina', real: true,\n")
+    # Where the kilometres came from. The terrain builder needs exactly this
+    # projection or its heightfield lands beside the network rather than under
+    # it, and recomputing it there from the same file is one more place for the
+    # two to drift apart.
+    js.append('  geo: ' + json.dumps({'lat0': round(lat0, 6), 'lon0': round(lon0, 6),
+                                      'kmLat': kmLat, 'kmLon': round(kmLon, 4)},
+                                     separators=(',', ':')) + ',\n')
     js.append('  subs: ' + json.dumps(SUBS, separators=(',', ':')).replace('},{', '},\n  {') + ',\n')
     js.append('  buses: ' + json.dumps(BUSES, separators=(',', ':')).replace('},{', '},\n  {') + ',\n')
     js.append('  br: ' + json.dumps(BR, separators=(',', ':')) + ',\n')

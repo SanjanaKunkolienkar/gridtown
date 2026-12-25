@@ -2087,16 +2087,18 @@ running whenever a line is full.
 
 ```
 carolina/
-  index.html     208 KB   the whole explainer, built; this is what you open
-  head.html      3.1 KB   <head>: fonts, colours, the description search engines read
+  index.html     253 KB   the whole explainer, built; this is what you open
+  head.html      3.2 KB   <head>: fonts, colours, the description search engines read
   body.html       15 KB   the page's structure and all its layout styling
   data.js         73 KB   the 500-bus South Carolina network, generated
+  terrain.js      32 KB   the height of South Carolina, generated
   toy.js         5.3 KB   the two, three and six-bus networks, written by hand
   engine.js       17 KB   the model: no drawing, no page, just the mathematics
-  ui.js           92 KB   the diagram, the panels and the lesson
-  build.sh       833 B    glues the six files above into index.html
+  ui.js          105 KB   the diagram, the panels and the lesson
+  build.sh       843 B    glues the seven files above into index.html
   tools/
     prep_sc.py    10 KB   builds data.js from the published case files
+    mkterrain.py 7.6 KB   builds terrain.js from public elevation tiles
     mkref.m      1.9 KB   asks MATLAB for the right answer, for the test to check
   tests/
     toy.js        10 KB   the small networks against arithmetic done by hand
@@ -2115,9 +2117,9 @@ next build will overwrite it.
 ## 12.2 The one difference from Oahu's build
 
 Oahu's build line reads `data.js terrain.js engine.js ui.js`. Carolina's reads
-`data.js toy.js engine.js ui.js`. `toy.js` has to come before `engine.js` for the same
-reason all of them do: the browser reads the file top to bottom, so a thing must be
-written down before anything uses it.
+`data.js terrain.js toy.js engine.js ui.js`. `toy.js` has to come before `engine.js` for
+the same reason all of them do: the browser reads the file top to bottom, so a thing must
+be written down before anything uses it.
 
 ## 12.3 What is in `toy.js`
 
@@ -2445,12 +2447,70 @@ surface over the state: a plateau of near-equal prices, a spike at one end of th
 and a hollow at the other.
 
 The camera is `setView(yaw, tilt)` and `toScr(x, y, z)`, where `z` is a height already in
-pixels. Right drag turns the ground and tilts it; a button by the zoom controls switches
+pixels, and `gScr(x, y, up)` is the same thing with the terrain of
+[below](#the-ground-itself) underneath it. Right drag turns the ground and tilts it; a button by the zoom controls switches
 between the angled view and straight down, because five hundred buses seen from an angle
 stand in front of one another and the reader should be able to look at the network without
 the heights. Yaw starts at nothing, twice over on purpose: the two-bus network is drawn
 straight across because on two buses there is nothing a direction could mean, and South
 Carolina is a real shape that a turned camera would quietly misreport.
+
+### The ground itself
+
+The tilted plane was for a while just that: a plane. It is now ground.
+
+Under the 500-bus case it is **real South Carolina**. `carolina/terrain.js` holds a 161 by
+149 grid of heights at about 2 km a cell, from sea level to 1,840 m in the Blue Ridge, one
+byte a cell and base64 in the page, 45 KB of a 253 KB file. `carolina/tools/mkterrain.py`
+builds it exactly the way Oahu's does, described in [4.4](#44-mkterrainpy-and-the-island): it
+fetches 36 public elevation tiles, decodes the PNGs with Python's own `zlib`, and needs
+nothing installed. It reads the projection out of `data.js`, which `prep_sc.py` now writes
+there as a `geo` block, so the height map and the network cannot drift apart.
+
+Under the two-, three- and six-bus networks the ground is **invented**, generated once per
+network from value noise. It is pulled up under a coalfield, a wind farm or a hydro plant
+and down under a town, so a reader sees coal in the uplands and a city on the plain.
+
+**Nothing about the ground enters the model.** A line is as long as the case says it is
+whatever the hills do between its ends. Step 1 carries a fold that says so and the About
+box repeats it. The terrain is there to make a one-line diagram look like a place, and for
+no other reason.
+
+Three things were wrong with the first attempt, and each is a general lesson about drawing
+landscape.
+
+**Honest light is useless light.** The Piedmont rises about 50 m across a 2 km cell, a slope
+of one in forty. Lit at that slope it is a flat green sheet with no shape at all. So the
+normals get their own exaggeration, `SHADE_EXAG` at 21 against the geometry's `EXAG` of 6.
+This is not a cheat; it is what every shaded relief map in an atlas does.
+
+**The invented hills were too long.** With most of the amplitude at an 80 km wavelength, the
+130 km the canvas actually shows held about one and a half waves, and the ground read as
+fog rather than country. The octaves are now 44, 19, 8.5 and 3.8 km, and the last three are
+folded about their middle, so they crease into ridge lines instead of rounding into blobs.
+
+**The colour was too loud.** The only saturated colours on this page mean a price. A
+hypsometric map underneath them takes the page over. The nine bands now barely differ from
+one another and almost all the shape comes from the light.
+
+And it was slow: 26 ms a frame across the full state, which is not a map you can drag.
+Every colour the land can be is one of nine bands at one of 24 light levels, so all 216 are
+computed once and the inner loop picks one with two integers, rather than assembling a
+colour string and calling `toFixed` on a float twenty-four thousand times a frame. Runs of
+same-coloured cells go into a single path and are filled together. That is 9.9 ms for the
+full state, 6.7 for the six-bus network and 2.5 zoomed in on the congested line.
+
+One thing this changes everywhere: **anything that stands on the ground has to be put on the
+ground**. The yards, the power stations, the towns, the price columns, the conductors and
+both hit tests all go through `gScr`. A thing drawn at one height and clicked at another is
+a thing that does not work, and the browser tests had to be taught to ask the page where a
+line is rather than work it out themselves.
+
+A price column still measures the price and nothing else, but its foot is now on the
+terrain, so a reader comparing the *tops* of two columns is comparing price plus ground.
+The lift is small where it matters: across the middle half of the case the substations sit
+between 130 and 256 m, two to five pixels, against 39 for the tallest column, and only one
+substation in the whole state stands as high as 795 m.
 
 ### What stands at each bus
 

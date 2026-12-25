@@ -1,6 +1,6 @@
 // Carolina: the map, the panels and the lesson. Everything that touches the
 // DOM lives here; engine.js knows nothing about any of it.
-const VERSION = '5.0';
+const VERSION = '5.1';
 
 const cv = document.getElementById('map');
 const ctx = cv.getContext('2d');
@@ -134,6 +134,7 @@ let NET = null, SITE = [], SITE_OF_BUS = [], TOY = false;
 function setNet(net) {
   NET = net;
   TOY = !!net.toy;
+  TG = net.real ? realTerrain() : toyTerrain(net);
   SITE = net.subs.map((s, i) => ({ i: i, n: s.n, x: s.x, y: s.y, bus: [], load: 0, gen: [], cap: 0 }));
   net.buses.forEach((b, i) => { SITE[b.sub].bus.push(i); SITE[b.sub].load += b.load; });
   net.gens.forEach((g, i) => { const t = SITE[net.buses[g.bus].sub]; t.gen.push(i); t.cap += g.pmax; });
@@ -544,6 +545,274 @@ function after() {
 }
 
 // ------------------------------------------------------------------- draw --
+// ---------------------------------------------------------------- terrain --
+// The ground under the diagram. For the real case it is the real ground:
+// `terrain.js` is a 161 x 149 grid of upstate South Carolina at about 2 km a
+// cell, built by `tools/mkterrain.py` from the same open elevation tiles Oahu
+// uses, and laid out in the page's own kilometres so it needs no projecting
+// here. For the small networks there is no real place to draw, so the ground
+// is invented, and the rule it is invented by is in `toyTerrain`.
+//
+// EXAG is vertical exaggeration. South Carolina is 1.8 km of relief over 300
+// km, about one part in 170, and at true scale that is not a landscape, it is
+// a sheet of paper. Six times over-steepens it to roughly what a relief model
+// on a table looks like, which is what a reader expects a map to look like.
+const EXAG = 6;
+// The light gets its own, much larger exaggeration, and that is not a cheat:
+// it is what every shaded relief map does. The Piedmont rises 50 m across a
+// 2 km cell, a slope of one in forty, and lit honestly a slope of one in
+// forty is a flat green sheet. The geometry stays at EXAG so that nothing
+// standing on the ground is thrown off its feet.
+const SHADE_EXAG = 21;
+let TG = null, TPX = null, TPY = null;
+
+function blur(h, nx, ny) {
+  // Shading reads the gradient, and a gradient taken cell by cell off a 2 km
+  // DEM is as noisy as the landform it is measuring: the slopes come out
+  // speckled. Blur the copy the light uses and leave the geometry alone.
+  const b = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      let s = 0, n = 0;
+      for (let dj = -1; dj <= 1; dj++) {
+        const q = j + dj; if (q < 0 || q >= ny) continue;
+        for (let di = -1; di <= 1; di++) {
+          const p = i + di; if (p < 0 || p >= nx) continue;
+          s += h[q * nx + p]; n++;
+        }
+      }
+      b[j * nx + i] = s / n;
+    }
+  }
+  return b;
+}
+function field(nx, ny, x0, y0, dx, dy, h, soft) {
+  let hi = 0;
+  for (let i = 0; i < h.length; i++) if (h[i] > hi) hi = h[i];
+  let hs = blur(h, nx, ny);
+  // The real grid is a 2 km sample of a real landscape and its cell-to-cell
+  // noise is as big as the Piedmont's actual relief, so the light needs a
+  // second pass over it or the rolling country comes out scratched.
+  for (let k = 1; k < (soft || 1); k++) hs = blur(hs, nx, ny);
+  return { nx: nx, ny: ny, x0: x0, y0: y0, dx: dx, dy: dy, h: h, hs: hs, hi: hi };
+}
+
+let SCT = null;
+function realTerrain() {
+  if (SCT) return SCT;
+  if (typeof TERRAIN === 'undefined') return null;
+  const T = TERRAIN, bin = atob(T.d), n = T.nx * T.ny, h = new Float32Array(n);
+  // One byte a cell: 0 is no data, otherwise metres / step + 1. Kilometres
+  // here, because everything else on this map is in kilometres.
+  for (let i = 0; i < n; i++) {
+    const v = bin.charCodeAt(i);
+    h[i] = v ? (v - 1) * T.step / 1000 : 0;
+  }
+  return (SCT = field(T.nx, T.ny, T.x0, T.y0, T.dx, T.dy, h, 2));
+}
+
+const hsh = (a, b) => {
+  let t = (a * 374761393 + b * 668265263) | 0;
+  t = Math.imul(t ^ t >>> 13, 1274126177);
+  return ((t ^ t >>> 16) >>> 0) / 4294967296;
+};
+// Plain value noise makes rounded blobs, which is what a dune field looks
+// like. Folding it about its middle puts a crease where it used to peak, and
+// creases are what a reader recognises as a ridge line.
+const ridged = v => { const r = 1 - Math.abs(2 * v - 1); return r * r; };
+function vnoise(x, y, s) {
+  const xi = Math.floor(x / s), yi = Math.floor(y / s);
+  const fx = x / s - xi, fy = y / s - yi;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const a = hsh(xi, yi), b = hsh(xi + 1, yi);
+  const c = hsh(xi, yi + 1), d = hsh(xi + 1, yi + 1);
+  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+}
+
+const TOYT = {};
+function toyTerrain(net) {
+  if (TOYT[net.name]) return TOYT[net.name];
+  // A landscape for a network that is nowhere. It is invented, and it would
+  // be scenery if it were arbitrary, so it is not: coal is mined where there
+  // are hills, a wind farm stands on high ground because that is where the
+  // wind is, and a city is on flat ground. The ground is built from what the
+  // lesson already says is at each bus, so the two-bus line runs down off the
+  // coalfield to the city the way such a line really would, and the reader
+  // who asks why the coalfield is not simply next to the city can see it.
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const b of net.buses) {
+    x0 = Math.min(x0, b.x); x1 = Math.max(x1, b.x);
+    y0 = Math.min(y0, b.y); y1 = Math.max(y1, b.y);
+  }
+  // Padded well past anything the fit will show, because the reader can turn
+  // the ground, and a turned rectangle leaves its corners in view.
+  const px = Math.max(130, (x1 - x0) * 1.3), py = Math.max(130, (y1 - y0) * 1.7);
+  x0 -= px; x1 += px; y0 -= py; y1 += py;
+  // Fine enough that a cell is about 7 px on screen at the zoom these
+  // networks are shown at. Only the window the canvas can see is ever drawn,
+  // so the rest costs nothing but the one pass that builds it.
+  const nx = 300, ny = 232;
+  const dx = (x1 - x0) / (nx - 1), dy = (y1 - y0) / (ny - 1);
+  const h = new Float32Array(nx * ny);
+  const pull = [];
+  for (const g of net.gens) {
+    const b = net.buses[g.bus];
+    pull.push({ x: b.x, y: b.y, r: g.fuel === 'wind' ? 30 : 40,
+      a: g.fuel === 'wind' ? 0.66 : g.fuel === 'coal' ? 0.74
+        : g.fuel === 'hydro' ? 0.42 : 0.1 });
+  }
+  for (const b of net.buses) if (b.load > 0.01) pull.push({ x: b.x, y: b.y, r: 48, a: -0.44 });
+  const span = Math.max(x1 - x0, 1);
+  for (let j = 0; j < ny; j++) {
+    const y = y0 + j * dy;
+    for (let i = 0; i < nx; i++) {
+      const x = x0 + i * dx;
+      // A broad fall from the west, then four octaves of hills on it. The
+      // octaves are short on purpose: the canvas only ever shows about 130 km
+      // of this, and a landscape whose shortest feature is 80 km across shows
+      // up inside that window as one smooth swell, which is not hill country,
+      // it is a dune. Real ridges rise a few hundred metres over a few
+      // kilometres, and that is the slope the light has to find.
+      // The broad shape carries the story and the octaves are only texture,
+      // so the octaves are kept small. Turn them up and the ground becomes
+      // the subject of a page about prices.
+      let v = 0.34 * (1 - (x - x0) / span) + 0.17 * vnoise(x, y, 44)
+        + 0.11 * ridged(vnoise(x, y, 19)) + 0.065 * ridged(vnoise(x, y, 8.5))
+        + 0.028 * ridged(vnoise(x, y, 3.8));
+      for (const q of pull) {
+        const d = Math.hypot(x - q.x, y - q.y) / q.r;
+        if (d < 2.2) v += q.a * Math.exp(-d * d);
+      }
+      h[j * nx + i] = Math.max(0.03, v * 0.9);
+    }
+  }
+  return (TOYT[net.name] = field(nx, ny, x0, y0, dx, dy, h));
+}
+
+// Ground height in kilometres at a world point, bilinear between the nodes.
+function gz(x, y) {
+  const T = TG;
+  if (!T) return 0;
+  const u = (x - T.x0) / T.dx, v = (y - T.y0) / T.dy;
+  let i = Math.floor(u), j = Math.floor(v);
+  if (i < 0) i = 0; if (j < 0) j = 0;
+  if (i > T.nx - 2) i = T.nx - 2; if (j > T.ny - 2) j = T.ny - 2;
+  const fu = Math.max(0, Math.min(1, u - i)), fv = Math.max(0, Math.min(1, v - j));
+  const r0 = j * T.nx, r1 = r0 + T.nx;
+  return (T.h[r0 + i] * (1 - fu) + T.h[r0 + i + 1] * fu) * (1 - fv)
+    + (T.h[r1 + i] * (1 - fu) + T.h[r1 + i + 1] * fu) * fv;
+}
+// The same, in the pixel height `toScr` takes. Everything that stands on the
+// ground goes through this, so nothing floats and nothing sinks.
+const gpx = (x, y) => TG ? gz(x, y) * EXAG * cam.s : 0;
+const gScr = (x, y, up) => toScr(x, y, gpx(x, y) + (up || 0));
+
+// Hypsometric bands, the usual map convention: green on the bottom land,
+// through tan, to a bare grey top. The lesson is not about the geology, so
+// these are quiet; the shading carries most of the shape.
+// Low chroma on purpose. The only saturated colours on this page mean a
+// price, and a landscape that competes with them for the eye has taken the
+// page over. Most of the shape comes from the light, not from these.
+const BANDS_L = ['#c2c8b4', '#c4c7b0', '#c6c6ac', '#c6c2a7', '#c4bca2', '#c1b69e',
+  '#bdb09a', '#bdb4a7', '#c3bdb5'];
+const BANDS_D = ['#313a36', '#343c37', '#373e37', '#3a3f36', '#3c3e35', '#3c3b34',
+  '#3b3835', '#424040', '#4d4a49'];
+// Twenty-four thousand cells a frame, and the colour of each one was being
+// looked up by building a string and calling toFixed on a float. That alone
+// was most of the cost. Every colour the land can be is one of nine bands at
+// one of twenty-four light levels, so there are two hundred and sixteen of
+// them: work them out once and index them with two integers.
+const TSHADES = 24;
+let TLUT = null, TLUTOY = null;
+function tlut() {
+  let b = dark() ? BANDS_D : BANDS_L;
+  // Real ground is information and is drawn at full strength. Invented ground
+  // is scenery, so it is washed half way back into the page: on two buses the
+  // whole canvas is terrain and perhaps a fiftieth of it is the diagram, and
+  // hill country at full strength there is not a backdrop, it is the subject.
+  if (TOY) b = b.map(c => mix(rgbOf(c), rgbOf(css('--land')), 0.55));
+  const out = new Array(b.length * TSHADES);
+  for (let i = 0; i < b.length; i++)
+    for (let k = 0; k < TSHADES; k++)
+      out[i * TSHADES + k] = shade(b[i], 0.54 + 0.56 * k / (TSHADES - 1));
+  return out;
+}
+function terrain() {
+  const T = TG;
+  if (!T) return;
+  if (!TLUT || TLUTOY !== TOY) { TLUT = tlut(); TLUTOY = TOY; }
+  const nb = (dark() ? BANDS_D : BANDS_L).length;
+  // the window of the grid that can reach the canvas
+  const cs = [toWorld(0, 0), toWorld(cam.w, 0), toWorld(0, cam.h), toWorld(cam.w, cam.h)];
+  let wx0 = 1e9, wx1 = -1e9, wy0 = 1e9, wy1 = -1e9;
+  for (const p of cs) {
+    wx0 = Math.min(wx0, p[0]); wx1 = Math.max(wx1, p[0]);
+    wy0 = Math.min(wy0, p[1]); wy1 = Math.max(wy1, p[1]);
+  }
+  // A hill is drawn above its own ground, so a row off the bottom of the
+  // window can still reach into it. Reach back by the tallest thing there is.
+  const back = T.hi * EXAG * KZ / Math.max(KY, 0.2);
+  const i0 = Math.max(0, Math.floor((wx0 - T.x0) / T.dx) - 1);
+  const i1 = Math.min(T.nx - 1, Math.ceil((wx1 - T.x0) / T.dx) + 1);
+  const j0 = Math.max(0, Math.floor((wy0 - T.y0) / T.dy) - 1);
+  const j1 = Math.min(T.ny - 1, Math.ceil((wy1 + back - T.y0) / T.dy) + 1);
+  if (i0 >= i1 || j0 >= j1) return;
+  if (!TPX || TPX.length !== T.nx * T.ny) {
+    TPX = new Float32Array(T.nx * T.ny); TPY = new Float32Array(T.nx * T.ny);
+  }
+  const e = EXAG * cam.s, cx = cam.w / 2, cy = cam.h / 2 + cam.oy;
+  for (let j = j0; j <= j1; j++) {
+    const wy = (T.y0 + j * T.dy - cam.y) * cam.s, row = j * T.nx;
+    for (let i = i0; i <= i1; i++) {
+      const wx = (T.x0 + i * T.dx - cam.x) * cam.s;
+      TPX[row + i] = wx * cY + wy * sY + cx;
+      TPY[row + i] = cy - (-wx * sY + wy * cY) * KY - T.h[row + i] * e * KZ;
+    }
+  }
+  // Back to front. With the camera looking from -v, far is large v, and on an
+  // axis-aligned grid that is one end of each axis; which end depends on how
+  // far the reader has turned the map.
+  const jd = cY > 0 ? -1 : 1, id = sY > 0 ? 1 : -1;
+  const ja = jd < 0 ? j1 - 1 : j0, jb = jd < 0 ? j0 : j1 - 1;
+  const ia = id > 0 ? i0 : i1 - 1, ib = id > 0 ? i1 - 1 : i0;
+  const gx2 = 2 * T.dx, gy2 = 2 * T.dy;
+  // Neighbouring cells very often come out the same colour, and a fill is far
+  // dearer than another four lineTo calls. Collect a run of them into one
+  // path and fill it once: it is the same picture at half the cost. Order is
+  // safe, because cells of one colour cannot hide each other.
+  let run = null;
+  const flush = () => { if (run === null) return; ctx.fillStyle = run; ctx.fill(); run = null; };
+  for (let j = ja; jd < 0 ? j >= jb : j <= jb; j += jd) {
+    flush();
+    const r0 = j * T.nx, r1 = r0 + T.nx;
+    const jm = Math.max(0, j - 1) * T.nx, jp = Math.min(T.ny - 1, j + 1) * T.nx;
+    for (let i = ia; id > 0 ? i <= ib : i >= ib; i += id) {
+      const ax = TPX[r0 + i], ay = TPY[r0 + i];
+      const bx = TPX[r0 + i + 1], by = TPY[r0 + i + 1];
+      const dx2 = TPX[r1 + i + 1], dy2 = TPY[r1 + i + 1];
+      const ex = TPX[r1 + i], ey = TPY[r1 + i];
+      if (Math.max(ax, bx, dx2, ex) < -4 || Math.min(ax, bx, dx2, ex) > cam.w + 4) continue;
+      if (Math.max(ay, by, dy2, ey) < -4 || Math.min(ay, by, dy2, ey) > cam.h + 4) continue;
+      const im = Math.max(0, i - 1), ip = Math.min(T.nx - 1, i + 1);
+      const sx = (T.hs[r0 + ip] - T.hs[r0 + im]) / gx2 * SHADE_EXAG;
+      const sy = (T.hs[jp + i] - T.hs[jm + i]) / gy2 * SHADE_EXAG;
+      // Lambert against a sun in the northwest, about 45 degrees up. The
+      // light stays in the world, not on the screen, because a landscape whose
+      // sun swings round with the reader stops reading as a landscape.
+      const nn = Math.sqrt(sx * sx + sy * sy + 1);
+      let k = ((0.45 * sx - 0.52 * sy + 0.72) / nn) * (TSHADES - 1) | 0;
+      if (k < 0) k = 0; else if (k > TSHADES - 1) k = TSHADES - 1;
+      let bi = (T.h[r0 + i] / (T.hi || 1)) * nb | 0;
+      if (bi > nb - 1) bi = nb - 1; else if (bi < 0) bi = 0;
+      const col = TLUT[bi * TSHADES + k];
+      if (col !== run) { flush(); ctx.beginPath(); run = col; }
+      ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.lineTo(dx2, dy2); ctx.lineTo(ex, ey);
+      ctx.closePath();
+    }
+  }
+  flush();
+}
+
 // ------------------------------------------------------------- the scene --
 // How wide a substation's pad is, in prop units. On a toy they are all the
 // same, because there are two of them and they are both the subject; on the
@@ -558,34 +827,8 @@ function yr(s) {
 const gantPx = s => GANT * (yr(s) / 1.15) * PU;
 function brEnds(k) {
   const a = NET.buses[NET.br[k][0]], b = NET.buses[NET.br[k][1]];
-  return [toScr(a.x, a.y, gantPx(SITE[a.sub])), toScr(b.x, b.y, gantPx(SITE[b.sub]))];
+  return [gScr(a.x, a.y, gantPx(SITE[a.sub])), gScr(b.x, b.y, gantPx(SITE[b.sub]))];
 }
-// A grid on the ground, every 20 km. The toys are nowhere, so nothing else in
-// the picture says which way the ground is lying; four lines going off to a
-// vanishing point say it at a glance and cost nothing.
-function groundGrid() {
-  const c = [toWorld(0, 0), toWorld(cam.w, 0), toWorld(0, cam.h), toWorld(cam.w, cam.h)];
-  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-  for (const p of c) {
-    x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]);
-    y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]);
-  }
-  const g = 20;
-  if ((x1 - x0) / g > 90 || (y1 - y0) / g > 90) return;
-  ctx.save();
-  ctx.strokeStyle = css('--line'); ctx.lineWidth = 1; ctx.globalAlpha = 0.5;
-  ctx.beginPath();
-  for (let x = Math.ceil(x0 / g) * g; x <= x1; x += g) {
-    const p = toScr(x, y0), q = toScr(x, y1);
-    ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
-  }
-  for (let y = Math.ceil(y0 / g) * g; y <= y1; y += g) {
-    const p = toScr(x0, y), q = toScr(x1, y);
-    ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
-  }
-  ctx.stroke(); ctx.restore();
-}
-
 // Where the power station and the town belonging to each bus stand. On a toy
 // they go in the widest angular gap between the conductors leaving that bus
 // and the name above it, so a station never sits on a wire; on the real case
@@ -597,7 +840,7 @@ function placeProps() {
   if (S.infeasible) return;
   const R = Math.max(46, PU * 3.6);
   for (const t of SITE) {
-    const e = PLAN[t.i], p = toScr(t.x, t.y);
+    const e = PLAN[t.i], p = gScr(t.x, t.y);
     const want = t.gen.length + (t.load > 0.01 ? 1 : 0);
     if (!want) continue;
     let dirs = [];
@@ -608,7 +851,7 @@ function placeProps() {
         const o = t.bus.indexOf(NET.br[k][0]) >= 0 ? NET.br[k][1]
           : t.bus.indexOf(NET.br[k][1]) >= 0 ? NET.br[k][0] : -1;
         if (o < 0) continue;
-        const q = toScr(NET.buses[o].x, NET.buses[o].y);
+        const q = gScr(NET.buses[o].x, NET.buses[o].y);
         taken.push(Math.atan2(q[1] - p[1], q[0] - p[0]));
       }
       taken.sort((x, y) => x - y);
@@ -650,7 +893,7 @@ function placeProps() {
 // Everything that stands at one substation, drawn together so that the whole
 // place can be sorted back to front as one object.
 function site3(s, inf) {
-  const a = toScr(s.x, s.y), r = yr(s), e = PLAN[s.i] || { gen: [], load: null };
+  const a = gScr(s.x, s.y), r = yr(s), e = PLAN[s.i] || { gen: [], load: null };
   s.ty = a[1];
   // Zoomed in on the full line, two hundred substations are drawn and about
   // forty are on the canvas. Everything standing on one is a dozen polygons,
@@ -730,7 +973,7 @@ function draw() {
   ctx.clearRect(0, 0, cam.w, cam.h);
   ctx.fillStyle = css('--land'); ctx.fillRect(0, 0, cam.w, cam.h);
   const inf = !!S.infeasible;
-  if (TOY) groundGrid();
+  terrain();
   placeProps();
 
   // branches, strung between the two gantries
@@ -773,7 +1016,7 @@ function draw() {
     .forEach(s => site3(s, inf));
 
   if (PR && !TOY) {
-    const t = SITE[SITE_OF_BUS[PR.bus]], p = toScr(t.x, t.y);
+    const t = SITE[SITE_OF_BUS[PR.bus]], p = gScr(t.x, t.y);
     ctx.beginPath(); ctx.ellipse(p[0], p[1], 13, 13 * KY, 0, 0, 7);
     ctx.lineWidth = 2.5; ctx.strokeStyle = css('--acc'); ctx.stroke();
   }
@@ -802,7 +1045,7 @@ function draw() {
   ctx.font = '600 12px "Barlow Semi Condensed", sans-serif';
   ctx.textAlign = 'center';
   const placed = [];
-  const lab = [...new Set(show)].map(i => ({ i: i, p: [toScr(SITE[i].x, SITE[i].y)[0], SITE[i].ty] }));
+  const lab = [...new Set(show)].map(i => ({ i: i, p: [gScr(SITE[i].x, SITE[i].y)[0], SITE[i].ty] }));
   lab.sort((a, b) => a.p[1] - b.p[1]);
   for (const L of lab) {
     const s = SITE[L.i];
@@ -874,7 +1117,7 @@ function toyLabels(inf) {
   // written, the substations included: the price column is the tallest thing
   // on the map and a caption through the middle of it reads as nonsense.
   for (const t of SITE) {
-    const p = toScr(t.x, t.y), e = PLAN[t.i] || { gen: [], load: null };
+    const p = gScr(t.x, t.y), e = PLAN[t.i] || { gen: [], load: null };
     hold(p[0], (p[1] + 30 + t.ty) / 2, 2.6 * PU, Math.max(20, p[1] - t.ty - 30));
     for (const q of e.gen) hold(q.cx, q.cy - PU * 0.8, 3.4 * PU, 2.6 * PU);
     if (e.load) hold(e.load.cx, e.load.cy - PU * 0.7 * e.load.scale,
@@ -916,7 +1159,7 @@ function toyLabels(inf) {
   }
 
   for (const t of SITE) {
-    const p = toScr(t.x, t.y), e = PLAN[t.i] || { gen: [], load: null };
+    const p = gScr(t.x, t.y), e = PLAN[t.i] || { gen: [], load: null };
     boxAt(t.n, p[0], t.ty - 28, '700 15px "Barlow Semi Condensed", sans-serif', css('--ink'));
     if (inf) continue;
     // The price labels the top of its own column, because the column is the
@@ -956,7 +1199,7 @@ function toyLabels(inf) {
     }
   }
   if (PR) {
-    const t = SITE[SITE_OF_BUS[PR.bus]], p = toScr(t.x, t.y);
+    const t = SITE[SITE_OF_BUS[PR.bus]], p = gScr(t.x, t.y);
     boxAt('one more MW wanted here', p[0], p[1] + 22,
       '700 13px "Barlow Semi Condensed", sans-serif', css('--acc'), css('--acc'), true);
   }
@@ -970,7 +1213,7 @@ function toyLabels(inf) {
 function siteNear(sx, sy) {
   let best = null, bd = 16;
   for (const s of SITE) {
-    const p = toScr(s.x, s.y);
+    const p = gScr(s.x, s.y);
     const top = s.ty === undefined ? p[1] : s.ty;
     const y = Math.max(top, Math.min(p[1], sy));
     const d = Math.hypot(p[0] - sx, y - sy);
@@ -1387,6 +1630,13 @@ const STEPS = [
       + '<p>Each of the two places is a <b>substation</b>: a fenced yard with transformers in '
       + 'it and a busbar on a gantry, which is where the line lands. The ground is tilted so '
       + 'that later on each one can stand as tall as a megawatt costs there.</p>'
+      + det('Is this a real place?',
+        '<p>No. The hills under these first three networks are invented, and they are here only '
+        + 'so that a coalfield in the uplands and a city on the plain look like what they are. '
+        + 'Nothing about the terrain enters the model: the line is 90 km long whatever the ground '
+        + 'does between its ends.</p>'
+        + '<p>The last network on this page is different. It sits on real South Carolina, and its '
+        + 'ground is a real height map of the state.</p>')
       + '<p>Drawn this way it is still a <b>one-line diagram</b>, which is how power engineers '
       + 'draw a network: one line for a three-phase circuit, and no attempt at a map.</p>'
       + det('Why only one line for a three-phase circuit?',
@@ -1580,7 +1830,8 @@ const STEPS = [
     show: { lam: 1, stack: 1, dem: 1 },
     body: '<p>South Carolina: 500 buses, 208 substations, 597 lines, 56 generating units. A '
       + 'synthetic grid, built to look like a real one, and solved the same way as the triangle '
-      + 'was.</p>'
+      + 'was. The ground is real: the Blue Ridge in the northwest corner, the coastal plain in '
+      + 'the southeast.</p>'
       + '<p>Demand is low and nothing is full, so once again there is one price for the whole '
       + 'state.</p>',
     task: '<span class="g-fine">Point at</span><span class="g-coarse">Tap</span> two substations '
@@ -1808,7 +2059,7 @@ $('ver').textContent = VERSION;
 $('helloGo').onclick = () => { $('hello').close(); try { localStorage.setItem('gridtown-carolina-hello', '1'); } catch (e) {} };
 
 addEventListener('resize', () => { resize(); if (!touched) fit(); draw(); });
-new MutationObserver(() => { cmap = {}; shc = {}; M = materials(); refresh(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+new MutationObserver(() => { cmap = {}; shc = {}; TLUT = null; M = materials(); refresh(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
 resize(); fit();
 let start = 0;

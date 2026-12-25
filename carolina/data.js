@@ -5,6 +5,7 @@
 // and Xu et al., HICSS 2017 for the generator cost models.
 const NET_SC = {
   name: 'South Carolina', real: true,
+  geo: {"lat0":34.23,"lon0":-81.935,"kmLat":110.9,"kmLon":92.0378},
   subs: [{"n":"Winnsboro","x":77.77,"y":15.53},
   {"n":"Columbia 11","x":96.18,"y":-9.98},
   {"n":"Smyrna","x":50.16,"y":86.5},
