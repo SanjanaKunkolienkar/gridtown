@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Carolina: what electricity costs, and where</title>
-<meta name="claude:search" content="A sixteen-step lesson for undergraduates on locational marginal prices and transmission congestion. It opens on two buses, grows to a three-bus triangle small enough to work out with a pencil, where power splits two thirds and one third between parallel paths and one full line makes the city pay more than either generator charges, then to six buses with a stranded wind farm, and ends on a synthetic 500-bus model of South Carolina. A DC optimal power flow solves all four in the browser. The reader can add one megawatt of demand at any bus and watch the dispatch, the full line and the cost of the hour respond, which is the definition of a locational marginal price made checkable. The ground is drawn tilted, as shaded relief: real South Carolina terrain under the 500-bus case, from the Blue Ridge to the coastal plain, and invented hill country under the small ones. Each substation, a yard with transformers and a busbar rather than a dot, stands on that ground as tall as a megawatt costs there, grey for energy and red for congestion on top, which turns the 500-bus case into a price surface over the state. Power stations and towns are drawn beside the yards they belong to. Shows a network diagram coloured by price, every price split into energy and congestion, a dispatch stack and a panel of who pays what.">
+<meta name="claude:search" content="An eleven-step lesson for undergraduates on locational marginal prices and transmission congestion. It opens on two buses, grows to a three-bus triangle small enough to work out with a pencil, where power splits two thirds and one third between parallel paths and one full line makes the city pay more than either generator charges, and ends on a synthetic 500-bus model of South Carolina. A DC optimal power flow solves all three in the browser. The reader can add one megawatt of demand at any bus and watch the dispatch, the full line and the cost of the hour respond, which is the definition of a locational marginal price made checkable. The ground is drawn tilted, as shaded relief: real South Carolina terrain under the 500-bus case, from the Blue Ridge to the coastal plain, and invented hill country under the small ones. Each substation, a yard with transformers and a busbar rather than a dot, stands on that ground as tall as a megawatt costs there, grey for energy and red for congestion on top, which turns the 500-bus case into a price surface over the state. Power stations and towns are drawn beside the yards they belong to. Shows a network diagram coloured by price, every price split into energy and congestion, a dispatch stack and a panel of who pays what.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
@@ -211,12 +211,11 @@ dialog summary{cursor:pointer;font-weight:600;margin-top:10px}
   <p>Electricity has a price the way anything does: it costs what the next megawatt costs to make.
      Where there is room to spare that is one number for everybody. This page is about what happens
      when there is not room to spare.</p>
-  <p>It starts on two buses, small enough to work out with a pencil, grows to three and then six,
-     and ends on a 500-bus model of South Carolina. The same optimisation solves all four in your
-     browser, every time you move a slider. At any point you can add one megawatt of demand at one
-     bus and watch the whole system answer: that is what a price here means, and the page lets you
-     check it rather than asking you to take its word. Sixteen short steps, about twenty-five
-     minutes.</p>
+  <p>It starts on two buses, small enough to work out with a pencil, grows to three, and ends on a
+     500-bus model of South Carolina. The same optimisation solves all three in your browser, every
+     time you move a slider. At any point you can add one megawatt of demand at one bus and watch
+     the whole system answer: that is what a price here means, and the page lets you check it
+     rather than asking you to take its word. Eleven short steps, about fifteen minutes.</p>
   <div class="helloBtns">
     <button id="helloGo" type="button" autofocus>Start the lesson</button>
   </div>
@@ -1571,7 +1570,7 @@ function loading(S, k) {
 }
 // Carolina: the map, the panels and the lesson. Everything that touches the
 // DOM lives here; engine.js knows nothing about any of it.
-const VERSION = '5.1';
+const VERSION = '6.0';
 
 const cv = document.getElementById('map');
 const ctx = cv.getContext('2d');
@@ -2035,8 +2034,7 @@ function town3(a, mw, scale) {
 // ------------------------------------------------------------------ state --
 let S = null, sel = null, hov = null, cur = 0;
 let half = 1;                      // half-range of the price colour scale
-let seenSites = new Set(), seenBr = new Set(), seenLoad = { lo: false, hi: false };
-let seenRen = false, everBound = false;
+let seenSites = new Set(), seenBr = new Set();
 let userRate = {}, userOut = [];
 let probed = false, quizPick = null;
 
@@ -2097,7 +2095,6 @@ function after() {
     if (TOY) pmid = (Math.max(...S.lmp) + Math.min(...S.lmp)) / 2;
     for (const v of S.lmp) half = Math.max(half, Math.abs(v - pmid));
   }
-  if (S.binding && S.binding.length) everBound = true;
   SITE.forEach(s => {
     if (S.infeasible || !S.lmp) { s.p = 0; return; }
     let t = 0; for (const b of s.bus) t += S.lmp[b];
@@ -3184,51 +3181,42 @@ const shv = k => {
 function det(q, a) { return '<details><summary>' + q + '</summary>' + a + '</details>'; }
 
 // Each step says which network it runs on and what it shows. The lesson walks
-// three buses, then six, then five hundred: the small ones exist because the
+// two buses, then three, then five hundred. The small ones exist because the
 // real case can show congestion but cannot teach it, and the idea that power
 // takes every path at once needs a network you can follow with a pencil.
+//
+// It used to walk four networks in sixteen steps, with a six-bus grid between
+// the triangle and South Carolina. That grid is still in `toy.js` and the
+// tests still check it, but the lesson no longer visits it: every idea it
+// carried is either a repeat of the triangle's (a cheap generator stranded
+// behind a full line) or something the real case shows better (widening one
+// line moves the bottleneck somewhere else). A fourth picture to re-orient to
+// cost more than it taught.
 const STEPS = [
   // ---- two buses ----------------------------------------------------------
-  // The first three steps draw the same two buses three times, adding one
-  // kind of information each time. Everything used to arrive at once, which
-  // put eleven labels on a two-bus diagram before the reader had been told
-  // what any of the symbols meant.
   {
     t: 'Two places and a wire', set: { net: NET_2, load: 0.40 },
-    show: {},
+    show: { sym: 1 },
     body: '<p>A coalfield, a city 90 km away, and one line between them. That is the whole grid '
       + 'for the next few minutes.</p>'
-      + '<p>Each of the two places is a <b>substation</b>: a fenced yard with transformers in '
-      + 'it and a busbar on a gantry, which is where the line lands. The ground is tilted so '
-      + 'that later on each one can stand as tall as a megawatt costs there.</p>'
-      + det('Is this a real place?',
-        '<p>No. The hills under these first three networks are invented, and they are here only '
-        + 'so that a coalfield in the uplands and a city on the plain look like what they are. '
-        + 'Nothing about the terrain enters the model: the line is 90 km long whatever the ground '
-        + 'does between its ends.</p>'
-        + '<p>The last network on this page is different. It sits on real South Carolina, and its '
-        + 'ground is a real height map of the state.</p>')
-      + '<p>Drawn this way it is still a <b>one-line diagram</b>, which is how power engineers '
-      + 'draw a network: one line for a three-phase circuit, and no attempt at a map.</p>'
-      + det('Why only one line for a three-phase circuit?',
-        '<p>Because in a balanced three-phase system the three phases carry the same thing a '
-        + 'third of a cycle apart, so drawing all three tells you nothing the first one did not. '
-        + 'One line stands for the set. Everything on this page is computed per phase and '
-        + 'reported for the whole circuit, which is the usual convention.</p>'),
+      + '<p>Each place is a <b>substation</b>: a fenced yard with transformers and a busbar, '
+      + 'which is where the line lands. A power station on a short spur <b>generates</b>. An '
+      + 'arrow leaving a yard, pointing at a town, is <b>demand</b>. Those three, and the lines '
+      + 'between substations, are the whole vocabulary.</p>'
+      + '<p>So the coalfield makes power and uses none. The city does both: it has a gas plant '
+      + 'of its own, and it is where all the demand is.</p>'
+      + det('Why is it drawn like this?',
+        '<p>It is a <b>one-line diagram</b>, which is how power engineers draw a network: one '
+        + 'line for a three-phase circuit, and no attempt at a map. In a balanced three-phase '
+        + 'system the three phases carry the same thing a third of a cycle apart, so drawing all '
+        + 'three tells you nothing the first one did not.</p>'
+        + '<p>The hills are invented, and the ground is tilted on purpose: later on each '
+        + 'substation will stand as tall as a megawatt costs there. Nothing about the terrain '
+        + 'enters the model. The last network on this page is different. It sits on real South '
+        + 'Carolina, and its ground is a real height map of the state.</p>'),
     task: '<span class="g-fine">Point at</span><span class="g-coarse">Tap</span> the line between '
-      + 'them. It is the only way power can get from one place to the other.',
-    done: () => seenBr.size >= 1
-  },
-  {
-    t: 'What stands at each place', set: { net: NET_2, load: 0.40 },
-    show: { sym: 1 },
-    body: '<p>Now what each yard is connected to. A power station on a short spur <b>generates</b>. '
-      + 'An arrow leaving the yard, pointing at a town, is <b>demand</b>: power taken away and '
-      + 'used. Those two, and the lines between substations, are the whole vocabulary.</p>'
-      + '<p>So the coalfield makes power and uses none. The city does both: it has a gas plant of '
-      + 'its own, and it is where all the demand is.</p>',
-    task: 'Find the two generators and the one demand. Two of the three are at the city.',
-    done: () => seenSites.size >= 2
+      + 'them, and at each of the two places.',
+    done: () => seenBr.size >= 1 && seenSites.size >= 1
   },
   {
     t: 'What they charge', set: { net: NET_2, load: 0.40 },
@@ -3361,79 +3349,39 @@ const STEPS = [
       + 'demand goes up.',
     done: () => quizPick !== null && probed
   },
-  // ---- six buses ----------------------------------------------------------
-  {
-    t: 'The same thing, bigger', set: { net: NET_6, load: 1.0 },
-    show: toyShow({ spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1, split: 1 }),
-    body: '<p>The same triangle, with a wind farm, a second town and a junction hung off it. The '
-      + 'coalfield line still fills, and so does one more, which is the next step.</p>'
-      + '<p>Look at the junction. Nothing is generated there and nothing is consumed there, and it '
-      + 'still has a price of its own, between the others. A price is a property of a place on the '
-      + 'network, not of anything standing on it.</p>',
-    task: 'Point at the junction, then read its row in the panel: a little energy, a little '
-      + 'congestion.',
-    done: () => seenSites.size >= 1 && [...seenSites].some(i => SITE[i].n === 'Junction')
-  },
-  {
-    t: 'Free power that cannot get out', set: { net: NET_6, load: 1.0 },
-    show: toyShow({ spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1, wx: 1 }),
-    body: '<p>The wind farm costs nothing to run and it is worth nothing: $0 a megawatt hour. Its '
-      + 'line out is full, so an extra megawatt of wind has nowhere to go.</p>'
-      + '<p>Turn the wind down. Once the line is no longer full the wind farm is paid the same as '
-      + 'the junction next door, and the free power suddenly has a value again.</p>',
-    task: 'Drag the wind down to 50% and watch the wind farm stop being worthless.',
-    done: () => seenRen
-  },
-  {
-    t: 'Build a bigger line', set: { net: NET_6, load: 1.0 },
-    help: 'Show me the line',
-    show: toyShow({ spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1, wx: 1, split: 1 }),
-    body: '<p>Select the full coalfield line and make it bigger. The city falls from $86 to about '
-      + '$27, which is what you would hope for.</p>'
-      + '<p>Now look at the town. It went up, from $38 to about $73, because a different line is '
-      + 'full now and the town is behind it. One fix, one winner, one loser.</p>',
-    task: 'Widen the full line and watch where the next bottleneck turns up.',
-    done: () => Object.keys(userRate).length > 0 && S.binding.length > 0 && S.binding.indexOf(0) < 0
-  },
   // ---- five hundred buses -------------------------------------------------
   {
     t: 'Now the real thing', set: { net: NET_SC, load: 0.70 },
-    show: { lam: 1, stack: 1, dem: 1 },
+    show: { lam: 1, spread: 1, stack: 1, dem: 1 },
     body: '<p>South Carolina: 500 buses, 208 substations, 597 lines, 56 generating units. A '
       + 'synthetic grid, built to look like a real one, and solved the same way as the triangle '
       + 'was. The ground is real: the Blue Ridge in the northwest corner, the coastal plain in '
       + 'the southeast.</p>'
       + '<p>Demand is low and nothing is full, so once again there is one price for the whole '
-      + 'state.</p>',
-    task: '<span class="g-fine">Point at</span><span class="g-coarse">Tap</span> two substations '
-      + 'far apart. Same number.',
-    done: () => seenSites.size >= 2
+      + 'state. Turn demand up and watch that stop being true.</p>',
+    task: 'Drag demand to 100%. One line fills, and the single price becomes five hundred of '
+      + 'them.',
+    done: () => S.load >= 0.99 && !S.infeasible && S.binding.length > 0
   },
   {
     t: 'One line, five hundred prices', set: { net: NET_SC, load: 1.0 },
     help: 'Show me the line',
-    show: { lam: 1, spread: 1, bind: 1, stack: 1, dem: 1, probe: 1, split: 1 },
-    body: '<p>At full demand one 138 kV line near Rock Hill fills up, and that is enough to give '
-      + 'every bus in the state its own price, from $4.54 to $39.24.</p>'
+    show: { lam: 1, spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1, probe: 1, split: 1 },
+    body: '<p>One 138 kV line near Rock Hill is full, and that alone gives every bus in the '
+      + 'state its own price, from $4.54 to $39.24.</p>'
       + '<p>It is the triangle again, and the probe still works: pick a substation and ask what '
       + 'one more megawatt there would cost. The answer is still the price, to the penny, on a '
-      + 'network nobody could do by hand.</p>',
+      + 'network nobody could do by hand.</p>'
+      + det('The coalfield is here too, and so is the missing money',
+        '<p>Look at the stack. Coal is flat out and nuclear, less than half the price, is not: '
+        + 'the nuclear units are behind the full line, exactly as the coalfield was behind its '
+        + 'own.</p>'
+        + '<p>And demand pays $184,004 an hour while generators receive $172,004. The $11,999 '
+        + 'between them is the congestion rent, and it still equals the full line\'s value times '
+        + 'what it carries.</p>'),
     task: 'Select ' + NAME_A + ' and ask for one more megawatt. Then do the same at ' + NAME_B
       + ', at the other end of the full line.',
     done: () => probed && seenSites.has(SITE_A) && seenSites.has(SITE_B)
-  },
-  {
-    t: 'The cheap plant that has to stop', set: { net: NET_SC, load: 1.0 },
-    help: 'Show me the line',
-    show: { lam: 1, spread: 1, rent: 1, bind: 1, stack: 1, money: 1, dem: 1 },
-    body: '<p>Look at the stack. Coal is flat out and nuclear, less than half the price, is not: '
-      + 'the nuclear units are behind the full line. Exactly what happened to the coalfield.</p>'
-      + '<p>Demand pays $184,004 an hour and generators receive $172,004. The $11,999 between them '
-      + 'is the congestion rent, and it still equals the full line\'s value times what it '
-      + 'carries.</p>',
-    task: '<span class="g-fine">Click</span><span class="g-coarse">Tap</span> the ringed red line '
-      + 'and read what one more megawatt of room would be worth.',
-    done: () => sel && sel.t === 'br' && S.binding.indexOf(sel.i) >= 0
   },
   {
     t: 'What the price is for', set: { net: NET_SC, load: 1.0 },
@@ -3450,7 +3398,7 @@ const STEPS = [
         + 'on it: a developer siting a plant, a utility proposing a line, a data centre choosing '
         + 'a county. That is the whole argument for pricing electricity by location rather than '
         + 'averaging it away. An average price is a number about last year. These are a map of '
-        + 'where the grid is short, now, and this page has been computing it since step two.</p>')
+        + 'where the grid is short, now, and this page has been computing it since the third step.</p>')
       + det('Who collects the congestion rent?',
         '<p>Not the generators, and not the operator. It is paid out to whoever holds the '
         + 'financial transmission rights over that path, which are sold at auction beforehand. '
@@ -3467,14 +3415,17 @@ const STEPS = [
     t: 'Your turn', set: { net: NET_SC, load: 1.0 },
     help: 'Show me the line', show: SHOW_ALL,
     body: '<p>Everything is switched on. Change the demand, change the weather, take lines out of '
-      + 'service by selecting them, build the full one bigger, and ask any substation what one '
-      + 'more megawatt would cost.</p>'
-      + '<p>Widening the full line works once. Then the bottleneck jumps to another line out of '
-      + 'the same substation and stops moving, however much you spend, which is the same thing '
-      + 'the six-bus grid did and is most of why planning a grid is hard.</p>',
-    task: 'Nothing to finish. Try to find a change that makes the spread larger instead of '
-      + 'smaller.',
-    done: () => true
+      + 'service by selecting them, and ask any substation what one more megawatt would cost.</p>'
+      + '<p>One thing worth doing first. Select the full line and make it bigger. The spread '
+      + 'falls from $34.70 to $28.32, which is less than you might hope: a different line out '
+      + 'of the same substation is full now instead. Make it bigger again and nothing at all '
+      + 'happens. $28.32 is where the spread stays, however much you spend on that line.</p>'
+      + '<p>One fix, a little better, and then no more fixing. That is most of why planning a '
+      + 'grid is hard, and it is the same thing the triangle did when the city got cheaper and '
+      + 'the long way round filled up.</p>',
+    task: 'Widen the full line, then widen it again. Watch the spread stop at $28.32 and refuse '
+      + 'to go lower.',
+    done: () => Object.keys(userRate).length > 0
   }
 ];
 
@@ -3482,12 +3433,12 @@ function goStep(i) {
   cur = Math.max(0, Math.min(STEPS.length - 1, i));
   const st = STEPS[cur];
   sel = null; hov = null;
-  seenSites = new Set(); seenBr = new Set(); seenLoad = { lo: false, hi: false };
-  seenRen = false; everBound = false; probed = false; quizPick = null;
+  seenSites = new Set(); seenBr = new Set();
+  probed = false; quizPick = null;
   userRate = {}; userOut = []; PR = null;
   rebuild(st.set);
   fit(); touched = false;
-  try { localStorage.setItem('gridtown-carolina-step', cur); } catch (e) {}
+  try { localStorage.setItem('gridtown-carolina-step6', cur); } catch (e) {}
   render();
 }
 function render() {
@@ -3524,13 +3475,10 @@ function render() {
   if ($('wx')) $('wx').value = Math.round(S.ren * 100);
   if ($('dem')) $('dem').oninput = e => {
     S.load = +e.target.value / 100;
-    if (S.load <= 0.5) seenLoad.lo = true;
-    if (S.load >= 0.95) seenLoad.hi = true;
     resolve(); refresh();
   };
   if ($('wx')) $('wx').oninput = e => {
     S.ren = +e.target.value / 100;
-    if (S.ren <= 0.6) seenRen = true;
     resolve(); refresh();
   };
   $('lesson').querySelectorAll('button[data-q]').forEach(b =>
@@ -3634,7 +3582,7 @@ new MutationObserver(() => { cmap = {}; shc = {}; TLUT = null; M = materials(); 
 
 resize(); fit();
 let start = 0;
-try { start = +localStorage.getItem('gridtown-carolina-step') || 0; } catch (e) {}
+try { start = +localStorage.getItem('gridtown-carolina-step6') || 0; } catch (e) {}
 goStep(start);
 try { if (!localStorage.getItem('gridtown-carolina-hello')) $('hello').showModal(); } catch (e) { $('hello').showModal(); }
 }

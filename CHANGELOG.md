@@ -3,6 +3,45 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Carolina 6.0
+
+### Sixteen steps became eleven, and four networks became three
+
+The lesson had grown faster than the subject. It walked two buses, then three,
+then six, then South Carolina, in sixteen steps, and a reader had to learn a new
+picture four times to be told three ideas.
+
+**The six-bus network is out of the lesson.** Its three steps taught a junction
+with no plant and no load still has a price, a free generator is worth nothing
+when it is stranded, and widening one line moves the bottleneck somewhere else.
+The first is a footnote, the second is the triangle's own lesson with $0 in place
+of $20, and the third the real case demonstrates better, with real numbers, in
+the last step. A fourth picture to re-orient to cost more than it taught.
+`NET_6` is still in `toy.js` and `tests/toy.js` still checks it: 20-odd
+hand-derived numbers are a cheap second opinion on the solver.
+
+Three more steps went by merging:
+
+- "Two places and a wire" and "What stands at each place" were the same two buses
+  at the same demand, drawn twice. One step now, with the symbols on from the
+  start.
+- "Now the real thing" ended with a weak task (point at two substations, same
+  number). It now ends by asking the reader to drag demand up themselves and
+  watch one price become five hundred, which is what the next step used to open
+  with.
+- "The cheap plant that has to stop" was the coalfield again, at scale, a third
+  time. It is a fold inside "One line, five hundred prices" now, along with the
+  congestion rent arithmetic it carried.
+
+The last step says what widening the full line actually does, with the measured
+figures rather than a hope: the spread falls from $34.70 to $28.32 and then stops
+dead, however many times you widen it, because a different line out of the same
+substation binds instead.
+
+Eleven steps, about fifteen minutes. `seenRen`, `seenLoad` and `everBound` went
+with the steps that used them. Saved progress restarts once, because the stored
+step number no longer means what it meant.
+
 ## Carolina 5.1
 
 ### The grid stands on real ground

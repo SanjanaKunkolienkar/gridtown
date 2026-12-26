@@ -1818,11 +1818,11 @@ These are the things that are easy to break and expensive to notice.
 
 Open `carolina/index.html` and you get a diagram of a power network with two substations
 on it, drawn on tilted ground: a coalfield and a city, joined by one line. Beside it is a
-sixteen-step lesson. It is not about anything breaking. It is about money: why a megawatt
+eleven-step lesson. It is not about anything breaking. It is about money: why a megawatt
 of electricity costs $20 in one place and $80 in another on the same grid at the same
 instant, and why that is not anybody overcharging. A few steps in, each substation starts
 standing as tall as its own price, and the two stop being the same height. Then a third
-appears and the answer changes; two steps later there are six, and four after that it
+appears and the answer changes; four steps after that it
 becomes a 500-bus model of South Carolina, where the thing you worked out on two
 substations is still exactly what is happening.
 
@@ -2220,7 +2220,7 @@ approximation it was told to make.
 it is running. Deciding which units to switch off overnight is a separate and much
 harder problem called unit commitment, which this model does not solve. The consequence
 is visible on the page: coal and gas never fall to zero however cheap demand gets,
-because they are pinned at their minimums. Step 2's text and the About box both say so.
+because they are pinned at their minimums. The About box says so.
 The hand-made networks give their units no minimum, which is part of why their numbers
 come out whole.
 
@@ -2245,6 +2245,8 @@ and the prices exactly $20, $50 and $80. Every number a reader sees is a whole o
 because a lesson that asks you to check the arithmetic should not ask you to check
 $83.47.
 
+### The six-bus network, and why the lesson stopped using it
+
 The six-bus network is the same triangle with a wind farm, a junction and a second town
 hung off it, so the reader meets the first network again inside the second. Its ratings
 were tuned, by running them, until three specific things happened:
@@ -2256,11 +2258,20 @@ were tuned, by running them, until three specific things happened:
   ending congestion, and in doing so makes the city cheaper, $86 to $27, and the town
   dearer, $38 to $73
 
-That last one is the six-bus network's reason for existing. It is what the 500-bus case
-does at step 11, where it cannot be traced, so it is shown first where it can.
-
 The layout was also chosen so that **no two lines cross**. The town sits where it does
 for that reason alone; it was somewhere else first, and its line cut across another.
+
+**The lesson no longer visits it.** It had three steps of its own and the lesson is
+shorter for losing them. The junction's price is a footnote; the stranded wind farm is
+the triangle's own lesson over again, $0 at a wind farm in place of $20 at a coalfield
+that also cannot sell what it has; and the moving bottleneck, which was this network's
+best reason for existing, the 500-bus case now demonstrates in its last step with real
+figures the reader can read off the header. Four networks meant learning a new picture
+four times to be told three ideas.
+
+The network and its tests stayed. Twenty-odd hand-derived numbers that the solver has to
+reproduce are a cheap second opinion, and `tests/toy.js` still checks every one of them.
+Nothing on the page draws it.
 
 
 ---
@@ -2686,7 +2697,7 @@ that frames a 70 km window on it.
 
 Clicking it needed a second fix. Oahu's hit test tries lines before substations. Here
 both ends of the line *are* substations, so its whole length sits inside a substation's
-grab radius, and a substation-first test made the one thing step 10 asks for impossible
+grab radius, and a substation-first test made the one thing the last step asks for impossible
 to click. The test now picks whichever is genuinely nearest, with a substation winning
 only within 7 pixels of its centre.
 
@@ -2750,9 +2761,10 @@ The first version put four header numbers, two sliders, a dispatch stack and a m
 panel on screen at step 1, before any of them meant anything. It was reported as
 overwhelming and it was.
 
-Each step now declares what it shows. Step 1 is one number, the diagram and two
-sentences. The dispatch stack arrives when the lesson is about the merit order, the
-congestion rent when the lesson is about money, the weather slider at the end. Each
+Each step now declares what it shows. Step 1 is the diagram and three short paragraphs
+and nothing else. The demand slider arrives when the lesson first asks the reader to
+move it, the congestion rent when the lesson is about money, the dispatch stack and the
+system price when the lesson reaches the real case, the weather slider at the end. Each
 step is two or three short sentences, and what was cut is folded into a collapsible
 *why* on the step that wanted it, so the depth is there for a reader who asks and absent
 for one who does not.
@@ -2862,7 +2874,7 @@ It also reports the timing, which is what makes the page feel the way it does:
 
 The same approach as [8.5](#85-checking-it-in-a-real-browser), driving the installed
 Chrome with Playwright from a scratch folder outside the repository. What is checked
-here that cannot be checked anywhere else: that **every one of the sixteen tasks can
+here that cannot be checked anywhere else: that **every one of the eleven tasks can
 actually be completed** by doing what the step asks, through real clicks and real
 pointer movement, and that switching between the three networks in any order leaves the
 page consistent. Several of the problems in Part 15 were found that way and by no other

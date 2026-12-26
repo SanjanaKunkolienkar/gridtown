@@ -237,11 +237,17 @@ heightfield and the network cannot drift apart. Do not hand-edit either file.
 - **A different subject from the other two.** `oahu/` and `town/` are about reliability: what breaks
   and how fast. `carolina/` is about price: why a megawatt costs a different amount in different
   places, and what congestion does to a dispatch. Nothing is shared, deliberately.
-- **Four networks, one solver.** The lesson runs on two buses, then three, then six, then the
-  500-bus case. The small three are in `toy.js`, hand-written, and exist because the real case can
-  show congestion but cannot teach it: with 597 branches a reader has to take the solver's word for
-  where the power went, and the idea the whole subject rests on, that power takes every path at
-  once, needs a network you can count. Do not fold them into the real case or drop them.
+- **Four networks, one solver, and the lesson walks three of them.** `toy.js` holds `NET_2`,
+  `NET_3` and `NET_6`, hand-written, and they exist because the real case can show congestion but
+  cannot teach it: with 597 branches a reader has to take the solver's word for where the power
+  went, and the idea the whole subject rests on, that power takes every path at once, needs a
+  network you can count. Do not fold them into the real case.
+  - **`NET_6` is no longer in the lesson**, as of 6.0. It is still in `toy.js` and `tests/toy.js`
+    still checks it, because it is 20-odd hand-derived numbers and a cheap second opinion on the
+    solver. But the lesson goes two, three, five hundred. Everything the six-bus steps taught was
+    either the triangle's lesson again (a cheap generator stranded behind a full line, $0 at the
+    wind farm instead of $20 at the coalfield) or something the real case does better (widening
+    one line moves the bottleneck). A fourth picture to re-orient to cost more than it taught.
   - `NET_2`: one line, so no path to choose, and it is drawn **straight across**: the coordinates
     are only a drawing, and on two buses there is nothing a direction could mean. It began as two
     corners of the triangle and inherited a diagonal that said nothing.
@@ -263,7 +269,8 @@ heightfield and the network cannot drift apart. Do not hand-edit either file.
     three buses cannot: a bus with nothing on it still has a price ($26 at Junction), a free
     generator is worth nothing when stranded ($0 at the wind farm, whose line is full), and
     widening the full line moves the bottleneck rather than ending congestion, which makes the city
-    cheaper ($86 to $27) and the town dearer ($38 to $73). One fix, one winner, one loser.
+    cheaper ($86 to $27) and the town dearer ($38 to $73). One fix, one winner, one loser. Not in
+    the lesson since 6.0; kept as a solver check.
   - **The toy numbers are load-bearing: the lesson text quotes them.** `tests/toy.js` states the
     hand-derived values as literals, 86 checks, and fails if the solver drifts. Change a reactance or a rating
     in `toy.js` and that test, and the step text, both have to move.
@@ -316,7 +323,7 @@ heightfield and the network cannot drift apart. Do not hand-edit either file.
   by up to $0.26, 5 points by $0.016, 9 points by $0.051. `tests/ref.json` is generated at the same
   5 points, so the test compares like with like.
 - **Nothing is ever switched off.** There is no unit commitment, so every unit runs at least its Pmin
-  and coal and gas never reach zero however cheap demand gets. Step 2's text says so, because a
+  and coal and gas never reach zero however cheap demand gets. The About box says so, because a
   reader watching the stack will see it.
 - `S.cost` includes each unit's standing cost, the `c0` term, so at low demand it exceeds everything
   demand pays. That is real, not an error, and the About box says so. The panel calls it "cost of
@@ -324,8 +331,8 @@ heightfield and the network cannot drift apart. Do not hand-edit either file.
 - What the lesson depends on: one price at 70% demand ($5.87, spread $0.00); the first line binds at
   80% (spread $0.59); at 100% the spread is $34.70; nuclear sits at 88% of capacity while coal three
   times dearer runs flat out; **widening the binding line helps once and then stops**, because the
-  bottleneck jumps to Rock Hill 3 to York 2 and the spread sticks at $28.32 forever. Step 7 is built
-  on that stopping.
+  bottleneck jumps to Rock Hill 3 to York 2 and the spread sticks at $28.32 forever, however many
+  times you widen it. The last step is built on that stopping, and quotes both figures.
 - Weather is a second lever on the same thing: `ren` scales hydro, solar and wind capacity, and the
   grid congests from low renewables as readily as from high demand. The feasible region was swept and
   is roughly diagonal: demand x0.4 needs no renewables, x1.1 needs all of them.
@@ -398,10 +405,10 @@ heightfield and the network cannot drift apart. Do not hand-edit either file.
 - **The diagram is staged too, not only the panels.** `show` carries four keys that gate
   what the canvas may draw on a toy network: `sym` (the one-line symbols), `ask` (what a
   plant charges, what the demand is), `nums` (megawatts, ratings and the loading colour)
-  and `price` (pad colour, the price columns, the dollars, the legend ramp). The first three steps
-  turn them on one at a time, so a two-bus diagram goes two labels, five, five, eight
-  instead of eleven at once. `shv(k)` is the test and returns true for everything when
-  `!TOY`. Toy steps past the third use `toyShow({...})`, which folds in all four.
+  and `price` (pad colour, the price columns, the dollars, the legend ramp). The first two steps
+  turn them on in stages, so a two-bus diagram goes five labels, five, eight instead of eleven at
+  once. `shv(k)` is the test and returns true for everything when `!TOY`. Toy steps past the second
+  use `toyShow({...})`, which folds in all four.
   - **Nothing may appear on the diagram before the step that explains it.** Three things
     leaked when this went in and all three were true statements: the legend describing
     symbols not yet drawn, its title reading "one price everywhere" before prices
@@ -409,10 +416,10 @@ heightfield and the network cannot drift apart. Do not hand-edit either file.
     a caption, give it a key.
 - **The page starts nearly bare and grows.** Each step in `STEPS` carries a `show` object naming
   the header numbers, panels and sliders it puts on screen, and `render()` applies it. Step 1 is
-  one number, the diagram and two sentences; the money panel and the demand slider arrive at 2,
-  the dispatch stack at 5, the weather slider at 6, the system price only when the lesson reaches
-  the real case at 8. Showing all of it from the start is what made the first build unreadable.
-  Anything new on the page needs a place in `show`.
+  the diagram and three short paragraphs and nothing else; the demand slider and the spread arrive
+  at 3, the money panel at 4, the probe at 5, the system price and the dispatch stack only when
+  the lesson reaches the real case at 8, the weather slider at 11. Showing all of it from the
+  start is what made the first build unreadable. Anything new on the page needs a place in `show`.
 - **`[hidden]` is given `!important` in the CSS, and must stay that way.** An element with its own
   `display` rule ignores the attribute, because the browser's `[hidden]{display:none}` loses on
   specificity. Every panel this page reveals step by step has one.
