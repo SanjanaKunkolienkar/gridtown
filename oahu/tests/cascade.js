@@ -1,8 +1,27 @@
 const fs=require('fs');eval((fs.readFileSync(__dirname+'/../data.js','utf8')+fs.readFileSync(__dirname+'/../engine.js','utf8')).replace(/^const /gm,'var '));
 const nm=k=>LINES[k].n;
+// Where an island stood when its power flow first failed to solve. network()
+// calls acSolve warm-started, then retries from a flat start after shedding,
+// so a failing call with a warm start is a first failure. An iterate running
+// away toward zero is what "no solution" looks like; a bad start point is not.
+// Wrapping here keeps engine.js free of test instrumentation.
+const FAIL=new Map();
+{const inner=acSolve;
+ acSolve=function(S,buses,Psch,Qsch,warm,skip){
+   const r=inner(S,buses,Psch,Qsch,warm,skip);
+   if(!r.ok&&!r.dark&&warm){
+     let v0=9,vend=9;
+     for(const b of buses){ if(S.vm&&S.vm[b]>.01&&S.vm[b]<v0)v0=S.vm[b];
+                            if(r.vm[b]>.01&&r.vm[b]<vend)vend=r.vm[b]; }
+     FAIL.set(S.t.toFixed(2),'island |V| was '+(v0<9?v0.toFixed(4):'n/a')+
+       ' when the solve failed; Newton-Raphson gave up at '+(vend<9?vend.toFixed(4):'n/a')+
+       ' after '+r.it+' iterations');
+   }
+   return r;
+ };}
 const load=S=>Math.max(...S.line.map((s,i)=>s.on?s.mva/LINES[i].rate:0));
 const lowV=S=>BUSES.reduce((m,_,i)=>S.bus[i].dead||S.vm[i]<.2?m:Math.min(m,S.vm[i]),2);
-function run(cfg,T=150,quiet){const S=newSim(cfg);for(let k=0;k<T/.02;k++)step(S,.02);if(!quiet)S.events.forEach(e=>console.log('  '+e.t.toFixed(1).padStart(6),e.cat.padEnd(8),e.text));return S;}
+function run(cfg,T=150,quiet){const S=newSim(cfg);for(let k=0;k<T/.02;k++)step(S,.02);if(!quiet)S.events.forEach(e=>{console.log('  '+e.t.toFixed(1).padStart(6),e.cat.padEnd(8),e.text);const f=(e.cat==='uvls'||e.cat==='collapse')&&FAIL.get(e.t.toFixed(2));if(f)console.log(' '.repeat(17)+f);});return S;}
 const [lam,line,op]=process.argv.slice(2).map(Number);
 if(isNaN(line)){ // scan initiating outages
   const S0=newSim({load:lam});
