@@ -834,7 +834,7 @@ $('det').addEventListener('click', e => {
 // The page's own version, reported by the About box. Bump it with anything a reader
 // would notice, and name that version in CHANGELOG.md. The page itself carries no
 // change log: it was taken back out, so there is nothing else to keep in step.
-const VERSION = '1.8';
+const VERSION = '1.8.1';
 
 // ===== Lesson =====
 const STEPS = [

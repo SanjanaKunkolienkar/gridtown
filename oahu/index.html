@@ -779,7 +779,7 @@ function operator(S, dt) {
     const gain = (sens.get(d) - sens.get(u)) * sgn;   // MW off the line per MW shifted
     if (gain <= 0) continue;
     for (const mw of steps) {
-      if (G0[u] + mw > BUSES[u].pmax || S.gset[d] < mw) continue;
+      if (S.gset[u] + mw > BUSES[u].pmax || S.gset[d] < mw) continue;
       cand.push({ u, d, mw, score: gain * mw });
     }
   }
@@ -1706,7 +1706,7 @@ $('det').addEventListener('click', e => {
 // The page's own version, reported by the About box. Bump it with anything a reader
 // would notice, and name that version in CHANGELOG.md. The page itself carries no
 // change log: it was taken back out, so there is nothing else to keep in step.
-const VERSION = '1.8';
+const VERSION = '1.8.1';
 
 // ===== Lesson =====
 const STEPS = [

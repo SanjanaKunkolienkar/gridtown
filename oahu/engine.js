@@ -414,7 +414,7 @@ function operator(S, dt) {
     const gain = (sens.get(d) - sens.get(u)) * sgn;   // MW off the line per MW shifted
     if (gain <= 0) continue;
     for (const mw of steps) {
-      if (G0[u] + mw > BUSES[u].pmax || S.gset[d] < mw) continue;
+      if (S.gset[u] + mw > BUSES[u].pmax || S.gset[d] < mw) continue;
       cand.push({ u, d, mw, score: gain * mw });
     }
   }

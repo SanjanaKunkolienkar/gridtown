@@ -3,6 +3,29 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Oahu 1.8.1
+
+### The automatic operator could not raise Waipahu
+
+**The operator's headroom test measured a plant's total output against its
+dispatchable limit.** `S.G` carries a bus's renewable output as well as its
+dispatchable set point, and the candidate filter in `operator()` compared
+`S.G[u] + mw` against `BUSES[u].pmax` while the move it then committed was to
+`S.gset[u]`. Waipahu is the one site with both, so it read as 468.2 MW against a
+456.6 MW limit, 11.6 MW over, when its real headroom was 49.5 MW. Waipahu was
+therefore excluded from every automatic redispatch as a plant to raise, which is
+a third of the fleet's spare capacity.
+
+The test now reads `S.gset[u]`, the same quantity the commit writes, as the rest
+of the engine already does.
+
+No observable behaviour changes. Every single-line outage was run with the
+operator on at 100, 102, 104, 106, 108 and 110% demand, 534 scenarios, and the
+operator's chosen action is identical in all of them: the move the lesson is
+built on shifts generation *from* Waipahu to Kalaeloa, so the defect never
+touched it. `acref.js` and `cascade.js` print the same numbers as before, and
+the calibration in `CLAUDE.md` stands unchanged.
+
 ## Carolina 6.0
 
 ### Sixteen steps became eleven, and four networks became three
