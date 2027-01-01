@@ -44,6 +44,7 @@ sh oahu/build.sh              # parts -> oahu/index.html
 DEBUG=1 sh oahu/build.sh      # same, plus a window.__gt hook for browser tests
 sh town/build.sh              # parts -> town/index.html
 sh oahu/build-sc.sh           # parts + the South Carolina case -> oahu/index-sc.html
+sh oahu/build-open.sh         # parts + caseload.js -> oahu/open.html, the case viewer
 ```
 
 Model checks. Plain Node scripts, nothing to install, no test runner and no pass/fail: they print numbers to read against the calibration below.
@@ -59,6 +60,8 @@ node town/tests/t_sc.js heat heatop   # named scenarios from the table at the to
 node oahu/tests/terrain.js            # heightfield sanity: land share, peak, no substation in water
 node oahu/tests/portable.js           # the same engine on the 500-bus South Carolina case, against its own solved state
 node oahu/tests/portable.js ../data.js  # the same comparison on Hawaii, as a control
+node oahu/tests/caseload.js           # read the Hawaii AUX in JavaScript, against the committed data.js
+node oahu/tests/caseload.js <file>    # read any other PowerWorld AUX and solve it
 node carolina/tests/toy.js            # the 2, 3 and 6-bus answers against arithmetic done by hand
 node carolina/tests/opfref.js         # does the DC OPF reproduce MATPOWER's own answer? prints PASS or FAIL
 node carolina/tests/sweep.js          # audit every demand, weather, outage and rating case for self-consistency
@@ -182,6 +185,48 @@ heightfield and the network cannot drift apart. Do not hand-edit either file.
     0 to 100 MW does nothing, 150 to 200 MW leaves one line out and about 89% served, and 205 MW
     up holds everything. The automatic operator moves 160 MW twice.
   - Free play stops at 99% because the case's own published state is at 101.1% at 100%.
+- **`open.html` is a third page, and it has no case of its own.** `build-open.sh` assembles
+  `caseload.js`, `data-open.js`, `terrain-open.js`, `engine.js`, `lesson-open.js` and `ui.js`.
+  The reader opens a PowerWorld AUX through a file picker; `caseFromAux` parses it in the page,
+  the result goes into `sessionStorage` and the page reloads with it. Nothing is uploaded and
+  no network is needed.
+  - **A reload, not a rebind.** `NB`, `LINES` and `TOTAL` in `engine.js` and `BP`, `SITES` and
+    `OBJ` in `ui.js` are all derived from `BUSES` when the page loads, so swapping a case in
+    place means rebuilding every one of them, the way `carolina/engine.js` does with `useNet`.
+    Reloading costs a few milliseconds on a local file and leaves both lesson pages untouched.
+  - `caseload.js` is the browser side of `tools/prep_pw.py` plus `tools/mkdata.py`. It holds no
+    DOM, so `tests/caseload.js` evals it under Node the way the other tests reach `engine.js`:
+    no `import`, no `export`, every top-level name a `function` or `const`.
+  - **Two AUX dialects, and they share almost no field names.** The newer one writes
+    `Bus (Number, Name) {`; the older one writes `DATA (Bus, [Number, Name]) {` and calls the
+    same things `LineR`, `GenMWSetPoint`, `LoadSMW`, `SSNMVR`. `AUX_ALIAS` is per object,
+    because `BusNum` is the bus itself under `Bus` and the bus a machine stands on under `Gen`.
+    The older dialect also splits lines and transformers into two `Branch` blocks, the second
+    carrying `LineR:1` on the transformer's own MVA base, and leaves the bare `Latitude` empty
+    with the value under `Latitude:1`.
+  - **A case with no coordinates is refused, not laid out.** `BUSES` needs `e` and `nn` in
+    kilometres. PowerWorld exports carry substation lat/lon; the common IEEE test cases carry
+    none, and inventing positions would make the map a diagram of nothing.
+  - **Where a case has no `SubNumber`, buses are matched to substations by position.** The older
+    dialect writes none, so without that every one of ACTIVSg500's 500 buses draws as a town of
+    its own instead of 208.
+  - **Reactive load goes in `BUSES[i].qld`**, which `schedule()` already subtracts and which
+    reads 0 where absent. Hawaii has none; ACTIVSg500 has 1,334 MVAr of it against 830 MVAr of
+    capacitors, and omitting it drives that case to 1.42 pu.
+  - The page states what the file did not: units with no fuel type, branches with no rating
+    (given their own solved flow plus a quarter, so the figure is the page's and not the
+    case's), off-nominal taps the engine does not model, and a guessed slack. Those are on the
+    page and not in a comment, because each is a way the picture can mislead.
+  - **The ground is flat**, from `terrain-open.js`: one grid of 1 bytes, which `TG` decodes as
+    land at zero metres. A 0 would read as sea and the case would stand in water.
+  - `lesson-open.js` derives what the shared controls need instead of stating it: `LESSON.from`
+    and `to` are the two largest dispatchable plants at different substations, and
+    `LESSON.trip()` runs `nMinus1` once, lazily, and opens the outage that leaves another branch
+    worst off. On Oahu that finds the Haleiwa-Wahiawa pair the lesson is built around, in 226 ms;
+    on ACTIVSg500 the 599-outage scan is 2.5 s in the browser.
+  - **Control ids have to match `wire()` in `ui.js`**, which binds a fixed set by name: `dem`,
+    `tripPC`, `shift` and the rest. A button with a new id is never bound. `openBtn` is this
+    page's own and is delegated from the document, so it survives every rebuild of the body.
 - **Props are sized in pixels, not in kilometres**, the way `carolina/ui.js` does it. Everything that
   stands on the ground is drawn in world units and scaled by `cam.z`, so below `PROPMIN` (0.4) the
   draw loop magnifies each object by `max(1, PROPMIN / cam.z)` as a canvas transform about its own

@@ -104,6 +104,7 @@ Edit the parts, then rebuild the page:
 ```sh
 oahu/build.sh            # writes oahu/index.html
 oahu/build-sc.sh         # writes oahu/index-sc.html, the South Carolina lesson
+oahu/build-open.sh       # writes oahu/open.html, which opens a case of your own
 DEBUG=1 oahu/build.sh    # adds a window.__gt hook for browser tests
 town/build.sh            # writes town/index.html
 ```

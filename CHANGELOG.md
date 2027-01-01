@@ -3,6 +3,50 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Oahu 2.3.0
+
+A third page, `open.html`, which reads a PowerWorld case the reader supplies
+and runs the same model and the same map on it.
+
+`index.html` and `index-sc.html` carry a case written ahead of time by the
+Python tools in `tools/`. This one has no case of its own. It takes a
+PowerWorld auxiliary file through a file picker, parses it in the page with
+the new `caseload.js`, and reloads with that case in place. Nothing is
+uploaded and the page still works with the network off.
+
+`caseload.js` is the browser side of `tools/prep_pw.py` and `tools/mkdata.py`
+together. It reads both dialects PowerWorld writes, the newer
+`Bus (Number, Name)` form and the older `DATA (Bus, [Number, Name])` one,
+which name nearly every field differently and split lines and transformers
+into separate blocks. `tests/caseload.js` reads the Hawaii export and compares
+what comes out against the committed `data.js`: every branch agrees exactly on
+its endpoints and on r, x and b, the bus quantities agree exactly, and the
+coordinates agree to 16 m once the two origins are lined up. The engine then
+solves it to 0.9749-1.0034 pu and 18.39 MW of losses, which is what
+`acref.js` reports.
+
+It also reads the ACTIVSg500 auxiliary file, 500 buses at 208 substations over
+599 branches, and solves it to that case's own 1.0162-1.0710 pu. That case
+turned out to carry 1,334 MVAr of reactive load against 830 MVAr of
+capacitors; leaving it out drove the solve to 1.42 pu. The engine already had
+the field, as `BUSES[i].qld`, because Hawaii has none and it reads 0 there.
+Worth knowing: the published `.aux` and the published `.m` of ACTIVSg500 are
+different operating points, 5,002 MW against 7,751 MW.
+
+There is no lesson on this page, because the numbers a lesson quotes have to
+be measured on its case first. Three steps of free play instead, and a panel
+saying what the file did not state: units with no fuel type, branches with no
+rating, off-nominal taps the engine does not model, and a guessed slack. Each
+of those is a way the picture can mislead, so it is on the page.
+
+The ground is flat. The two built-in locations stand on real elevation data
+fetched tile by tile before the page is built, and fetching it at run time
+would make the page need a network.
+
+`engine.js`, `ui.js`, `head.html` and `body.html` are the same bytes all three
+pages use. No part of either lesson page changed, and every calibration is
+where it was.
+
 ## Oahu 2.2.1
 
 A branch carrying nothing is drawn grey and solid, not with the moving dashes.

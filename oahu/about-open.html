@@ -1,0 +1,40 @@
+<dialog id="hello">
+  <h2>Open a power system case</h2>
+  <p>The model and the map that the Oahu and South Carolina lessons run on, pointed at a case of your own: a PowerWorld auxiliary file, read in this page.</p>
+  <p>You can turn the demand up, trip a line and watch the failure spread, the same way the lessons do. There is no lesson here, because the numbers a lesson quotes have to be measured on the case first.</p>
+  <p class="note">Nothing is uploaded. The file is read in the page, which works with the network off.</p>
+  <div class="helloBtns">
+    <button id="helloGo" type="button" class="go">Start</button>
+    <button id="helloTour" type="button">Show me the controls first</button>
+  </div>
+</dialog>
+
+<dialog id="about">
+  <button class="close" id="aboutClose" type="button">Close</button>
+  <h2>About the model</h2>
+  <p>A full AC power flow on a case you supply, solved in your browser.</p>
+  <p class="ver">Version <span id="ver">&#8212;</span></p>
+  <details><summary>What this page reads, and what it cannot</summary>
+  <p>It reads a PowerWorld auxiliary file, in either of the two dialects PowerWorld writes: the newer <code>Bus (Number, Name)</code> form and the older <code>DATA (Bus, [Number, Name])</code> one. Buses, branches, transformers, loads, generators and switched shunts are taken from the file, along with the solved voltages it carries.</p>
+  <ul>
+    <li>The case has to state latitude and longitude, on its substations or on its buses. The map is the point of this page, and a case with no coordinates has no map. Exports from PowerWorld carry them; the common IEEE test cases do not.</li>
+    <li>The ground is flat. The two built-in locations stand on real elevation data, fetched tile by tile before the page is built. A case opened here has none, and fetching it would make this page need a network.</li>
+    <li>Off-nominal transformer taps and phase shifts are not modelled, here or in the built-in cases. A transformer that has one is solved as though its ratio were one.</li>
+    <li>Wind and solar are recognised only where the case states a fuel or unit type. Where it does not, every machine is treated as dispatchable, and the redispatch control will offer output that a wind farm could not actually give.</li>
+    <li>A branch with no MVA rating is given its own solved flow plus a quarter, so that it has a colour. That number is this page's and not the case's.</li>
+  </ul>
+  <p>The page says which of these apply to the file you opened, in the first step.</p>
+  </details>
+  <details><summary>The model</summary>
+  <ul>
+    <li>A full AC power flow, Newton-Raphson in polar form, solved from scratch every time anything changes. Buses are PQ, PV or slack, and a PV bus becomes PQ when its machine runs out of reactive power.</li>
+    <li>Conductors heat as the square of their loading and trip when they reach their limit, which is what turns one outage into a cascade.</li>
+    <li>An island that loses its generation goes dark. One that cannot be solved at all sheds load, weakest buses first, until it can be.</li>
+    <li>There is no frequency model, no unit commitment and no protection beyond the thermal trip.</li>
+  </ul>
+  </details>
+  <details><summary>What it is for</summary>
+  <p>The two built-in pages are lessons, written around numbers measured on their own cases. This one is a viewer: the same engine and the same renderer with no lesson on top, so that a case that is not one of those two can still be looked at and broken.</p>
+  <p>No server, no install and no dependencies. One HTML file, and your own file stays on your machine.</p>
+  </details>
+</dialog>
