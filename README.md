@@ -4,6 +4,8 @@ Interactive, browser-only explainers of power grid behavior. Each one is a singl
 
 `oahu/` and `town/` are isometric dioramas about reliability: what breaks, and how fast. `carolina/` is a flat map about markets: what a megawatt costs, and why that is not one number.
 
+**Open them in a browser:** [Oahu](https://sanjanakunkolienkar.github.io/gridtown/oahu/index.html) | [South Carolina](https://sanjanakunkolienkar.github.io/gridtown/oahu/index-sc.html) | [Carolina market map](https://sanjanakunkolienkar.github.io/gridtown/carolina/index.html) | [Open a case of your own](https://sanjanakunkolienkar.github.io/gridtown/oahu/open.html) | [Town](https://sanjanakunkolienkar.github.io/gridtown/town/index.html)
+
 ## `carolina/`: two buses, then three, then six, then five hundred (undergraduate lesson)
 
 An 11-step guided lesson on locational marginal prices and congestion. It starts on a network small enough to work out with a pencil and ends on **ACTIVSg500**, a synthetic 500-bus grid placed on real South Carolina coordinates. A DC optimal power flow is solved in the browser, as a linear program, every time a slider moves.
@@ -54,6 +56,8 @@ A 9-step guided lesson for ECE undergraduates on line outages and cascading fail
 The map can be rotated, tilted and switched to a top-down view.
 
 ### The same lesson, on South Carolina
+
+[Open the South Carolina lesson](https://sanjanakunkolienkar.github.io/gridtown/oahu/index-sc.html)
 
 `oahu/index-sc.html` is a second explainer with the same nine steps, on the Texas A&M
 **ACTIVSg500** case: 500 buses, 208 substations, 597 branches and 7,751 MW across the
