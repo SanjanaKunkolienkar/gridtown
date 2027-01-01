@@ -1,0 +1,637 @@
+%% A Simple Electric Grid Simulator With a Game-Like Interface
+%% IEEEtran, conference mode.
+%%
+%% Build:  sh paper/build.sh simulator
+%%
+%% This file is the tool-centred rewrite asked for in review. main.tex is the
+%% earlier Oahu-centred draft and is kept unchanged beside it.
+%%
+%% Every measured number here comes from the repository named under
+%% Availability, and most can be reproduced with the commands listed there. If
+%% a number here and a number in the code ever disagree, the code is right and
+%% this file is stale.
+
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
+\usepackage{booktabs}
+\usepackage{array}
+\newcolumntype{R}[1]{>{\raggedright\arraybackslash}p{#1}}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{balance}
+\newcommand{\note}[1]{\textbf{[#1]}}
+
+\graphicspath{{fig/}}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\frenchspacing
+% IEEEtran issues \flushbottom, which forces every column to the full text
+% height by stretching the glue between paragraphs. \raggedbottom lets a
+% short column end short, keeping paragraph spacing uniform.
+\raggedbottom
+\begin{document}
+
+\title{A Simple Electric Grid Simulator\\With a Game-Like Interface}
+% \author{\IEEEauthorblockN{Sanjana Kunkolienkar, Jonathan Ruiz, Jonathan Snodgrass, Thomas Overbye}
+% \IEEEauthorblockA{\textit{Department of Electrical and Computer Engineering} \\
+% \textit{Texas A\&M University}\\
+% College Station, TX, USA \\
+% sanjanakunkolienkar@tamu.edu}}
+
+\maketitle
+
+\begin{abstract}
+This work presents an electric grid simulator with a game-like interface,
+built for a first exposure to how a transmission grid behaves. Established
+simulation packages carry the analysis depth that planning and operations
+studies require, and a student reaches them by obtaining a license,
+installing software and opening a case file. The tool presented here
+complements them and is deliberately simple. It is one HTML file of 218\,kB
+that opens from a local disk with nothing to install. In the browser it solves
+a full Newton--Raphson AC power flow with conductor heating, islanding and
+under-voltage load shedding. A case is read from a PowerWorld auxiliary file,
+so the network, its ratings and its substation coordinates come from a
+published synthetic grid. On the 37-bus Hawaii synthetic case the solved
+voltages match the case's own solution to $5.3\times10^{-5}$\,pu. A scripted
+nine-step lesson then has the student raise demand by 2\% and watch one outage
+spread to 12 of 89 branches, cutting 503 of 1,159\,MW. The student prevents
+the same cascade by moving 15\,MW between two plants within 34\,s. The same engine
+and the same case reader were run on the 500-bus South Carolina synthetic
+case, where the solved voltages match to $1.8\times10^{-4}$\,pu.
+\end{abstract}
+
+\begin{IEEEkeywords}
+cascading failure, contingency analysis, load flow, power engineering
+education, power system simulation, synthetic grids
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Many simulation packages are available for teaching power systems.
+Commercial simulators carry the depth that an actual grid study needs, and
+several are offered to universities for teaching and academic research, with
+reduced versions distributed alongside textbooks~\cite{powerworld}.
+Open-source packages serve courses and research alike, among them
+MATPOWER~\cite{matpower} and pandapower~\cite{pandapower}. Several groups have
+moved a simulator into the browser. W4IPS is a web-based, multi-user
+simulation and security-analysis environment used in a senior operations
+laboratory, with its numerical work done by a PowerWorld back end reached over
+the network~\cite{mao2019}. A recent framework compiles a Rust power flow and
+optimal power flow engine to WebAssembly, so a study runs on the reader's own
+device and can be shared as a link~\cite{talkington2026}. A learning platform
+that pairs browser computation with a large language model tutor has been
+deployed in a power systems course~\cite{she2026}.
+
+The tool presented here serves an earlier point in a student's path. Its
+audience is a first hour with a grid: lower-division undergraduates, advanced
+secondary students, and public or school demonstrations given by a utility. A
+reader in that setting has minutes, and within those minutes a student obtains
+a license, installs software and opens a case file. The tool described here
+opens in one click from a local disk, which is what suits it to that hour.
+
+A relatively simple simulation approach is therefore used, coupled with a
+game-like interface. The model is a steady-state AC power flow advanced on a
+clock, with one first-order thermal replica standing in for conductor heating
+and two protection mechanisms. It carries no dynamics, no unit commitment and
+no economics. It does carry the behavior the audience is there for: power
+redividing after an outage, a conductor taking tens of seconds to overheat,
+and an operator holding a window in which to act.
+
+\begin{figure*}
+  \centering
+  \includegraphics[width=0.92\textwidth]{fig1-overview.png}
+  \caption{The map renders the model's own state. Step 1 of 9: 37 buses at 31
+  substations on real Oahu terrain, branch color showing loading against
+  rating, moving dashes showing real power flow, and header numbers that
+  change whenever the model does. The lesson occupies the right panel, where
+  the dashed box holds the task that must be completed before the Next control
+  becomes prominent.}
+  \label{fig:overview}
+\end{figure*}
+
+Fig.~\ref{fig:overview} shows the tool at the first step of its lesson, with
+the map, the header numbers and the lesson panel all reading from the same
+model state. The page is one HTML file of 218\,kB, it opens from the file
+system, and the only thing it asks the network for is a web font.
+
+This work contributes the following.
+\begin{itemize}
+\item A dependency-free AC power flow engine of 23\,kB that runs in a browser
+      and under Node, with reactive limits, islanding, a first-order thermal
+      replica and under-voltage load shedding (Section~\ref{sec:build}).
+\item A case reader that takes a PowerWorld auxiliary file and emits the
+      engine's data file, so a new location is a data task
+      (Sections~\ref{sec:build} and~\ref{sec:second}).
+\item A renderer that draws the network on its own geographic coordinates and
+      on a real height map, with every object built from the case's own
+      quantities (Section~\ref{sec:build}).
+\item Eight design rules for the interface, each checked against the released
+      tool (Section~\ref{sec:principles}).
+\item Verification of the model against two published synthetic cases, of 37
+      and 500 buses (Sections~\ref{sec:oahu} and~\ref{sec:second}).
+\end{itemize}
+
+Section~\ref{sec:build} describes the construction of the tool.
+Section~\ref{sec:principles} states the design rules its interface was built
+to. Section~\ref{sec:oahu} works the Oahu case through as an example and
+reports its verification, and Section~\ref{sec:second} reports a second
+location.
+
+\section{Construction of the Tool}\label{sec:build}
+
+\subsection{Reading a case}
+
+The simulator holds no network of its own. A case is read from a PowerWorld
+auxiliary file, exported from the editor with File $>$ Save Case As, and a
+standard-library Python script emits a JavaScript data file from it. The
+conversion needs no numerical package.
+
+The reader takes the bus list with its nominal voltage, type and solved state.
+It takes the load and generator records with their real and reactive
+quantities and their limits, the branch records with impedance, charging and
+MVA rating, and the shunt records. It takes the substation table with every
+substation's latitude and longitude. The solved voltage state travels into the
+data file, so the engine can be checked against the answer the case was
+published with. The reader refuses a case with off-nominal transformer taps or
+phase shifters, because the engine models neither.
+
+\subsection{The engine}
+
+The engine is 23\,kB of dependency-free JavaScript. It makes no reference to
+the page it is drawn on, so it also runs under Node, outside any browser. The
+test scripts therefore execute the same file the browser runs, and every
+number reported below is measured on the code that ships.
+
+The full AC power flow is solved by Newton--Raphson in polar coordinates. PV
+buses hold their scheduled magnitude until the machine exhausts its reactive
+capability, then convert to PQ at the limit. Islands are found by graph search
+after every topology change. Each elects its own slack and absorbs its own
+mismatch across available headroom. An island with no headroom sheds load, and
+one with no dispatchable plant goes dark.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  every node/.style={font=\scriptsize},
+  blk/.style={draw,rounded corners=1pt,align=left,inner sep=3pt,
+              text width=60mm,fill=white},
+  ar/.style={-{Latex[length=1.6mm]},semithick},
+]
+\node[draw,densely dashed,rounded corners=1pt,align=center,inner sep=3pt,
+      text width=60mm] (usr)
+      {student actions: trip a line, shift generation,\\change demand, undo};
+\node[blk,below=6mm of usr] (stp)
+  {\textbf{step:} advance $t$, heat every branch toward\\
+   $L^{2}$ by (\ref{eq:heat}); trip the hottest at $h\!\ge\!1$};
+\node[blk,below=3.4mm of stp] (net)
+  {\textbf{network:} find islands, rebalance each on\\
+   headroom, solve AC by Newton--Raphson, shed\\
+   and retry where no solution exists};
+\node[blk,below=3.4mm of net] (drw)
+  {\textbf{draw:} map, readouts, event log};
+\node[blk,below=5mm of drw] (les)
+  {\textbf{lesson:} the step's completion condition,\\
+   tested on model state};
+
+\draw[ar] (usr) -- (stp);
+\draw[ar] (stp) -- (net);
+\draw[ar] (net) -- (drw);
+\draw[ar] (drw) -- node[right,font=\tiny,inner sep=1.5pt] {reads model state} (les);
+\draw[ar] (drw.east) -- ++(5mm,0)
+      -- node[right,font=\tiny,align=left,pos=.5] {next\\frame} ($(stp.east)+(5mm,0)$)
+      -- (stp.east);
+
+\begin{scope}[on background layer]
+  \node[draw,densely dotted,rounded corners=2pt,inner sep=3mm,
+        fit=(stp)(net)(drw)(les)] (box) {};
+\end{scope}
+\node[font=\tiny,anchor=west,fill=white,inner xsep=2pt,inner ysep=1pt]
+      at ([xshift=3mm]box.north west) {one HTML file in the browser. No server.};
+\end{tikzpicture}
+\caption{The model advances on its own. Every frame integrates conductor
+heat, re-solves the network when a branch trips, and redraws. The student's
+actions enter the same loop, and the lesson's completion condition reads the
+model's state.}
+\label{fig:loop}
+\end{figure}
+
+Fig.~\ref{fig:loop} shows the cycle these form. It turns on its own clock, so
+a cascade develops whether or not the student acts.
+
+Two mechanisms propagate failure, and both sit in the engine. The first is
+conductor heating. Each branch in service carries a scalar $h$ that relaxes
+toward the square of its loading,
+\begin{equation}
+\dot{h} = \frac{L^{2} - h}{\tau}, \qquad L = \frac{S}{S^{\mathrm{rate}}},
+\label{eq:heat}
+\end{equation}
+where $L$ is apparent power against the branch rating and $\tau$ is a
+per-span time constant. The branch trips at $h \ge 1$.
+Equation~\eqref{eq:heat} is the first-order thermal replica used in overload
+protection~\cite{iec60255149}. It reduces the conductor heat balance of IEEE
+Std 738~\cite{ieee738} to a single time constant. Because $h$ settles at
+$L^{2}$, a branch at or below its rating never reaches the threshold. The same
+equation cools a branch whose loading falls, and a branch returned to service
+starts cold at $h = 0$.
+
+Integrating~\eqref{eq:heat} from an initial $h_{0}$ gives the time to trip,
+\begin{equation}
+t = \tau \ln \frac{L^{2} - h_{0}}{L^{2} - 1},
+\label{eq:ttt}
+\end{equation}
+which grows without bound as $L$ approaches unity. The lesson rests on this
+divergence, because a branch one percent over its rating takes tens of seconds
+to overheat and an operator can act inside that interval.
+
+Each span is given its own time constant from its branch index, spread evenly
+between 8.8\,s and 13.2\,s about a nominal 11\,s. That spread is
+deterministic, so every run produces the same cascade and the reported figures
+reproduce exactly. One branch trips per time step, the hottest of those above
+the threshold, so the cascade arrives one event at a time.
+
+The second mechanism is voltage collapse. As an island loses branches the
+remaining paths carry more current, reactive losses rise, and voltages fall.
+Past the nose of the voltage-stability curve the power flow equations have no
+solution, and the Jacobian is singular there. The engine detects that case by
+the failure of Newton--Raphson to converge. Load is then shed to bring the
+island back inside the solvable region. The amount is found by continuation,
+which solves the island at a rising fraction of its load and bisects on the
+largest it carries. Whole buses are then dropped, weakest first by the
+voltage of the failing iterate, because a feeder switches as a unit. An
+island still without a solution loses its weak buses and is solved again.
+
+\subsection{Drawing the case}
+
+An isometric renderer written for this tool draws the map, with no third-party
+graphics library. Every object on it is built at run time from primitives and
+sized from the case's own quantities, so the map carries no photograph and no
+imported artwork.
+
+Placement comes from the case. Each substation stands at its own latitude and
+longitude, projected to kilometres east and north of a fixed origin. Every bus
+of a substation shares that one coordinate, so the buses are spread 0.45\,km
+around the centre, highest nominal voltage at the centre's own position.
+Without that spread a transformer between two voltage levels would have zero
+length and draw as a dot. A branch is drawn as a conductor strung between
+tower tops at its two ends, with 103 towers placed along the spans of the Oahu
+case. A span crossing a gully is held on the straight line between its
+attachment points, so the conductor stays clear of the hillside, and the tower
+legs are stretched down to meet the ground.
+
+What stands at a substation follows what the case says is there. Demand is
+drawn as housing, and more demand draws more of it. A power station is built
+from its fuel: a shed and stacks for a thermal plant, rows of panels for a
+solar site, and turbines for a wind site, each sized from the capacity in the
+case. A generating site carries a chip on its name giving its output as a
+share of its own limit.
+
+Branch color tracks loading against rating on a five-stop scale. Real power
+flow is shown by a dashed stroke whose dash offset advances every frame, at
+$12 + 36\min(1.5, |P| / S^{\mathrm{rate}})$ pixels per second and signed by
+the direction of flow. A branch carrying no power clears the offset, so a
+tripped branch is a static dash and an intact but de-energized branch is a
+solid line.
+
+The map stands on a real height map. For Oahu it is a $221 \times 145$ grid at
+327\,m per cell at one byte a cell, base64 in the page at a cost of 43\,kB,
+decoded by a standard-library script from public elevation
+tiles~\cite{terraintiles}. At true scale Oahu is 29 times as wide as it is
+tall, which reads as flat, so the map applies a vertical exaggeration of 2.4,
+the standard device for drawing a shallow landform.
+
+\subsection{One file}
+
+A shell script concatenates six source parts into a single 218\,kB
+\texttt{index.html}. It behaves the same from the file system, from a learning
+management system or from a phone, and opening it requires no account,
+license or installation.
+
+\section{Design Rules}\label{sec:principles}
+
+Table~\ref{tab:audit} lists the eight rules that were fixed before the tool
+was built. Unlike gamification, nothing in the tool rewards a student for
+progress: no points, no levels, no leaderboard, and the only thing kept
+between visits is which step the student reached. Classroom and controlled
+studies find that a reward layer of that kind can lower intrinsic motivation
+and examination performance~\cite{hanus2015,mekler2017,deci1999}. The
+feedback comes instead from the simulator's own state. Step 8 is finished
+when the student's redispatch holds every branch under rating with all load
+served, which is successful grid operation.
+
+\begin{table}[h]
+\caption{The eight design rules, and the check of each against the released
+tool.}
+\label{tab:audit}
+\centering
+\scriptsize
+\begin{tabular}{@{}r@{\hspace{4pt}}R{2.25cm}@{\hspace{4pt}}R{4.55cm}@{}}
+\toprule
+ & Rule & Check and result \\
+\midrule
+1 & Simulate & No student-facing score, points, badge, level,
+streak or leaderboard in the source; the sole persisted state is lesson
+position \\
+2 & The model is the feedback & 8 of the 9 steps complete on a condition
+tested against simulator state; step 9 is free play \\
+3 & Prediction before revelation & The identical sweep reports a secure grid at
+100\% demand and five outages above 101\% at 102\% \\
+4 & Nothing on screen before it carries meaning & Every panel's visibility
+follows its own content; no map label is drawn until the pointer
+asks \\
+5 & Real time & No pause; the cascade runs 84\,s including a 17\,s pause \\
+6 & Reversibility over caution & Undo restores a whole-state snapshot, so one
+undo after the step 7 cascade returns all 16 branches and 23
+events \\
+7 & Real data on real ground & 31 substations placed on the real height map \\
+8 & Zero installation & One 218\,kB file, nothing to install\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+That state also sets what the student is shown, and when. The lesson asks the
+student to make an estimate before it gives an answer. The N-1 check runs at
+100\% demand and reports a secure grid. Demand is then raised 2\% for a hot
+evening, the identical check runs again, and the answer changes. A student who
+drew the wrong conclusion from the first result is better placed to learn from
+the second~\cite{kapur2008}.
+
+The interface withholds in the same way. A panel stays hidden until there is
+something to put in it. The map labels no substation until the pointer is on
+it, because 31 labels at once would obscure the 89 branches beneath them.
+Interview studies of the PhET simulations found that students pursue an
+interactive element that leads away from the learning goal. Making it less
+prominent was not enough, and it had to be
+removed~\cite{adams2008,wieman2008}. A panel the student does not need
+consumes working memory that the task needs~\cite{sweller1988}.
+
+The model runs in real time. The pause inside the cascade is therefore the
+interval in which an operator still has options. Against that pressure, any
+action that changes the model can be taken back. Undo restores a whole
+snapshot of model state, because a cascade cannot be unwound one branch at a
+time, so a student can try something without restarting the lesson.
+
+What the student works on under that pressure is a real place. A one-line
+diagram carries the topology, so a student may finish a course picturing a
+power system as an abstract graph. Here the same network is on land, in the
+tradition of geographic data views~\cite{overbye2007}: a transmission corridor
+crosses a real mountain range, and the island's shape is why the grid has the
+shape it has.
+
+\section{Worked Example: Oahu}\label{sec:oahu}
+
+\subsection{The case}
+
+The first case built with the tool is a synthetic grid on the footprint of
+Hawaii, obtained from the Texas A\&M repository~\cite{tamucases} and
+synthesized by an established methodology~\cite{birchfield2017}. It represents
+no real utility. The case has 37 buses at 31 named substations, 89 branches
+(17 at 138\,kV, 60 at 69\,kV, 12 transformers), 1,136.3\,MW of demand and ten
+generating sites. Dispatchable capacity is 1,049.1\,MW, of which 863.4\,MW is
+in service in the base case, leaving 185.7\,MW of headroom. Across two wind
+and two solar sites, renewable nameplate capacity is 294.0\,MW. Loads sit at
+unity power factor throughout, leaving generator vars, line charging on 77 of
+89 branches and one 32\,MVAr shunt capacitor as the only reactive sources.
+
+\subsection{The lesson}
+
+\begin{table}
+\caption{The nine-step lesson. Each step reconfigures the simulator and
+completes only on a condition tested against model state.}
+\label{tab:steps}
+\centering
+\scriptsize
+\begin{tabular}{@{}rlp{3.6cm}@{}}
+\toprule
+\# & Title & Completed when \\
+\midrule
+1 & Meet the grid & a branch has been selected \\
+2 & Power splits like current & the divider ratio has been moved \\
+3 & Every line has a limit & the most loaded branch is selected \\
+4 & Trip a line & a branch has been tripped and reloads observed \\
+5 & N-1: check every outage & the sweep has run at 100\% demand \\
+6 & A hot evening & the sweep has run at 102\% demand \\
+7 & Watch the cascade & the cascade has run to quiescence with nothing over its rating \\
+8 & Stop it in time & the student's redispatch holds every branch under rating with load served \\
+9 & Explore on your own & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:steps} lists the nine steps. Each carries a configuration that
+rebuilds the simulator, so a step's text may assume only what its own
+configuration produces. The lesson therefore stays consistent when a student
+jumps between steps or returns after a week.
+
+Steps 1 to 4 build the mechanism: a network, a current divider, a thermal
+limit, and the reload that follows an outage. In step 2 the student drags the
+reactance ratio of a two-path current divider and the split changes with it,
+so the quantity under the pointer is the one the step explains. Step 5 sweeps contingencies at today's demand and finds no
+violation; step 6 raises demand 2\% and runs the identical check, and the
+answer reverses (Fig.~\ref{fig:n1}). Step 7 lets the student trip the critical
+circuit and watch the cascade the sweep predicted run to its end
+(Fig.~\ref{fig:cascade}). Step 8 replays that outage as a scheduled event and
+gives the student one redispatch control and 34 seconds to use it.
+
+The page keeps two logs separate. One renders the model's own events, which
+are trips, islanding and load shedding. The other records the student's
+actions and survives a rebuild of the simulator.
+
+\subsection{Verification}\label{sec:verif}
+
+\begin{table}
+\caption{The solver against each case's own solved state
+(\texttt{node oahu/tests/acref.js} and \texttt{portable.js}). Agreement is
+within the precision each case is published to, on both footprints.}
+\label{tab:acref}
+\centering
+\footnotesize
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Quantity & Hawaii 37 & S.\ Carolina 500 \\
+\midrule
+Newton--Raphson iterations & 8 & 10 \\
+Max.\ voltage magnitude error (pu) & $5.3\times10^{-5}$ & $1.8\times10^{-4}$ \\
+Max.\ voltage angle error (deg) & $3.9\times10^{-3}$ & $8.6\times10^{-3}$ \\
+Max.\ branch real power error (MW) & $5.7\times10^{-2}$ & $2.6\times10^{-1}$ \\
+Max.\ branch reactive power error (MVAr) & $4.0\times10^{-2}$ & $1.8\times10^{-1}$ \\
+Losses, solved (MW) & 18.38 & 92.23 \\
+Losses, case's own (MW) & 18.39 & --- \\
+Time for one solve (ms) & 14 & 2,055 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}
+  \centering
+  \includegraphics[width=\columnwidth]{fig2-n1.png}
+  \caption{Step 6. The contingency sweep that returned a secure grid at 100\%
+  demand reports five outages above 101\% at 102\%; the first four are shown,
+  each with the branch it overloads. Clicking an entry previews that outage on
+  the map.}
+  \label{fig:n1}
+\end{figure}
+
+\begin{figure}
+  \centering
+  \includegraphics[width=\columnwidth]{fig3-cascade.png}
+  \caption{Step 8, 56 seconds after a single scheduled outage at 102\% demand
+  with no operator action. Twelve of 89 branches are out, 57\% of customers
+  have power, ten of the 27 towns are dark, and the event log carries the 14
+  model events in order. The student's task is to run this again and prevent
+  it with one redispatch.}
+  \label{fig:cascade}
+\end{figure}
+
+The first column of Table~\ref{tab:acref} compares the solver with the Hawaii
+case's published solved state. The differences are no larger than the export's
+own precision.
+
+Contingency screening was performed at two demand levels. At 100\% demand the
+maximum base loading is 0.80 and the lowest bus voltage 0.9749\,pu. Each of
+the 89 branches was taken out of service in turn. Two are radial, so losing
+either separates a small area, which planners accept~\cite{tpl001}. Of the
+other 87 outages only two load a branch past its rating, both to 100.1\%, and
+the tool counts a branch as violated only above 101\%.
+
+At 102\% demand nothing is overloaded in the base case and the busiest branch
+is still at 80\%, but eight single outages now leave a branch over rating and
+five exceed 101\% (Fig.~\ref{fig:n1}). Six units are out of service in the
+case, leaving 163.0\,MW of dispatchable headroom. By 107\% no redispatch
+within that headroom repairs any contingency.
+
+One of those eight outages drives the cascade the lesson is built on. Tripping
+one of the four Pearl City--Waipahu circuits at 102\% demand produces 14 model
+events over 48 seconds. Twelve of 89 branches go out and 503 of 1,159\,MW are
+shed, leaving 57\% of customers with power (Fig.~\ref{fig:cascade}). The first
+consequent trip is at $t = 35.2$\,s and the last event at $t = 48.2$\,s. The three
+surviving parallel circuits sit at 101\% and take 34\,s to overheat. All
+503\,MW lost is shed to hold voltage, and no island is separated from its
+generation.
+
+Shifting about 15\,MW or more from Waipahu to Kalaeloa before the circuits
+overheat arrests the cascade with no load lost. The student's control stops at
+65\,MW, the whole of Kalaeloa's spare capacity. The free-play step caps demand
+at 105\%, the last level at which a shift inside that travel still saves the
+grid.
+
+\section{A Second Location}\label{sec:second}
+
+Nothing in the engine names a place. To test that, the 500-bus synthetic grid
+on the footprint of South Carolina~\cite{activsg500} was read by the same case
+reader and solved by the same engine. That case has 500 buses at 208
+substations, 597 branches, 7,750.7\,MW of demand and 2,067.0\,MVAr of reactive
+load, against 8,753.7\,MW of dispatchable capacity. It is 13.5 times the
+Hawaii case by bus count and 6.8 times by demand.
+
+Two things had to change, and both were data. The case reader gained a second
+input dialect, because the two source files are exported differently. The bus
+record gained a reactive load field, which the Hawaii case leaves at zero:
+that case carries unity power factor loads throughout, and South Carolina
+carries 2,067.0\,MVAr of them. The engine subtracts the reactive load from the
+scheduled injection at a PQ bus and from the machine's own output at a PV bus.
+The Hawaii results are unchanged to every digit reported here.
+
+The second column of Table~\ref{tab:acref} reports the comparison against the
+South Carolina case's own solved state. Agreement is about four times looser
+than on Hawaii and stays inside the precision the case is published to. The
+busiest branch in the base case is the 138\,kV circuit between Rock Hill 3 and
+Rock Hill 2, at 101.1\% of its rating, which is also the binding constraint
+found by an independent DC optimal power flow on the same case.
+
+One solve takes 2,055\,ms against 14\,ms for Hawaii, a factor of 147 for 13.5
+times the buses. The linear algebra is dense and unordered, so its cost grows
+with the cube of the bus count. The full N-1 sweep shows the same factor at
+scale: 606\,ms over 89 branches on Hawaii, and 8.2 minutes over 597 branches
+on South Carolina. The model is therefore accurate at 500 buses and runs there
+at about half a frame per second. That bounds where the approach described
+here stays interactive, at a few hundred buses on present hardware, which
+covers the cases a first exposure should use. A sparse ordered factorization
+is the change that would lift the bound.
+
+\begin{figure}
+  \centering
+  \includegraphics[width=\columnwidth]{fig5-sc.png}
+  \caption{The same renderer and the same engine on the 500-bus South Carolina
+  synthetic case: 208 substations and 597 branches at the case's own
+  coordinates on a real height map, with nothing in the picture drawn by hand.
+  One 138\,kV circuit sits at 101.1\% in the case's published state and has
+  just tripped; the three neighbours labelled here took up its power.}
+  \label{fig:sc}
+\end{figure}
+
+Fig.~\ref{fig:sc} shows the map the renderer draws from that case. The
+substations stand at the case's own coordinates, and the 597 branches are
+strung between towers the way the Oahu branches are. Two drawing parameters
+were added. The height map carries its own vertical exaggeration, 6 here
+against 2.4 on Oahu, because the Piedmont rises about 1,000\,m over 300\,km.
+Substations, plants and buildings are sized in kilometres and scaled by the
+camera. On a 249\,km footprint they fall to a fifth of the size they reach on a
+51\,km island, so below a fixed zoom they are now magnified about their own
+footprint. The nine-step lesson stays on Oahu, because its text is written
+about that island.
+
+The thermal model also reports something about this case. Every branch starts
+at its thermal equilibrium, so the Rock Hill circuit trips in the first frame.
+A second circuit follows at $t = 20$\,s, after which the under-voltage
+shedding scheme finds no solution and the island goes dark. That scheme sheds
+a fixed 8\% at every bus and was set against a 37-bus island. On 500 buses it
+is too blunt, and a case whose published state already sits above a rating is
+one this tool cannot hold steady. Both are limitations to settle before a
+lesson is written on this footprint.
+
+\section{Conclusion and Future Work}\label{sec:conc}
+
+This work presents a simple electric grid simulator with a game-like
+interface, built for a first exposure to grid behavior. One HTML file of
+218\,kB holds a Newton--Raphson power flow with reactive limits, islanding,
+under-voltage load shedding and time-domain conductor heating. A case is read
+from a PowerWorld auxiliary file, so a new location is a data task. On the
+37-bus Hawaii synthetic case the solved voltages match the published solution
+to $5.3\times10^{-5}$\,pu and the losses to 0.01\,MW; on the 500-bus South
+Carolina case the voltages match to $1.8\times10^{-4}$\,pu.
+
+The lesson is scripted against that model. A contingency sweep returns a
+secure grid at 100\% demand and five outages above 101\% at 102\%. One of
+those cascades to 12 of 89 branches and sheds 503 of 1,159\,MW, and a shift
+of 15\,MW between two plants within 34 seconds prevents it. Eight design
+rules were fixed before the build, and each was checked against the tool.
+
+Students have not yet used the tool under measurement, so the claims here
+cover the design and its verification. The model also leaves things out on
+purpose, and the tool's About box names them for the student. Islands
+rebalance instantly by headroom, with no inertia, no governor response and no
+under-frequency shedding. Protection covers thermal overload and under-voltage
+shedding alone, with no distance relay behavior and no generator tripping. The
+conductor time constants are illustrative, chosen so the operator window stays
+watchable. The next steps are a sparse factorization, a second location with
+its own map and lesson, and a test of whether the tool improves what students
+learn.
+
+\section*{Availability}
+Source, build scripts, data preparation and tests are at
+\url{https://github.com/SanjanaKunkolienkar/gridtown}~\cite{gridtown}. The
+Hawaii numbers are reproduced by \texttt{acref.js}, \texttt{cascade.js} and
+\texttt{terrain.js} under \texttt{oahu/tests/}, and the South Carolina numbers
+by \texttt{prep\_sc\_ac.py} under \texttt{oahu/tools/} followed by
+\texttt{portable.js}.
+
+\section*{Acknowledgment}
+The software described here was produced with substantial assistance from
+Claude (Anthropic), used as a coding assistant. The authors set the objectives
+and the design rules, and are responsible for all content. Every quantitative
+claim in Sections~\ref{sec:build} to~\ref{sec:second} was reproduced from the
+committed code by the tests named under Availability.
+
+\balance
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

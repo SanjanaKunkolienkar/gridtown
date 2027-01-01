@@ -25,4 +25,8 @@ paper/*.log
 paper/*.out
 paper/*.synctex.gz
 paper/pg-*.png
+# The built PDFs too. The figures are committed because they need Chrome and a
+# copy of the app to regenerate; a PDF needs only TeX Live, so it is rebuilt
+# rather than carried, and three of them churn 7 MB on every build.
+paper/*.pdf
 !paper/fig/*.png

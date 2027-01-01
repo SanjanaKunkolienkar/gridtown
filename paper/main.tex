@@ -1,0 +1,344 @@
+%% GridTown: Oahu -- conference paper (IEEEtran, conference mode).
+%% Build:  sh paper/build.sh      (pdflatex -> bibtex -> pdflatex x2)
+%%
+%% Every measured number in this paper comes from the repository at the commit
+%% named in Section IX, and most can be reproduced with the commands listed
+%% there. If a number here and a number in the code ever disagree, the code is
+%% right and this file is stale.
+
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
+\usepackage{booktabs}
+\usepackage{array}
+\newcolumntype{R}[1]{>{\raggedright\arraybackslash}p{#1}}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{balance}
+\newcommand{\note}[1]{\textbf{[#1]}}
+
+\graphicspath{{fig/}}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\frenchspacing
+% IEEEtran issues \flushbottom, which forces every column to the full text
+% height by stretching the glue between paragraphs. \raggedbottom lets a
+% short column end short, keeping paragraph spacing uniform.
+\raggedbottom
+\begin{document}
+
+\title{Design and Verification of a
+Self-Contained Browser Explainer for N-1 Security
+and Cascading Failure}
+% \author{\IEEEauthorblockN{Sanjana Kunkolienkar, Jonathan Ruiz, Jonathan Snodgrass, Thomas Overbye}
+% \IEEEauthorblockA{\textit{Department of Electrical and Computer Engineering} \\
+% \textit{Texas A\&M University}\\
+% College Station, TX, USA \\
+% sanjanakunkolienkar@tamu.edu}}
+
+\maketitle
+
+\begin{abstract}
+This paper presents GridTown: Oahu, a single-file browser explainer of how an electrical grid could cascade on a hot day in absence of operator action. An electrical grid must survive the loss of any one element to maintain
+N-1 security. When it does not, the power that line carried shifts onto its
+neighbors, which may overload and switch off in turn causing a cascading failure if there is no intervention. The educational tool proposed in this work to teach these ideas solves a full AC power flow in a browser. Additionally, line heating, the grid
+breaking apart and automatic load shedding are modeled on the 37-bus
+synthetic model of Oahu, Hawaii. At 102\% of peak demand, one outage spreads to
+12 branches and cuts 503 MW of 1,159 MW. An electrical grid rarely cascades in this manner because an operator redispatches while there is still time. Thus, at the end of the lesson, moving 15 MW between two plants within 34 seconds prevents a cascade. In doing so, the student plays grid operator and saves the grid.
+\end{abstract}
+
+\begin{IEEEkeywords}
+cascading failure, contingency analysis, load flow, power engineering
+education, power system simulation, synthetic grids
+\end{IEEEkeywords}
+
+\section{Introduction}
+Power follows every path at once. It divides between parallel lines in inverse proportion to their reactance. Therefore, switching one line off increases the current in the other lines in the system. A cascade is a chain of events, and the chain takes time
+to run. One line trips, its power moves onto the lines that remain, and those may overload and trip in turn. The statistics of how far such a chain propagates
+have been studied across series of real blackouts~\cite{dobson2007}. How long this takes varies widely. Some sequences complete in seconds, too fast for anyone to intervene. Others are slower. For example, the 2003 Northeast blackout took hours to develop and minutes to finish~\cite{blackout2004}. A slow sequence leaves a window in which an operator can redispatch and stop it. Both are behaviors, one spreading across a network and the other over time. 
+
+\begin{figure*}
+  \centering
+  \includegraphics[width=0.92\textwidth]{fig1-overview.png}
+  \caption{The map renders the model's steady state as Step 1 of 9. 37 buses at 31 substations on real Oahu terrain. Branch color shows loading against rating, moving dashes showing real power flow, and header numbers that change whenever the model does. The lesson occupies the right panel, where the dashed box holds the task that must be completed before the Next control button becomes available.}
+  \label{fig:overview}
+\end{figure*}
+
+This work presents GridTown: Oahu, a browser tool in which a student plays grid operator. A student raises demand by 2\% to simulate a hot day, takes one line out of service, and watches the overload spread from it. Then, on the next attempt, the student prevents the whole sequence inside that window by moving generation between two plants before the surviving lines overheat. The model underneath is a full Newton--Raphson AC power flow with reactive limits, islanding, under-voltage load shedding and time-domain conductor heating, on the 37-bus Hawaii synthetic case. It is one HTML file of 218\,kB that runs from a local disk.
+Fig.~\ref{fig:overview} shows the first step, where the map, the header
+numbers and the lesson panel all read from the same model state.
+% , and its solved voltages match the published solution of that case to $5.3\times10^{-5}$\,pu.
+
+Section~\ref{sec:related} places the tool among existing browser-based teaching tools. Section~\ref{sec:principles} states the design rules used to build the tool. Section~\ref{sec:impl} explains the implementation and Section~\ref{sec:verif} provides the verification against the source case.
+
+\section{Related Work}\label{sec:related}
+Add this later
+% \section{Related Work}\label{sec:related}
+
+% Several groups have moved the power system simulator into the browser. W4IPS is a web-based, multi-user simulation and security-analysis environment used in a senior operations laboratory, with its numerical work done by a PowerWorld back end reached over the network~\cite{mao2019}. The tellegen framework compiles a Rust power flow and optimal power flow engine to WebAssembly so studies run on the reader's device and can be shared as links, positioned as a research toolbox whose users include students~\cite{talkington2026}. A recent learning platform runs JavaScript and WebAssembly in the browser with a large language model tutor over course materials, deployed in a power systems course~\cite{she2026}.
+
+% Interactive material for power engineering students is otherwise thinly represented. The literature reviews of digital games in engineering education find a field of small, short, single-cohort studies, with power engineering barely present~\cite{udeozor2023,bodnar2016}. One such interactive power system environment, Learning to Run a Power Network, is built for reinforcement learning agents~\cite{lerousseau2021}.
+
+% From outside the domain, PhET is the strongest available evidence on how such simulations should be built. Two of its interview-driven findings bear directly on this work. Students learn most when the objects they can manipulate are the objects the lesson is about. Interface elements that invite exploration away from the learning goal must be removed, since de-emphasis is insufficient~\cite{wieman2008,adams2008}.
+
+% The design below is fixed by three properties. The first is a full AC solve with protection and time-domain dynamics, so that a cascade can be watched as it develops. The second is zero infrastructure, i.e., one file running from a local disk, with no server and no account. The third is a lesson whose steps are scripted against the model's own state. Each tool above achieves some of the three, and this work is an attempt at the combination.
+
+
+\section{Design Rules}\label{sec:principles}
+
+Table~\ref{tab:audit} lists the eight rules that were fixed before the tool was built. Unlike gamification, nothing in the tool rewards a student for progress. There are no points, no levels, and no leaderboard, and the only thing kept between visits is which step the student reached. Classroom and controlled studies find that a reward layer of that kind can lower intrinsic motivation
+and examination performance~\cite{hanus2015,mekler2017,deci1999}. With no reward layer, the feedback has to come from elsewhere, and it comes from the simulator's own state. Every step is complete only when the task is complete. Step 8 is finished when the student's redispatch holds every branch under rating with all load served, which is successful grid
+operation.
+
+\begin{table}[h]
+\caption{The eight design rules, and the check of each against the released
+tool. }
+\label{tab:audit}
+\centering
+\scriptsize
+\begin{tabular}{@{}r@{\hspace{4pt}}R{2.25cm}@{\hspace{4pt}}R{4.55cm}@{}}
+\toprule
+ & Rule & Check and result \\
+\midrule
+1 & Simulate & No student-facing score, points, badge, level,
+streak or leaderboard in the source; the sole persisted state is lesson
+position \\
+2 & The model is the feedback & 8 of the 9 steps complete on a condition
+tested against simulator state; step 9 is free play \\
+3 & Prediction before revelation & The identical sweep reports a secure grid at
+100\% demand and five outages above 101\% at 102\% \\
+4 & Nothing on screen before it carries meaning & Every panel's visibility
+follows its own content; no map label is drawn until the pointer
+asks \\
+5 & Real time & No pause; the cascade runs 84\,s including a 17\,s pause \\
+6 & Reversibility over caution & Undo restores a whole-state snapshot, so one
+undo after the step 7 cascade returns all 16 branches and 23
+events \\
+7 & Real data on real ground & 31 substations placed on the real height map \\
+8 & Zero installation & One 218\,kB file, nothing to install\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+That state of the tool also sets what the student is shown, and when. The lesson asks the student to make an estimate before it gives an answer. The N-1 check runs at 100\% demand and reports a secure grid. Then, assuming it is a hot day, the demand is raised to 2\%. The identical N-1 check runs again, and the answer changes. A student who drew the wrong conclusion from the first result is better placed to learn from the second. 
+
+The interface withholds in the same way. A panel stays hidden until there is something to put in it. The map labels no substation until the pointer is on it, because 31 labels at once would obscure the 89 branches beneath them. Interview studies of the PhET simulations found that students pursue an interactive element that leads away from the learning goal. Making it less prominent was not enough, and it had to be removed~\cite{adams2008}. A panel the student does not need is not free, because it consumes working memory that the task needs~\cite{sweller1988}.
+
+The model runs in real time. The pause inside the cascade is therefore the interval in which an operator still has options. Against that pressure, any action that changes the model can be taken back. Undo restores a whole snapshot of model state, because a cascade cannot be unwound one branch at a time, so a student can try something without restarting the lesson.
+
+What the student works on under that pressure is a real place. The network is a published synthetic case with geographic coordinates~\cite{birchfield2017,tamucases}, drawn on a real elevation model in the tradition of geographic data views~\cite{overbye2007}. A one-line diagram carries the topology so a student may finish a course picturing a power system as an abstract graph. Here the same network is on land, i.e.,the substations sit in real places, a transmission corridor crosses a real mountain range, and the island's shape is why the grid has the shape it has. \note{cite TPEC submission on geographic synthetic grids} A student who later opens a commercial tool recognizes the picture. It behaves identically from a local disk, a learning management system or a phone, and opening it does not require an account, a license or an installation.
+
+\section{Implementation}\label{sec:impl}
+
+\subsection{The model}
+
+The electrical network is a synthetic grid on the footprint of Hawaii. It is a 37-bus model obtained from ~\cite{tamucases}. It follows an established synthesis methodology~\cite{birchfield2017} and represents no real utility. The case has 37 buses at 31 named substations, 89 branches (17 at 138\,kV, 60 at 69\,kV, 12 transformers), 1,136.3\,MW of demand and ten generating sites. Dispatchable capacity is 1,049.1\,MW, of which 863.4\,MW is in service in the base case, leaving 185.7\,MW of headroom. Across two wind and solar plants, the renewable nameplate capacity is 294.0\,MW.
+
+A standard-library Python script reads the case from a PowerWorld AUX export and emits a JavaScript data file. The conversion therefore needs no numerical
+package. Loads sit at unity power factor throughout, leaving generator vars, line charging on 77 of 89 branches and one 32\,MVAr shunt capacitor as the only
+reactive sources.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  every node/.style={font=\scriptsize},
+  blk/.style={draw,rounded corners=1pt,align=left,inner sep=3pt,
+              text width=60mm,fill=white},
+  ar/.style={-{Latex[length=1.6mm]},semithick},
+]
+\node[draw,densely dashed,rounded corners=1pt,align=center,inner sep=3pt,
+      text width=60mm] (usr)
+      {student actions: trip a line, shift generation,\\change demand, undo};
+\node[blk,below=6mm of usr] (stp)
+  {\textbf{step:} advance $t$, heat every branch toward\\
+   $L^{2}$ by (\ref{eq:heat}); trip the hottest at $h\!\ge\!1$};
+\node[blk,below=3.4mm of stp] (net)
+  {\textbf{network:} find islands, rebalance each on\\
+   headroom, solve AC by Newton--Raphson, shed\\
+   and retry where no solution exists};
+\node[blk,below=3.4mm of net] (drw)
+  {\textbf{draw:} map, readouts, event log};
+\node[blk,below=5mm of drw] (les)
+  {\textbf{lesson:} the step's completion condition,\\
+   tested on model state};
+
+\draw[ar] (usr) -- (stp);
+\draw[ar] (stp) -- (net);
+\draw[ar] (net) -- (drw);
+\draw[ar] (drw) -- node[right,font=\tiny,inner sep=1.5pt] {reads model state} (les);
+\draw[ar] (drw.east) -- ++(5mm,0)
+      -- node[right,font=\tiny,align=left,pos=.5] {next\\frame} ($(stp.east)+(5mm,0)$)
+      -- (stp.east);
+
+\begin{scope}[on background layer]
+  \node[draw,densely dotted,rounded corners=2pt,inner sep=3mm,
+        fit=(stp)(net)(drw)(les)] (box) {};
+\end{scope}
+\node[font=\tiny,anchor=west,fill=white,inner xsep=2pt,inner ysep=1pt]
+      at ([xshift=3mm]box.north west) {one HTML file in the browser. No server.};
+\end{tikzpicture}
+\caption{The model advances on its own. Every frame integrates conductor
+heat, re-solves the network when a branch trips, and redraws. The student's
+actions enter the same loop, and the lesson's completion condition reads the
+model's state.}
+\label{fig:loop}
+\end{figure}
+
+The engine that solves this case is 23\,kB of dependency-free JavaScript. It makes no reference to the page it is drawn on, so it also runs under Node, outside any browser. The test scripts therefore execute the same file the browser runs. Every number in Section~\ref{sec:verif} is therefore measured on the code that ships. The engine solves the full AC power flow by Newton--Raphson in polar coordinates. PV buses hold their scheduled magnitude until the machine exhausts its reactive capability, then convert to PQ at the limit. Islands are found by graph search after every topology change. Each elects its own slack and absorbs its own mismatch across available headroom. An island with no headroom sheds load, and one with no dispatchable plant sheds. Fig.~\ref{fig:loop} shows the cycle these form. It turns on its
+own clock, so a cascade develops whether or not the student acts.
+
+Two mechanisms propagate failure, and both sit in the engine. The first is conductor heating. Each branch in service carries a scalar $h$
+that relaxes toward the square of its loading,
+\begin{equation}
+\dot{h} = \frac{L^{2} - h}{\tau}, \qquad L = \frac{S}{S^{\mathrm{rate}}},
+\label{eq:heat}
+\end{equation}
+where $L$ is apparent power against the branch rating and $\tau$ is a
+per-span time constant. The branch trips at $h \ge 1$. Equation~\eqref{eq:heat} is the
+first-order thermal replica used in overload protection~\cite{iec60255149}.
+It reduces the conductor heat balance of IEEE Std 738~\cite{ieee738} to a
+single time constant. Because $h$ settles at
+$L^{2}$, a branch at or below its rating never reaches the threshold. The
+same equation cools a branch whose loading falls, and a branch returned to
+service starts cold at $h = 0$. Real power does not enter the thermal model.
+
+Integrating \eqref{eq:heat} from an initial $h_{0}$ gives the time to trip,
+\begin{equation}
+t = \tau \ln \frac{L^{2} - h_{0}}{L^{2} - 1},
+\label{eq:ttt}
+\end{equation}
+which grows without bound as $L$ approaches unity. The lesson rests on this divergence. After the scheduled outage the three surviving circuits sit at 101\%, and \eqref{eq:ttt} puts them 34\,s from tripping.
+
+Each span is given its own time constant from its branch index, spread evenly between 8.8\,s and 13.2\,s about a nominal 11\,s. That spread is deterministic, so every run produces the same cascade and the figures of Section~\ref{sec:verif} reproduce exactly. Parallel circuits at equal loading therefore trip in a fixed order. One branch trips per time step, the hottest of those above the threshold, so the cascade arrives one event at a time.
+
+The second mechanism is voltage collapse. As an island loses branches the remaining paths carry more current, reactive losses rise, and voltages fall. Past the nose of the voltage-stability curve the power flow equations have no solution, and the Jacobian is singular there. The engine detects that case by the failure of Newton--Raphson to converge. The Newton step is damped, and the whole step is scaled so that its direction is preserved. In the cascade of Section~\ref{sec:verif} the lowest bus of the island reaches 0.60\,pu on the first failing iterate. That is the behavior expected where no solution exists. That iterate also locates the weak buses, so it is read before any load is removed.
+
+Load is shed to bring the island back inside the solvable region. How much to shed and where to shed it are answered separately. The amount is found by continuation. The island is solved at a fraction of its load, where a solution is easy to reach, and that answer starts the next fraction up. Five bisections then close on the largest load the island carries. The location is decided by feeder, because a feeder switches as a unit. Whole buses are dropped, weakest first by the voltage of the failing iterate, until the shortfall is met. The load is moved from the uniform shape to the feeder shape in eight steps, each one starting the next. A single jump of that size does not converge. An island that still has no solution loses its weak buses and is solved again. Of the 503\,MW lost in the cascade of Section~\ref{sec:verif}, all is shed to hold voltage, and no island is separated from its generation.
+
+\begin{figure}
+  \centering
+  \includegraphics[width=\columnwidth]{fig4-divider.png}
+  \caption{Step 2 states the DC approximation, then hands the student a two-path current divider whose reactance ratio can be dragged. The quantity the student manipulates is the quantity the step explains, which applies the PhET finding~\cite{adams2008} to one figure.}
+  \label{fig:divider}
+\end{figure}
+
+\subsection{The webpage}
+An isometric renderer draws the map, with no third-party graphics library.
+Branch color tracks loading against rating on a five-stop scale. A moving
+dash shows a branch carrying real power. A static dash marks one that has
+tripped, and a solid line one that is intact but carries nothing.
+
+The map stands on a real height map of Oahu, a $221 \times 145$ grid at 327\,m per cell at one byte a cell. Base64 in the page, it costs 43\,kB of the file, and a standard-library script decodes it from public elevation tiles~\cite{terraintiles}. At true scale Oahu is 29 times as wide as it is tall, which reads as flat. The map therefore applies a vertical exaggeration of 2.4, the standard device for drawing a shallow landform.
+
+A shell script concatenates six source parts into the single 218\,kB \texttt{index.html}. The file needs no build tooling to run and lists nothing to install. It opens from the file system, and a web font is the only thing it asks the network for.
+
+\subsection{The lesson}
+
+\begin{table}
+\caption{The nine-step lesson. Each step reconfigures the simulator and
+completes only on a condition tested against model state.}
+\label{tab:steps}
+\centering
+\scriptsize
+\begin{tabular}{@{}rlp{3.6cm}@{}}
+\toprule
+\# & Title & Completed when \\
+\midrule
+1 & Meet the grid & a branch has been selected \\
+2 & Power splits like current & the divider ratio has been moved \\
+3 & Every line has a limit & the most loaded branch is selected \\
+4 & Trip a line & a branch has been tripped and reloads observed \\
+5 & N-1: check every outage & the sweep has run at 100\% demand \\
+6 & A hot evening & the sweep has run at 102\% demand \\
+7 & Watch the cascade & the cascade has run to quiescence with nothing over its rating \\
+8 & Stop it in time & the student's redispatch holds every branch under rating with load served \\
+9 & Explore on your own & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:steps} lists the nine steps. Each carries a configuration that rebuilds the simulator, so a step's text may assume only what its own configuration produces. The lesson therefore stays consistent when a student jumps between steps or returns after a week.
+
+The order implements the design rule stated in Section \ref{sec:principles} that estimation happens before revealing the answer. Steps 1--4 build the mechanism: a network, a current divider, a thermal limit, and the reload that follows an outage. In step 2 the student drags the reactance ratio of the divider and the split changes with it (Fig.~\ref{fig:divider}), so the quantity under the pointer is the one the step explains. Step 5 sweeps contingencies at today's demand and finds no violation; step 6 raises demand 2\% and runs the identical check, and the answer reverses (Fig.~\ref{fig:n1}). Step 7 lets the student trip the critical circuit and watch the cascade the sweep predicted run to its end (Fig.~\ref{fig:cascade}). Step 8 replays that outage as a scheduled event and gives the student one redispatch control and 34 seconds to use it.
+
+The page keeps two logs separate. One renders the model's own events, which are trips, islanding and load shedding, and clears whenever the simulator is rebuilt. The other records the student's actions and survives a rebuild. Step 7 asks the student to follow the cascade in the event log as it runs. The layout therefore pins that log to the foot of the panel on the right, where it stays in view while the cascade runs.
+
+\section{Verification}\label{sec:verif}
+
+\begin{table}
+\caption{Solver against the source case's own solved state
+(\texttt{node oahu/tests/acref.js}).}
+\label{tab:acref}
+\centering
+\footnotesize
+\begin{tabular}{@{}lr@{}}
+\toprule
+Quantity & Result \\
+\midrule
+Newton--Raphson iterations to convergence & 8 \\
+Max.\ voltage magnitude error & $5.30\times10^{-5}$\,pu \\
+Max.\ voltage angle error & $3.90\times10^{-3}$\,deg \\
+Max.\ branch real power error & $5.74\times10^{-2}$\,MW \\
+Max.\ branch reactive power error & $3.98\times10^{-2}$\,MVAr \\
+Slack injection (case: 374.00\,MW) & 373.98\,MW \\
+Total losses (case: 18.39\,MW) & 18.38\,MW \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}
+  \centering
+  \includegraphics[width=\columnwidth]{fig2-n1.png}
+  \caption{Step 6. The contingency sweep that returned a secure grid at 100\%
+  demand reports five outages above 101\% at 102\%; the first four are shown,
+  each with the branch it overloads. Clicking an entry previews that outage on
+  the map.}
+  \label{fig:n1}
+\end{figure}
+
+\begin{figure}
+  \centering
+  \includegraphics[width=\columnwidth]{fig3-cascade.png}
+  \caption{Step 8, 56 seconds after a single scheduled outage at 102\% demand with no operator action. Twelve of 89 branches are out, 57\% of customers have power, ten of the 27 towns are dark, and the event log carries the 14 model events in order. The student's task is to run this again and prevent it with one redispatch.}
+  \label{fig:cascade}
+\end{figure}
+
+Table~\ref{tab:acref} compares the solver with the case's published solved state. The differences are no larger than the export's own precision.
+
+Contingency screening was performed at two demand levels. At 100\% demand the maximum base loading is 0.80 and the lowest bus voltage 0.9749\,pu. Each of the 89 branches was then taken out of service in turn. Two of them are radial, so losing either separates a small area, which planners accept~\cite{tpl001}. Of the other 87 outages, only two load any branch past its rating. Haleiwa and Wahiawa are joined by two parallel circuits, and losing either one loads the other to 101\%. The tool still reports a secure grid, because it counts a branch as violated only above 101\%.
+
+At 102\% demand nothing is overloaded in the base case and the busiest branch is still at 80\%, but eight single outages now leave a branch over rating and five exceed 101\% (Fig.~\ref{fig:n1}). Six units are out of service in the case, leaving 163.0\,MW of dispatchable headroom. By 107\% no redispatch within that headroom repairs any contingency. At 110\% the lesson's last step would therefore have no solution.
+
+One of those eight outages drives the cascade the lesson is built on. Tripping one of the four Pearl City--Waipahu circuits at 102\% demand produces 14 model events over 48 seconds. Twelve of 89 branches go out and 503 of 1,159\,MW are shed, leaving 57\% of customers with power (Fig.~\ref{fig:cascade}). Ten of the 27 towns lose power entirely and 16 keep it in full. The first consequent trip is at $t = 35.2$\,s and the last event at $t = 48.2$\,s. The three surviving parallel circuits sit at 101\% and take 34\,s to overheat, because a conductor one percent over its rating heats slowly. The step text quotes that figure, and it is why the model runs in real time.
+
+Shifting about 15\,MW or more from Waipahu to Kalaeloa before the circuits overheat arrests the cascade with no load lost. The student's control stops at 65\,MW, the whole of Kalaeloa's spare capacity. The free-play step caps demand at 105\%, the last level at which a shift inside that travel still saves the grid from cascading.
+
+
+\section{Conclusion and Future Work}\label{sec:conc}
+
+This work presents a browser explainer in which a student prevents a cascading failure on a verified AC model. One HTML file of 218\,kB holds a Newton--Raphson power flow with reactive limits, islanding, under-voltage load shedding and time-domain conductor heating. Its solved voltages match the published solution of the 37-bus Hawaii synthetic case to $5.3\times10^{-5}$\,pu and its losses to 0.01\,MW.
+
+The lesson is scripted against that model. A contingency sweep returns a secure grid at 100\% demand and five outages above 101\% at 102\%. The same check therefore reverses its answer across a 2\% change in demand. One of those outages cascades to 12 of 89 branches and sheds 503 of 1,159\,MW. A shift of 15\,MW between two plants within 34 seconds prevents it. Eight design rules were fixed before the build, and each was checked against the tool.
+
+Students have not yet used the tool under measurement, so the claims here cover the design and its verification. The model also leaves things out on purpose. The tool's About box names them for the student. Islands rebalance instantly by headroom, with no inertia, no governor response and no under-frequency shedding. Protection covers thermal overload and under-voltage shedding alone, with no distance relay behavior and no generator tripping. The conductor time constants are illustrative, chosen so the operator window stays watchable. The source case carries unity power factor loads, so reactive compensation cannot be taught from it.
+
+The model's omissions bound what can be taught from it. The next step is to
+test whether the tool improves what students learn.
+
+\section*{Availability}
+Source, build scripts, data preparation and tests are at \url{https://github.com/SanjanaKunkolienkar/gridtown}~\cite{gridtown}; the numbers in Section~\ref{sec:verif} are reproduced by \texttt{acref.js}, \texttt{cascade.js} and \texttt{terrain.js} under \texttt{oahu/tests/}.
+
+\section*{Acknowledgment}
+The software described here was produced with substantial assistance from Claude (Anthropic), used as a coding assistant. The authors set the objectives and the design rules, and are responsible for all content. Every quantitative claim in Sections~\ref{sec:impl} and~\ref{sec:verif} was reproduced from the committed code by the tests named under Availability.
+
+\balance
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
