@@ -3,6 +3,559 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Oahu 2.2.1
+
+A branch carrying nothing is drawn grey and solid, not with the moving dashes.
+
+The dashes are the one thing on this map that says power is moving, and a branch
+into a town whose load has been shed away carries about zero. Those branches were
+still drawn flowing, so after South Carolina's cascade a blacked-out town sat at
+the end of a bright teal feeder, and the blackout did not read as one however
+dark the town itself was. 140 of the live branches are under 1% of their rating
+after that cascade, and all of them claimed to be delivering.
+
+Solid grey is what a de-energized branch already means, and this is the same
+state reached from the other side. A healthy grid shows few: 41 of South
+Carolina's 597 and 2 of Oahu's 89, and those do carry nothing.
+
+## Oahu 2.2.0
+
+Load shedding now drops whole feeders, so towns go dark.
+
+How much to shed and where to shed it are two questions, and the continuation
+added in 2.1.0 answers only the first. It finds what an island can carry by
+scaling every load in it alike, because a flat shape is what makes the walk easy
+to follow. That shape was then reported as the answer to the second question,
+which says something no grid does: that every town dropped the same fraction of
+its customers and not one of them went off.
+
+On Oahu it never showed, because its cascade kills islands and those go dark
+whatever the shedding does. On South Carolina it made the map unreadable. All 187
+towns sat at 56%, every one of the 593 live branches was under 60% of its rating,
+and the picture was a network in perfect health feeding half-dark towns
+everywhere. Three rounds of work on the drawing could not fix it, because the
+drawing was faithful.
+
+A feeder trips as a unit. The same shortfall is now taken as whole buses, weakest
+first by the voltage the failing iterate left them at, down the list until it is
+met. The load is walked from the flat shape to the blocky one in eight steps, each
+warm starting the next, since moving thousands of megawatts between buses in one
+jump is further than Newton will go.
+
+One thing had to be added to make that possible. The bisection closes on the very
+edge of what the island can carry, and from an edge nothing can move: after South
+Carolina's big shed the walk could not take even its first step. So a little more
+is shed than the edge demands, trying four sizes of margin and keeping the
+smallest that lets the shape get all the way across, which costs a shed with room
+to move nothing at all. The overshoot is also what really happens, since a feeder
+is not divisible.
+
+What moved. South Carolina's step 7 now serves 42.1% instead of 56.3%, and **89
+of its 187 towns go dark while 97 keep full power**, against none and none
+before. Oahu's step 7 is 12 branches out and 56.6% served, against 16 and 18.8%:
+shedding at the weak buses unloads the corridor that was overheating, which flat
+shedding could not do, so four lines that used to go now survive. Its cascade is
+over 48 seconds in rather than 72, and the 15 second pause in the middle is gone,
+so step 7's text no longer promises one.
+
+What did not move: both cure thresholds (Oahu 15 MW, South Carolina 205 MW), both
+N-1 counts, Oahu's max base loading, the free-play demand window, and `acref`,
+which still lands on the case's own state in 8 iterations at 18.38 MW of losses.
+The free-play window lost its upper edge, though: under flat shedding too large a
+shift overloaded the other side, and it no longer does.
+
+Anything quoting Oahu's step 7 needs the new figures. The write-ups in `paper/`
+still say 16 branches and 947 MW.
+
+## Oahu 2.1.6
+
+The dark circle under a town is back to meaning one thing, and now covers both
+ways a town can get there. 2.1.5 tied it to buses flagged dead, which is how
+Oahu's islands go out but not the only way the lights can fail: a town the
+shedding has taken to nothing is offline too, whatever its buses are flagged.
+
+It now reads `offline(s)`, which stays at zero while a town is getting most of
+its power and comes in only over the last stretch, reaching full when the town
+has nothing. So any town that goes out is circled, by either route, and a town
+on reduced supply is not.
+
+Oahu's 20 offline towns are unchanged. South Carolina shows no circles, because
+under the present shedding its worst-off town still has 56% of its power and
+nothing there goes out at all.
+
+## Oahu 2.1.5
+
+The dark patch under a substation now means cut off, and nothing else.
+
+It was drawn from the share of a site's load that was not being served, which
+runs two different things together: a bus with no power at all, and a bus that
+has power and is being asked to get by on less of it. On Oahu those coincide,
+because its cascade kills islands, so the fault never showed. On South Carolina
+nothing is ever cut off and all 187 towns shed the same fraction, so every town
+on the map wore a patch announcing that its lights were out.
+
+That was the contradiction: live conductors, carrying power, running into towns
+the map had marked as disconnected. Softening the patch in 2.1.3 made it quieter
+without making it true.
+
+It now reads the share of a site's load sitting on a dead bus. South Carolina's
+shed towns wear nothing, because nothing there is disconnected, and the partial
+shed is carried by the houses, which is exact and proportional. Oahu's 20
+blacked-out towns are unchanged, at full strength.
+
+## Oahu 2.1.4
+
+An open branch is now drawn open. It was a static grey dash, which was meant to
+read as out of service against the moving dashes of a live line, and it did not:
+every branch on this map dashes, transformers included since 2.1.2, so colour and
+motion were all that separated a line from no line. In a still picture there was
+nothing at all, and at a glance in a moving one the four branches South Carolina's
+cascade opens read as ordinary grey circuits lying across the middle of the map.
+
+The conductor now stops short of the middle, leaves a gap, and carries a bar
+across each cut end, which is how a one-line diagram draws a switch that is not
+closed. The gap and the bars are sized in screen pixels, so they are the same at
+any zoom, and a branch too short to take a gap keeps the plain dash.
+
+The hit test is unchanged: it reads the whole polyline rather than the two drawn
+halves, so an open branch is as easy to point at, and to right-click back into
+service, as it was.
+
+## Oahu 2.1.3
+
+The map said two things at once after the South Carolina cascade: a network
+carrying power into towns that all looked dark. Both halves were drawn wrong.
+
+A house with no power was grey in its walls and its one window, but its roof kept
+the same warm colour it always had. Seen from above the roof is most of a house,
+so a town at 56% served looked exactly like one at 100%, and nothing on the map
+showed which customers had actually lost supply. The roof now goes grey with the
+rest.
+
+The dark patch under a site faded in linearly with the share that was off. On Oahu
+that is right, because its cascade kills islands and a town is either lit or dark.
+On South Carolina every one of the 187 towns sheds the same fraction, so every one
+of them got the same patch and the whole state was evenly washed over: the loudest
+mark on the map announced a blackout in 187 places at once, and it drowned the
+houses underneath it. It now goes as the square of the share, so a lightly shed
+town is almost clear while a dead one is as black as it ever was. Oahu's 20 dark
+towns are unchanged.
+
+What the map now shows after that cascade is a grid delivering to 56% of
+customers, with about half the houses in every town grey. That is what the model
+says, and it was the picture that was missing, not the number.
+
+The model is untouched: Oahu is still 16 branches out and 18.8% served, South
+Carolina still 4 out and 56.3%.
+
+## Oahu 2.1.2
+
+A transformer is no longer drawn as a transmission line. It never was one: every
+transformer in both cases joins two buses of the same substation, so it crosses no
+ground at all. What put it on the map as a span was the data tools, which ring a
+substation's buses around its centre so that two voltage levels do not draw as one
+dot. On Oahu that ring is 0.45 km and invisible. On South Carolina it is 2.0 km, so
+York 2's four step-up transformers were strung across two kilometres of countryside
+as a four-circuit corridor, and 302 of the state's 597 branches were drawn the same
+way.
+
+The ring is now taken back out in `ui.js`. A substation is one point, every bus of
+it is drawn there, and every line lands on the yard. A transformer gets a slot
+across that yard and is drawn as what it is: a box on the pad, in the colour of its
+own loading, so the two hot units at York 2 read orange beside the two cool ones.
+A short bar at the same place keeps it selectable, which step 3 needs, because the
+busiest branch in South Carolina is one of those transformers.
+
+Two things went with it. The pads drawn under every bus in 2.0.1 are gone, since
+there is one yard again: they existed only so the far end of a 2 km transformer had
+gravel under it. And `loadHex()` now sits beside `loadColor()`, because `box()`
+shades its faces by parsing a hex and an `rgb()` string made every transformer
+black.
+
+Nothing in the model moved. This is the renderer only.
+
+## Oahu 2.1.1
+
+### Transformers were drawn as if they carried nothing
+
+A branch drawn solid means de-energized on this map. Transformers were drawn
+solid as well, so the two could not be told apart. It went unnoticed while a
+transformer was 12 of Oahu's 89 branches and nothing drew the eye to one, but
+on South Carolina 302 of the 597 branches are transformers, and half the map
+was drawn as carrying no power. Among them are the four York 2 step-ups that
+step 3 sends the reader to find, at 603 MW each and the busiest branches in
+the case.
+
+They now carry moving dashes like everything else, on a shorter pitch because
+they are shorter spans. Length was never the reason: a transformer is 0.90 km
+on a 51 km island and 3.87 km on a 249 km state, about the same share of each.
+
+## Oahu 2.1.0
+
+The model answers a failed solve by walking to the answer. That is a change to
+what the cascades do, and both of them moved.
+
+### Shedding until something converges, replaced by a continuation
+
+A solve that failed had not shown there was no answer. Newton finds only an
+answer it can walk to from where it started, and after a cascade it starts from
+the state before the cascade, which can be far away. The engine treated every
+failure as a collapse and cut a tenth of the island at a time until something
+converged, which cannot tell "no solution exists" from "Newton did not land on
+one".
+
+On South Carolina it answered the wrong question. Losing four branches left an
+island holding 7,471 MW of plant against 7,449 MW of demand, and it shed
+3,500 MW of that for want of a starting point: shedding it from 7,417 MW to
+4,332 MW moved the worst voltage from 0.609 to 0.699, which was the model
+saying the shedding was not addressing the problem.
+
+`network()` now solves the island at 40% of its load, where the answer is easy
+to reach, and uses that answer as the start for 60%, 75%, 87%, 95% and 100%. If
+the walk reaches full load there was a solution all along and nothing is shed.
+If it stalls, five bisections close on the edge, and that edge is how much load
+the island can carry. It costs about six solves, against up to sixteen before.
+
+What is left is a real collapse, in the place a reader would expect it. Two
+branches out at 98% demand now sheds 9%, not 44%, because Rock Hill 1 sits at
+0.678 pu, Rock Hill 3 at 0.696 and Rock Hill 2 at 0.713 with 17 of the 55
+machines already at their var limits. Rock Hill is a city of 160 MW that has
+just lost two of its 138 kV feeds. The last two trips cut York 2 off entirely,
+taking 1,205 MW of nuclear and its var support out of the corridor.
+
+### Both cascades moved
+
+South Carolina's step 7 now loses 3,319 MW of 7,596 (56.3% served) over four
+branches, against 3,706 MW and 48.8%. Its cure is unchanged at 205 MW, and the
+sweep is monotonic where it used to have holes: nothing below 100 MW, one line
+out and about 89% served from 150 to 200 MW, everything held from 205 MW up.
+
+Oahu's step 7 went the other way, from 13 branches and 46.4% served back to
+**16 branches and 942 MW of 1,159 (18.8%)**. Over-shedding had been quietly
+saving branches: load cut from a bus is load not flowing through the next line.
+With honest shedding the overloads stay and the lines trip. That is the number
+the dense solver gave before any of this work and the number the write-ups in
+`paper/` quote, so the agreement is a check on the whole chain. The cure is
+15 MW again, exactly as it was.
+
+Oahu's free-play window moved with it and now has an upper edge: 0 to 65 MW at
+100% demand, 15 to 65 at 102%, 25 to 60 at 103%, 35 to 55 at 104%, exactly
+50 MW at 105%, and nothing saves it from 106% up. The dial stops at 105%.
+
+### Every bus has gear on it
+
+2.0.1 put a pad under every bus so that no conductor ended in mid-air, but the
+transformers and the status dot were still drawn once per substation, at the
+hub. So a generator's step-up transformers ran 2 km out to a bare grey square.
+Every bus now carries gear, at 62% size away from the hub, and the status dot
+stays on the hub because it belongs to the site.
+
+## Oahu 2.0.1
+
+Three things the South Carolina page showed that Oahu never could.
+
+### Conductors hung in mid-air at a substation
+
+Both data tools ring a substation's buses around its centre so that two voltage
+levels do not draw as one dot, 0.45 km apart on Oahu and 2.0 km on South
+Carolina. The yard was drawn at the **mean** of those buses, and the mean of a
+ring is its centre, where no bus is. At York 2 that put the 138 kV bus, where
+six branches land, 2 km from the only pad on the map, so the conductors
+converged on open grass with nothing under them.
+
+A site now stands on its highest-voltage bus, which is where the transmission
+lands, and `ground()` draws a pad under every bus of the site rather than one
+per site, so a transformer from a generator bus has ground at both ends. Oahu's
+rings are four pixels wide and nothing there moves visibly.
+
+### Half the state lost power and the map looked normal
+
+Oahu's cascade kills islands: 14 buses go dead, 14 towns go grey, and the
+picture is unmistakable. South Carolina's sheds a fraction of every load
+instead and leaves no bus dead at all, so neither of the two things that say
+"the lights are off" ever fired. An unlit house differed from a lit one by one
+three-pixel window, and the dark patch under a site was drawn only when every
+bus at it was dead. A house with no power is now grey, and the patch fades in
+with the share of the site that is off.
+
+### The power flow could run away to negative voltage
+
+The Newton update was taken whole. On a stressed case that sends |V| through
+zero and negative, which is meaningless in polar form, and the iterate after it
+is further out still: the South Carolina cascade reached -4.54 pu. `network()`
+reads the first failing iterate to find which buses are collapsing, so a
+runaway iterate was diagnosing nonsense.
+
+The step is now scaled so the worst unknown moves at most 0.6 rad of angle or
+20% of a voltage. The whole step is scaled and never clipped per unknown,
+because clipping turns Newton's direction into a different one and it stops
+converging. Near the answer the scale is 1, so a healthy solve is untouched:
+Oahu still converges in 8 iterations to the same voltages, branch flows and
+18.38 MW of losses, and the 500-bus N-1 sweep is 4.0 s.
+
+## Oahu 2.0.0
+
+South Carolina is a second explainer, not a renderer check. `oahu/index-sc.html`
+carries its own nine-step cascade lesson on the 500-bus ACTIVSg500 case, built
+from the same `engine.js` and `ui.js` as `index.html`, byte for byte. Oahu is
+unchanged: same nine steps, same numbers, same cascade.
+
+### A second lesson, on a real case
+
+Steps 1 to 5 run at 95% of the case's own peak and steps 6 to 8 at 98%. At 100%
+the published solved state already leaves a Rock Hill circuit at 101.1%, which
+trips in the first second, so 95% is where nothing is near a limit.
+
+The shape of the lesson is Oahu's, and the content is the case's. Power splits
+like current at Mauldin to Simpsonville 2, two identical 320.3 MVA circuits at
+158.0 MW each; tripping one takes the other to 278.7 MW, and about 37 MW goes
+the long way round rather than to the twin, which is the first time a reader
+sees that a parallel pair is not the whole story. Hodges to Ware Shoals is the
+unequal pair, 126.9 MW against 66.6 MW on the same two substations.
+
+N-1 at 95% leaves 16 of 597 outages with a branch over its rating, so this case
+is not N-1 secure and the step says so. 254 outages cut customers off, nearly
+all of them transformers feeding one town, which is a different thing from a
+cascade and the step distinguishes them.
+
+Step 7 trips Rock Hill 3 to York 2. Rock Hill 1 to Fort Mill 1 goes from 58% to
+121.5% and overheats ten seconds later, York 2 to Catawba follows at 18.6 s, and
+York 2 to Clover at 19.4 s splits the grid in two: four branches out and 3,706 MW
+of 7,596 lost. Oahu's cascade is 1% over a limit and takes 34 s to start; this
+one is 21% over and takes 10. Watching both is the point of having two.
+
+Step 8's cure is 205 MW or more moved from York 2 to Gaston 1, and it works up
+to Gaston 1's full 539 MW of spare capacity. Below 205 MW it does not help and a
+few settings make it worse, which the step's text says outright: on 597 branches
+a redispatch that unloads one line can load another. The step also says what the
+reader has just done, which Oahu's cannot: York 2 is nuclear and Gaston 1 burns
+gas, so holding the grid up meant backing down the cheapest machine in the state.
+
+### Everything about a place now lives in the lesson
+
+`ui.js` had Oahu in it in five places: two bus indices, a line-name prefix, a
+pair of plant names in a readout, and `LL`, which turned a step's `[lon, lat]`
+into world coordinates using Oahu's own origin and kilometres per degree. A
+lesson now supplies a `LESSON` object instead, and a step's `view` is a
+substation name or a list of them.
+
+A plant is named by its substation rather than a bus, because South Carolina's
+York 2 is two 603 MW units and Oahu's Waipahu is one. `setShift` spreads the
+shift over a site's machines by what they have to give or to take, and sets it
+outright against the dispatch the sim was built with, so dragging cannot drift.
+
+`localStorage` keys are namespaced per lesson. Both pages are served from the
+same origin, so one key had the South Carolina page overwriting how far a reader
+had got on Oahu.
+
+### The slider no longer springs back when the task is done
+
+`renderLesson()` runs again the moment a step's task completes and rebuilds the
+body from its own HTML, which reset the redispatch slider to zero while the
+shift holding the grid up stayed in place. `wire()` now restores it from
+`S.shift`, the way it already restored the demand dial from `st.load`. This was
+wrong on Oahu too.
+
+### The About box is about the place
+
+`body.html` ended with the welcome card and the About dialog, and both were
+written about Oahu: the island, the Koolau, the 37-bus case, the capacitor at
+Palm. They are now `about.html` and `about-sc.html`, one per location, and the
+page shell is shared. The two differ on more than names. The Hawaii case has no
+reactive load at all, which its About box has always had to explain; ACTIVSg500
+carries 2,067 MVAr of it across 198 buses, so that caveat is gone and a new one
+takes its place, that the model stops at the state line and so treats South
+Carolina as an island when the real thing is wired to its neighbours.
+
+### Where the files are
+
+`data-sc.js`, `terrain-sc.js` and `build-sc.sh` moved out of `oahu/tests/` and
+up into `oahu/`, and the page they build is `oahu/index-sc.html`. They were in
+`tests/` while the page was a check on the renderer. `tests/portable.js` stays
+where it is and still checks the solve against that case's own solved state.
+
+## Oahu 1.9.0
+
+Groundwork for a second cascade lesson on South Carolina. Nothing about the
+Oahu page's controls or text changes except one sentence of step 7, but the
+engine underneath it is substantially different, and one calibration number
+moved.
+
+### The power flow is sparse, and 79 times faster at 500 buses
+
+The Jacobian is as sparse as the network: a bus's mismatch depends on its own
+voltage and angle and on those of the buses it is wired to. Dense elimination
+threw that away and cost m^3/3 an iteration. `mdOrder()` now orders the buses
+by least degree (Tinney scheme 2) and returns the filled graph, which is the
+symbolic factorization; `luFactor()` and `luSolve()` work over that fixed
+pattern with the pivots taken down the diagonal. The dense solver is still
+there and is the fallback for a pivot that collapses, which has not been seen
+on either case.
+
+| | before | after |
+|---|---|---|
+| Hawaii, one solve | 14 ms | 3 ms |
+| South Carolina, one solve | 2,055 ms | 26 ms |
+| South Carolina, full N-1 sweep | 8.2 min | 7.3 s |
+
+Hawaii's answers are identical to every digit the tests print: 8 iterations,
+|V| within 5.3e-5, losses 18.38 MW. The two solvers were run against each
+other on the hardest post-contingency state and agreed, so the sparse path is
+faithful and not merely fast.
+
+### A corner of the state no longer blacks out the state
+
+A single outage on South Carolina used to take all 7,751 MW dark. Three things
+were wrong, and all three were invisible at 37 buses.
+
+**The shedding never rebalanced generation.** The retry loop shed load and
+re-scheduled the injections, but left the island's machines dispatched for the
+load it used to have. At 500 buses that put thousands of megawatts on the
+slack machine, so each retry diverged harder than the last. The balance is now
+a closure and runs after every stage. This one bug was most of it.
+
+**The shedding was uniform.** Under-voltage relays are local: each sits at a
+substation and watches its own voltage. The pocket is now read off the first
+failing iterate, because Newton-Raphson runs away toward zero at the weak buses
+first, and the first four stages shed 25% there. Only if that fails does the
+shedding widen to the whole island.
+
+**A failed solve killed the whole island.** Now the pocket separates and goes
+dark and `network()` calls itself to rebalance and solve what is left. The
+island goes dark only when there is no pocket to separate.
+
+South Carolina's single contingencies now lose 10% to 50% of demand, which is
+what a stressed grid does. Losing Rock Hill 3 to York 2 at 98% demand trips
+four branches and leaves 51.2% of customers on; with the operator switched on
+it trips one and leaves everybody on.
+
+### The operator's search is bounded
+
+Each candidate it weighs costs a power flow. Its load-shedding fallback tried
+every bus against every machine, which is 500 x 12 x 3 power flows on South
+Carolina, or forty seconds. It now asks the 12 machines with the most room to
+move, and for shedding the 10 largest loads against the 4 largest producers.
+A 120 s simulation with the operator on went from 43.6 s to 2.1 s. Hawaii has
+six machines, is below every cap, and picks the same 40 MW shift it always did.
+
+### What moved on Oahu
+
+Local shedding saves load that uniform shedding threw away, so step 7's cascade
+is **13 branches out and 46.4% of customers still on**, against 16 and 18.3%
+before. It is still the same cascade from the same trip, and the cure is still
+the same 40 MW. It is quicker: first trip at t = 36.3 s, last event at 54.2 s,
+with an 8.7 s pause, where it used to run to 84.1 s. Step 7's text said "about
+a minute and a half" and now says "inside a minute".
+
+**The write-ups in `paper/` quote the old figures**, where they say the cascade
+reaches 16 of 89 branches and sheds 947 of 1,159 MW. Neither has been changed.
+
+### The lesson is a part of its own
+
+`oahu/lesson.js` holds `STEPS`, and `build.sh` concatenates it between
+`engine.js` and `ui.js`. Nothing else moved. It is there so a second location
+can bring its own lesson without a second copy of the renderer.
+
+## Oahu 1.8.2
+
+### Props are sized in pixels, not in kilometres
+
+`ui.js` draws everything that stands on the ground in world units and lets the
+canvas transform scale it by `cam.z`, which is how a substation that fills the
+canvas on a 51 km island became a speck on a 249 km state. `carolina/ui.js`
+had already met this and answered it with `propUnit()`. The same rule is now
+in `oahu/ui.js` as `PROPMIN`: below that zoom a prop stops shrinking with the
+map, and the extra magnification goes on as a transform about the object's own
+feet, so one factor covers the world coordinates, the ellipse radii and the
+pixel literals alike. Shadows and substation pads take the same factor.
+
+`PROPMIN` is 0.4 and Oahu fits between 0.40 and 0.69 depending on the window,
+so the island is **pixel-identical at every size it is drawn at**, and the four
+Oahu figures in the paper did not move. South Carolina fits at 0.12 and its
+props are drawn 3.4 times larger than they otherwise would be, which is what
+makes Fig. 5 a picture of a grid instead of a green sheet.
+
+Line towers are the one thing excluded. The conductor is strung to the height
+`tw` records and is drawn outside the object list, so a magnified tower would
+stand clear of its own wire. They keep true scale and `add()` takes an `ns`
+flag to say so.
+
+Still unfixed: the tree loop stops at `OBJ.length < 900`, and 208 substations
+fill that before it runs, so South Carolina gets no trees at all.
+
+### The map runs on a second location too
+
+`oahu/tools/mkterrain_sc.py` writes `oahu/tests/terrain-sc.js`, a height map of
+South Carolina laid out in the isometric renderer's own world space, from the
+same zoom-9 tiles `carolina/` already caches. `sh oahu/tests/build-sc.sh` then
+assembles `oahu/tests/index-sc.html` from that plus `data-sc.js`, `engine.js`
+and `ui.js`. It is Fig. 5 of the paper, not a second explainer: the nine-step
+lesson is written about Oahu, so the page is built with the lesson panel
+suppressed.
+
+**The renderer needed one change, and it is data.** `EXAG` now reads
+`TERRAIN.exag` and falls back to 2.4, which is what Oahu's file has always
+implied. South Carolina asks for 6: the Piedmont rises about 1,000 m over
+300 km, and at 2.4 that is a flat green sheet. Everything downstream of `EXAG`
+(`W2M`, `onHill`'s slope threshold, `gz`) follows by itself.
+
+Nothing else was touched. Substations land at the case's own coordinates, the
+597 branches are strung between towers the way Oahu's 89 are, and the plants,
+housing and turbines are built from the case's own quantities.
+
+**The case does not sit still.** ACTIVSg500's published solved state leaves
+Rock Hill 3 to Rock Hill 2 at 101.1%, and `newSim` starts every branch at its
+thermal equilibrium, so that circuit trips on the first step. York 2 to
+Catawba follows at t = 20 s, and the under-voltage shedding then fails to find
+a solution and the whole 7,751 MW goes dark. Shedding a flat 8% of every bus
+and retrying six times was set against a 37-bus island; at 500 buses it is too
+blunt a step. Worth fixing before anything is taught on this footprint.
+
+### The engine runs on a second location
+
+A co-author's review of the paper asked whether the tool can do locations
+other than Oahu. Nothing in `engine.js` names a place, but nothing had tested
+that, so the 500-bus Texas A&M ACTIVSg500 case on the footprint of South
+Carolina was put through it.
+
+`oahu/tools/prep_sc_ac.py` writes `oahu/tests/data-sc.js`, the same
+`BUSES`/`BR`/`REF` format `data.js` uses, from `case_ACTIVSg500.m` and
+`ACTIVSg500.aux`. `oahu/tests/portable.js` loads any such file beside
+`engine.js` and compares the solve against that case's own solved state, the
+way `acref.js` does for Hawaii. It takes a data file as its argument, so
+`node oahu/tests/portable.js ../data.js` runs Hawaii as a control.
+
+**The bus record gained `qld`, reactive load.** The Hawaii case carries unity
+power factor loads and has none; South Carolina carries 2,067 MVAr of it.
+`schedule()` now subtracts `qld` from the scheduled reactive injection at a PQ
+bus, and from the machine's own output at a PV bus, so a generator standing at
+a bus with reactive load serves that load first. `qld` is absent from
+`oahu/data.js` and reads 0 there, and every Hawaii number is unchanged to the
+digit: `acref.js` still prints 8 iterations, 5.30e-5 pu, 18.38 MW.
+
+What the second case measures:
+
+| | Hawaii 37 | S. Carolina 500 |
+| --- | --- | --- |
+| Newton-Raphson iterations | 8 | 10 |
+| max \|V\| error | 5.30e-5 pu | 1.75e-4 pu |
+| max branch P error | 0.057 MW | 0.261 MW |
+| losses | 18.38 MW | 92.23 MW |
+| one solve | 14 ms | 2,055 ms |
+| full N-1 sweep | 606 ms, 89 branches | 8.2 min, 597 branches |
+
+The busiest branch in the South Carolina base case is Rock Hill 3 to Rock
+Hill 2 at 101.1%, which is the same branch `carolina/`'s DC optimal power flow
+finds binding. Two solvers written for different purposes agree on where the
+bottleneck is.
+
+**The dense solver is what stops this being a page.** The linear algebra is
+dense and unordered, so its cost goes with the cube of the bus count: 500
+buses is correct and is about half a frame per second. A sparse ordered
+factorization is the change that would lift that. Nothing else was ported:
+the renderer needs a heightfield in its own world space and a coastline, and
+the lesson is written about Oahu.
+
 ## Oahu 1.8.1
 
 ### The automatic operator could not raise Waipahu

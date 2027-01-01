@@ -47,11 +47,23 @@ A 9-step guided lesson for ECE undergraduates on line outages and cascading fail
 4. Trip a line: the flow has to go somewhere
 5. N-1: check every outage before it happens (animated contingency sweep)
 6. A hot evening (102% demand breaks N-1 security)
-7. Watch the cascade (Pearl City–Waipahu, 1 outage becomes 16, 947 MW lost)
+7. Watch the cascade (Pearl City–Waipahu, 1 outage becomes 12, 503 MW lost)
 8. Stop it in time (shift generation from Waipahu to Kalaeloa)
 9. Explore on your own
 
 The map can be rotated, tilted and switched to a top-down view.
+
+### The same lesson, on South Carolina
+
+`oahu/index-sc.html` is a second explainer with the same nine steps, on the Texas A&M
+**ACTIVSg500** case: 500 buses, 208 substations, 597 branches and 7,751 MW across the
+state. It is built from the same `engine.js` and `ui.js` as the Oahu page, byte for
+byte; only the case, the height map, the lesson and the About box differ.
+
+It is worth having both because the two cascades fail differently. Oahu's starts from a
+branch 1% over its limit and takes 34 seconds to move; South Carolina's starts at 121%
+and the next line is gone in ten. The cure differs too: on Oahu 15 MW of redispatch is
+enough, and here it takes 205 MW off a nuclear plant and onto a gas one.
 
 Relief is exaggerated 2.4 times, as on any relief model, and the shading is computed from a blurred
 copy of the heights so the slopes read as landform rather than sampling noise.
@@ -64,6 +76,15 @@ buttons, and the **How to use** button afterwards.
 ## `town/`: GridTown, a fictional 16-substation town
 
 The first version: a made-up town with a DC power flow, island frequency dynamics (inertia, droop governors, AGC), thermal and distance-relay trips, under-frequency load shedding, and an operator who redispatches with PTDFs. Four scenarios: calm afternoon, heat wave, big plant trip, storm at the nuclear plant.
+
+## `paper/`: a conference paper about `oahu/`
+
+A six-page IEEE conference paper on the design and verification of the Oahu
+explainer: what the gamification literature actually supports, the eight design
+principles that follow from it, the implementation, and the model checked
+against the source case's own solved state. It is a tool and design paper, not
+an assessment paper: no student data has been collected, and it says so.
+`sh paper/build.sh` builds `paper/main.pdf`; see [paper/README.md](paper/README.md).
 
 ## Working on it
 
@@ -82,6 +103,7 @@ Edit the parts, then rebuild the page:
 
 ```sh
 oahu/build.sh            # writes oahu/index.html
+oahu/build-sc.sh         # writes oahu/index-sc.html, the South Carolina lesson
 DEBUG=1 oahu/build.sh    # adds a window.__gt hook for browser tests
 town/build.sh            # writes town/index.html
 ```

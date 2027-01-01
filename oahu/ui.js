@@ -11,7 +11,15 @@ const groundAt = (X, Y) => { const u = X / SX, v = Y / (SX * K); return [u * cY 
 const depth = (x, y) => x * sY + y * cY;
 const lightOf = (nx, ny) => .62 + .3 * Math.max(0, -.55 * nx + .83 * ny);
 const toT = (e, n) => [(e - n) / 2, (-e - n) / 2];
-const LL = ([lon, lat]) => toT((lon + 157.97) * 103.6, (lat - 21.47) * 110.9);
+// Where a step wants the camera: one substation's name, or several, in which
+// case the middle of them. Names rather than coordinates, because a lesson
+// about another place would otherwise need this file's own latitude in it.
+const LL = where => {
+  const want = [].concat(where), pts = [];
+  for (const n of want) { const b = BUSES.find(x => x.n === n); if (b) pts.push(toT(b.e, b.nn)); }
+  if (!pts.length) return [0, 0];
+  return [pts.reduce((t, p) => t + p[0], 0) / pts.length, pts.reduce((t, p) => t + p[1], 0) / pts.length];
+};
 
 const PAL = {
   day: { sea1: '#9fd8e2', sea2: '#5fb2cc', land: '#cdd29c', land2: '#bfc78c', sand: '#efe2b4', side1: '#b98350', side2: '#93623a', hill: ['#a9c07f', '#8fae6b', '#76995a'], water: '#5aaac6', tree1: '#5f9550', tree2: '#3e7334', trunk: '#7a5a3c', wall: '#ece6d6', wall2: '#d6cdb6', conc: '#dedad0', glass: '#87bccb', roof: '#8a5a48', metal: '#c3cbcb', steel: '#56656a', white: '#f6f7f4', panel: '#25496f', coal: '#3a3a38', gravel: '#c8c4b2', win: '#f6dc86', winOff: '#5b6c72', label: '#10292e', labelBg: 'rgba(255,255,255,.92)', shadow: 'rgba(52,62,40,.2)', cond: '#33454a', smoke: '232,236,236' },
@@ -82,7 +90,10 @@ const segD = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = cla
 // otherwise (metres / step) + 1. A metre is 1/(1000*sqrt 2) world units, which
 // puts Kaala at about 0.85, roughly where the old hand-drawn ridges topped out.
 
-const EXAG = 2.4;                       // vertical exaggeration, as any relief model has
+// Vertical exaggeration, as any relief model has. A terrain file may carry its
+// own: Oahu's does not and takes 2.4, and a flatter footprint needs more to
+// read as landform at all.
+const EXAG = TERRAIN.exag || 2.4;
 const W2M = 1000 / (2 ** .5 * EXAG);    // world height back to metres, for the color bands
 const TG = (() => {
   const raw = atob(TERRAIN.d), n = raw.length;
@@ -157,7 +168,19 @@ const BP = BUSES.map(b => toT(b.e, b.nn));
 const SITES = [];
 BUSES.forEach((b, i) => { let s = SITES.find(s => s.n === b.n); if (!s) SITES.push(s = { n: b.n, buses: [] }); s.buses.push(i); });
 SITES.forEach(s => {
-  s.x = s.buses.reduce((a, i) => a + BP[i][0], 0) / s.buses.length; s.y = s.buses.reduce((a, i) => a + BP[i][1], 0) / s.buses.length; s.z = gz(s.x, s.y);
+  // A substation is one place. Both data tools ring its buses around its
+  // centre so that two voltage levels do not draw as one dot, and the mean of
+  // a full ring is that centre, so the mean is the substation's own
+  // coordinate. Every bus of it is then put at that point, because the ring
+  // is a drawing device and nothing else: left in, it strings a 2 km corridor
+  // across open country between two voltage levels of the same yard, and the
+  // branches between them, which are transformers, are drawn as if they were
+  // transmission lines. Where a line lands inside a yard is not something
+  // this map has to say.
+  s.x = s.buses.reduce((a, i) => a + BP[i][0], 0) / s.buses.length;
+  s.y = s.buses.reduce((a, i) => a + BP[i][1], 0) / s.buses.length; s.z = gz(s.x, s.y);
+  s.buses.forEach(i => { BP[i] = [s.x, s.y]; });
+  s.hub = s.buses.slice().sort((a, b) => BUSES[b].kv - BUSES[a].kv)[0];
   s.load = s.buses.reduce((a, i) => a + BUSES[i].load, 0); s.pmax = s.buses.reduce((a, i) => a + BUSES[i].pmax, 0);
   s.renCap = s.buses.reduce((a, i) => a + BUSES[i].renCap, 0);
   s.fuel = s.buses.map(i => BUSES[i].fuel).find(Boolean) || ''; s.rk = s.buses.map(i => BUSES[i].rk).find(Boolean) || '';
@@ -167,7 +190,31 @@ const siteOf = b => SITES.find(s => s.buses.includes(b));
 
 // ---- line geometry: parallel circuits side by side, transformers as short links
 let LP = [];
+// Where each transformer stands in its own substation's yard. A transformer
+// is a machine on a pad between two voltage levels of one yard, so it cannot
+// be drawn as a span: every one of them in both cases joins two buses of the
+// same substation, and with those buses now at one point a span would have
+// no length at all. They are laid out in a row across the yard instead, each
+// a short bar a reader can still point at and select.
+// Laid out across the yard rather than back along it: in this projection a
+// box standing behind another hides it, so a row in depth reads as one box.
+const XFL = .4, XFPITCH = .42;
+const XFSLOT = new Map();
+SITES.forEach(s => {
+  s.xf = LINES.map((l, i) => i).filter(i => LINES[i].xf && s.buses.includes(LINES[i].a));
+  s.xf.forEach((i, k) => XFSLOT.set(i, [k, s.xf.length, s]));
+  // A yard is as wide as the machines standing in it.
+  s.pad = Math.max(.55, (s.xf.length - 1) * XFPITCH / 2 + .4);
+});
+const xfU = (k, m) => (k - (m - 1) / 2) * XFPITCH;
 function buildLP() { LP = LINES.map((l, i) => {
+  if (l.xf && XFSLOT.has(i)) {
+    const [k, m, s] = XFSLOT.get(i), g = gz(s.x, s.y) + .34, u = xfU(k, m);
+    const A = [s.x + u, s.y - XFL / 2], B = [s.x + u, s.y + XFL / 2];
+    const pts = [iso(A[0], A[1], g), iso(B[0], B[1], g)];
+    return { pts, mid: [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2], tw: [],
+             len: 0, wm: [s.x + u, s.y] };
+  }
   const A = BP[l.a], B = BP[l.b], zt = l.xf ? .45 : l.kv === 138 ? 1.25 : .95;
   const gA = gz(A[0], A[1]), gB = gz(B[0], B[1]);
   const dist = Math.hypot(B[0] - A[0], B[1] - A[1]), n = l.xf ? 1 : Math.max(1, Math.round(dist / 2.6));
@@ -183,7 +230,7 @@ function buildLP() { LP = LINES.map((l, i) => {
   }
   pts.push(iso(...tw[n]));
   const p0 = pts[0], p1 = pts[pts.length - 1], dx = p1[0] - p0[0], dy = p1[1] - p0[1], m = Math.hypot(dx, dy) || 1;
-  const off = (l.ci - (l.nc - 1) / 2) * (l.xf ? 5 : 4.5);
+  const off = (l.ci - (l.nc - 1) / 2) * 4.5;
   pts = pts.map(([x, y]) => [x - dy / m * off, y + dx / m * off]);
   return { pts, mid: pts[pts.length >> 1], tw, len: dist, wm: [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2] };
 }); }
@@ -193,9 +240,19 @@ const nearLine = (x, y, m) => LINES.some(l => !l.xf && segD(x, y, BP[l.a], BP[l.
 
 // ---- objects, sorted back to front
 const OBJ = [], SHADOWS = [], taken = [];
-const add = (x, y, w, d, h, f, g) => { const cx = x + w / 2, cy = y + d / 2, b = g === undefined ? gz(cx, cy) : g;
-  OBJ.push({ cx, cy, gz: b, f }); if (h > .25) SHADOWS.push([x, y, w, d, h, b]); taken.push([cx, cy, Math.max(w, d) * .7]); };
+// ns: draw this object at true scale, whatever PROPMIN says. A line tower is
+// the one thing that cannot be magnified, because the conductor is strung to
+// the height tw records and is drawn outside this list.
+const add = (x, y, w, d, h, f, g, ns) => { const cx = x + w / 2, cy = y + d / 2, b = g === undefined ? gz(cx, cy) : g;
+  OBJ.push({ cx, cy, gz: b, f, ns }); if (h > .25) SHADOWS.push([x, y, w, d, h, b]); taken.push([cx, cy, Math.max(w, d) * .7]); };
 const free = (x, y, r) => land(x, y) && !onHill(x, y) && !taken.some(([a, b, q]) => Math.hypot(a - x, b - y) < q + r) && !nearLine(x, y, .28);
+// How far a site is into being offline, which is not the same as how much of
+// it is unserved. A town getting most of its power is not a blackout and must
+// not be drawn as one; a town getting almost none is, whichever way it got
+// there, whether its buses are dead or the shedding took everything. So this
+// is zero until a site is nearly out and reaches 1 when it has nothing.
+const DARKAT = .15;
+const offline = s => { const f = lit(s); return f >= DARKAT ? 0 : 1 - f / DARKAT; };
 const lit = s => { const b = s.buses.map(i => S.bus[i]); if (b.every(x => x.dead)) return 0; const L = s.buses.reduce((a, i) => a + BUSES[i].load * (S.bus[i].dead ? 0 : S.bus[i].served), 0); return s.load ? L / s.load : 1; };
 const genOut = s => s.buses.reduce((a, i) => a + (S.bus[i].dead ? 0 : S.G[i]), 0);
 // Dispatchable output at a site. S.gset, not S.G: S.G carries the site's wind and
@@ -205,13 +262,22 @@ const URBAN = ['Honolulu', 'Surf', 'Mahalo', 'Flower'];
 
 function house(x, y, c, li) {
   const w = .38, d = .38, h = .22, r = .16;
+  // A house with no power is grey, roof included. Greying the walls alone did
+  // almost nothing: seen from above the roof is most of a house, and it was
+  // drawn in the same warm colour whether the lights were on or off, so a
+  // South Carolina town at 56% served looked exactly like one at 100%. That
+  // left the map saying two things at once, a network carrying power into
+  // towns that all looked dark, and the reader has no way to tell which half
+  // of the customers actually lost supply.
+  const rf = li ? P.roof : (dark ? '#2f383a' : '#8d9590');
+  if (!li) c = dark ? '#394446' : '#9ba49f';
   box(x, y, w, d, h, c);
   const [fy] = faceY(y, d), [fx, nx] = faceX(x, w), yf = cY > 0 ? y + d + .03 : y - .03, yb = cY > 0 ? y - .03 : y + d + .03;
   const a = iso(x + w * .3, fy, h * .35), b = iso(x + w * .6, fy, h * .8);
   fillP([a, iso(x + w * .6, fy, h * .35), b, iso(x + w * .3, fy, h * .8)], li ? P.win : P.winOff);
-  fillP([iso(x - .03, yb, h), iso(x + w + .03, yb, h), iso(x + w + .03, y + d / 2, h + r), iso(x - .03, y + d / 2, h + r)], shade(P.roof, .78));
+  fillP([iso(x - .03, yb, h), iso(x + w + .03, yb, h), iso(x + w + .03, y + d / 2, h + r), iso(x - .03, y + d / 2, h + r)], shade(rf, .78));
   fillP([iso(fx, y, h), iso(fx, y + d, h), iso(fx, y + d / 2, h + r)], shade(c, lightOf(nx, 0)));
-  fillP([iso(x - .03, yf, h), iso(x + w + .03, yf, h), iso(x + w + .03, y + d / 2, h + r), iso(x - .03, y + d / 2, h + r)], P.roof);
+  fillP([iso(x - .03, yf, h), iso(x + w + .03, yf, h), iso(x + w + .03, y + d / 2, h + r), iso(x - .03, y + d / 2, h + r)], rf);
 }
 function solarBlock(x0, y0, rows, len, s) {
   for (let r = 0; r < rows; r++) {
@@ -263,10 +329,19 @@ function plant(s) {
   if (s.rk === 'solar' && s.n !== 'Waipahu') solarBlock(s.x + .9, s.y + .5, 3, 1.4, s);
   if (s.n === 'Haleiwa') solarBlock(s.x + .6, s.y + .9, 3, 1.4, s);
 }
+// A transformer is a machine standing on the yard, so it is drawn as one: a
+// box on the pad, in the colour of its own loading, at the slot the hit test
+// puts it. A substation with no transformer keeps the two plain steel boxes
+// it always had, so every yard still has gear on it.
 SITES.forEach(s => {
-  add(s.x - .55, s.y - .55, 1.1, 1.1, .4, () => {
-    box(s.x - .3, s.y - .1, .22, .28, .25, P.steel); box(s.x + .05, s.y - .1, .22, .28, .25, P.steel);
-    const [X, Y] = iso(s.x, s.y, .55); ctx.beginPath(); ctx.arc(X, Y, 2.6, 0, 7);
+  add(s.x - s.pad, s.y - s.pad, s.pad * 2, s.pad * 2, .4, () => {
+    if (!s.xf.length) {
+      box(s.x - .3, s.y - .1, .22, .28, .25, P.steel); box(s.x + .05, s.y - .1, .22, .28, .25, P.steel);
+    } else s.xf.forEach(i => {
+      const u = xfU(...XFSLOT.get(i));
+      box(s.x + u - .14, s.y - .13, .28, .26, .26, isOut(i) ? P.steel : loadHex(loadOf(i)));
+    });
+    const [X, Y] = iso(s.x, s.y, s.pad + .1); ctx.beginPath(); ctx.arc(X, Y, 2.6, 0, 7);
     ctx.fillStyle = s.buses.every(i => S.bus[i].dead) ? '#7a8486' : '#3fd2a8'; ctx.fill();
   });
   plant(s);
@@ -311,7 +386,7 @@ corridorPts.forEach(i => {
       ctx.strokeStyle = P.steel; ctx.lineWidth = 1.1; ctx.beginPath();
       ctx.moveTo(bx - w, by); ctx.lineTo(tx, ty - 3); ctx.lineTo(bx + w, by);
       ctx.moveTo(tx - (l.nc > 1 ? 8 : 6), ty); ctx.lineTo(tx + (l.nc > 1 ? 8 : 6), ty); ctx.stroke();
-    });
+    }, undefined, 1);
   }
 });
 // Trees on the lowlands
@@ -389,17 +464,49 @@ function terrain() {
 }
 function ground() {
   terrain();
-  SITES.forEach(s => { fillP(quad(s.x - .6, s.y - .6, 1.2, 1.2, s.z), P.gravel); });
+  // The graded pad under a substation grows with the gear standing on it.
+  const pp = Math.max(1, PROPMIN / cam.z) * .6;
+  SITES.forEach(s => { const q = Math.max(pp, s.pad); fillP(quad(s.x - q, s.y - q, q * 2, q * 2, s.z), P.gravel); });
   ctx.fillStyle = P.shadow;
-  for (const [x, y, w, d, h, g] of SHADOWS) { path([iso(x + w, y, g), iso(x + w + h * .5, y + .08, g), iso(x + w + h * .5, y + d + .08, g), iso(x + w, y + d, g)]); ctx.fill(); }
+  // A shadow grows with the thing that casts it, by the same factor the draw
+  // loop magnifies props by, about the same footprint centre. Left out, a
+  // magnified prop stands on a shadow a third its size.
+  const ps = Math.max(1, PROPMIN / cam.z);
+  for (let [x, y, w, d, h, g] of SHADOWS) {
+    if (ps !== 1) {
+      const cx = x + w / 2, cy = y + d / 2;
+      x = cx + (x - cx) * ps; y = cy + (y - cy) * ps; w *= ps; d *= ps; h *= ps;
+    }
+    path([iso(x + w, y, g), iso(x + w + h * .5, y + .08 * ps, g), iso(x + w + h * .5, y + d + .08 * ps, g), iso(x + w, y + d, g)]); ctx.fill();
+  }
 }
 
 // ===== Simulation driver =====
 const st = { load: 1, op: 0, sched: [] };
 let S, acc = 0, sel = null, logN = -1, seen = 0, view = null, sweep = null, n1 = null;
 const lp = LINES.map(() => 0), bursts = [];
-const KAL = BUSES.findIndex(b => b.n === 'Kalaeloa'), WAI = BUSES.findIndex(b => b.n === 'Waipahu' && b.kv === 69);
-const PCW = LINES.map((l, i) => l.n.startsWith('Pearl City–Waipahu') ? i : -1).filter(i => i >= 0);
+// The two plants the redispatch slider moves output between, named by the
+// lesson. A plant is a substation and may hold several machines, so each end
+// is a set: South Carolina's York 2 is two units of 603 MW and Oahu's Waipahu
+// is one of 457.
+// Progress, the welcome card and the gesture hint are remembered per lesson.
+// Both pages are served from the same origin, so one key would have the South
+// Carolina page overwrite how far the reader had got on Oahu.
+const KEY = k => 'gridtown-' + (LESSON.key || 'oahu') + '-' + k;
+const genAt = n => BUSES.map((b, i) => i).filter(i => BUSES[i].n === n && BUSES[i].pmax > 0);
+const SH_TO = genAt(LESSON.to), SH_FROM = genAt(LESSON.from);
+// Set the shift to v MW outright, from the dispatch the sim was built with,
+// spread over each plant's machines by what they have to give or to take.
+// Absolute rather than incremental, so dragging the slider cannot drift.
+function setShift(v) {
+  const head = SH_TO.map(i => Math.max(0, BUSES[i].pmax - S.g0[i])), H = head.reduce((a, b) => a + b, 0);
+  const out = SH_FROM.map(i => S.g0[i]), O = out.reduce((a, b) => a + b, 0);
+  const mw = Math.min(v, H, O);
+  SH_TO.forEach((i, k) => { S.gset[i] = S.g0[i] + (H > 0 ? head[k] / H * mw : 0); });
+  SH_FROM.forEach((i, k) => { S.gset[i] = S.g0[i] - (O > 0 ? out[k] / O * mw : 0); });
+  S.shift = v;
+}
+const siteGen = set => set.reduce((t, i) => t + S.gset[i], 0);
 
 // Undo keeps whole snapshots of the sim, not a list of things to put back. A trip
 // starts a cascade, so there is no undoing one line in isolation: one undo after
@@ -444,7 +551,7 @@ function undo() {
   ui(true);
 }
 function reset() {
-  S = newSim({ load: st.load, op: st.op, sched: st.sched }); S.shift = 0;
+  S = newSim({ load: st.load, op: st.op, sched: st.sched }); S.shift = 0; S.g0 = S.gset.slice();
   acc = 0; logN = -1; seen = 0; bursts.length = 0; view = null; sweep = null; UNDO.length = 0;
   ui(true);
 }
@@ -463,9 +570,15 @@ function learnt() {
   if (taught) return;
   taught = true;
   document.documentElement.classList.add('gone');
-  try { localStorage.setItem('gridtown-oahu-gest', '1'); } catch (e) {}
+  try { localStorage.setItem(KEY('gest'), '1'); } catch (e) {}
 }
-try { if (localStorage.getItem('gridtown-oahu-gest')) { taught = true; document.documentElement.classList.add('gone'); } } catch (e) {}
+try { if (localStorage.getItem(KEY('gest'))) { taught = true; document.documentElement.classList.add('gone'); } } catch (e) {}
+// The zoom below which a prop stops shrinking with the map. Oahu's own fit
+// lands between 0.40 and 0.69 depending on the window, so at every size the
+// island is drawn at this is inert and the picture is the one it always was.
+// It bites on a footprint too wide to fit any other way: South Carolina fits
+// at 0.12, where a house would otherwise be two pixels.
+const PROPMIN = .4;
 const cam = { wx: 0, wy: 0, z: .5, tw: null, tz: .5 };
 const C = () => iso(cam.wx, cam.wy);
 let W = 0, H = 0, dpr = 1, autoFit = true;
@@ -484,16 +597,40 @@ function resize() {
 }
 const toScr = ([X, Y]) => { const c = C(); return [(X - c[0]) * cam.z + W / 2, (Y - c[1]) * cam.z + H / 2]; };
 const toIso = (sx, sy) => { const c = C(); return [(sx - W / 2) / cam.z + c[0], (sy - H / 2) / cam.z + c[1]]; };
-function loadColor(L) {
+function loadRGB(L) {
   const stops = [[0, [47, 166, 160]], [.6, [64, 170, 150]], [.85, [233, 190, 50]], [1, [255, 120, 30]], [1.25, [222, 34, 40]]];
   for (let i = 1; i < stops.length; i++) if (L <= stops[i][0]) {
     const [a, ca] = stops[i - 1], [b, cb] = stops[i], t = (L - a) / (b - a);
-    return `rgb(${ca.map((v, k) => Math.round(v + (cb[k] - v) * t)).join(',')})`;
+    return ca.map((v, k) => Math.round(v + (cb[k] - v) * t));
   }
-  return 'rgb(222,34,40)';
+  return [222, 34, 40];
 }
+function loadColor(L) { return `rgb(${loadRGB(L).join(',')})`; }
+// box() shades its faces by parsing a hex, so anything solid painted in the
+// loading colour needs it in that form. Handed an rgb() string it parses NaN
+// and the object comes out black.
+function loadHex(L) { return '#' + loadRGB(L).map(v => v.toString(16).padStart(2, '0')).join(''); }
 function strokePts(pts) { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); }
+// Where to break a branch that is open, and which way the break faces. A
+// static grey dash was not enough to say "this line is not there". Every live
+// branch on this map dashes, and a transformer dashes too, so in a still
+// picture, and at a glance in a moving one, a tripped line read as an
+// ordinary circuit: the four that South Carolina's cascade opens sat across
+// the middle of the map looking like any other grey line. It is cut instead,
+// with a bar across each cut end, the way a one-line diagram draws a switch
+// that is not closed.
+function openGap(pts, g) {
+  const seg = []; let tot = 0;
+  for (let k = 1; k < pts.length; k++) { const d = Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]); seg.push(d); tot += d; }
+  if (!(tot > g * 2.4)) return null;
+  const at = t => { let r = t * tot;
+    for (let k = 0; k < seg.length; k++) { if (r <= seg[k] || k === seg.length - 1) { const u = seg[k] ? Math.min(1, r / seg[k]) : 0;
+      return [pts[k][0] + (pts[k + 1][0] - pts[k][0]) * u, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * u, k]; } r -= seg[k]; } };
+  const h = g / tot / 2, p1 = at(.5 - h), p2 = at(.5 + h);
+  return { a: pts.slice(0, p1[2] + 1).concat([[p1[0], p1[1]]]), b: [[p2[0], p2[1]]].concat(pts.slice(p2[2] + 1)), p1, p2 };
+}
 const flowOf = i => view ? (view.f ? view.f[i].p : 0) : S.line[i].flow;
+const IDLE = .01;
 const loadOf = i => (view ? (view.f ? view.f[i].s : 0) : S.line[i].mva) / LINES[i].rate;
 const isOut = i => view ? (i === view.k || !S.line[i].on) : !S.line[i].on;
 
@@ -503,10 +640,45 @@ function draw() {
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   const cc = C(); ctx.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * (W / 2 - cc[0] * cam.z), dpr * (H / 2 - cc[1] * cam.z));
   ground();
-  for (const o of OBJ) { GZ = o.gz || 0; o.f(); }
+  // Props are sized in pixels, not in kilometres, the way carolina/ui.js sizes
+  // them. Everything a prop draws is in world units and the canvas transform
+  // multiplies it by cam.z, so a substation that fills the canvas on a 51 km
+  // island is a speck on a 249 km state, and the reader has to recognise the
+  // same object in both. Below PROPMIN the extra magnification goes on as a
+  // transform about the object's own feet, so one factor covers the world
+  // coordinates, the ellipse radii and the pixel literals alike. At or above
+  // PROPMIN it is exactly 1 and nothing moves: Oahu fits at 0.40 to 0.69
+  // depending on the window, so the island is untouched at every size it is
+  // drawn at. There is no ceiling, because zooming in on a diorama should
+  // bring the detail up with it.
+  const ps = Math.max(1, PROPMIN / cam.z);
+  for (const o of OBJ) {
+    GZ = o.gz || 0;
+    if (ps === 1 || o.ns) { o.f(); continue; }
+    const [ax, ay] = iso(o.cx, o.cy, 0);
+    ctx.save(); ctx.translate(ax, ay); ctx.scale(ps, ps); ctx.translate(-ax, -ay);
+    o.f(); ctx.restore();
+  }
   GZ = 0;
   // shade the areas that have lost power
-  SITES.forEach(s => { if (!s.buses.every(i => S.bus[i].dead)) return; const [X, Y] = iso(s.x, s.y, s.z); ctx.beginPath(); ctx.ellipse(X, Y - 10 * ZP / 30, 130, 130 * K, 0, 0, 7); ctx.fillStyle = dark ? 'rgba(0,0,0,.35)' : 'rgba(18,32,48,.32)'; ctx.fill(); });
+  // How dark a place has gone, by the share of it that is off. Gated on every
+  // bus being dead, this never appeared on a grid that sheds a fraction of
+  // each load instead of killing buses: South Carolina's cascade takes half
+  // the state's customers off without one bus going dead, and the map said
+  // nothing. Oahu's islands do go dead, and there the patch is unchanged.
+  // The patch means the lights are out here, and it is drawn for any site that
+  // is offline however it got there. It used to be drawn from the share of a
+  // site's load that was not being served, which conflates two different
+  // things: a town with no power, and a town that has power and is getting by
+  // on less of it. On Oahu they coincide, because its cascade kills islands.
+  // On South Carolina nothing is cut off and all 187 towns shed the same
+  // fraction, so every one of them wore a patch saying its lights were out,
+  // and the map contradicted itself: live conductors running into towns marked
+  // as disconnected. A partial shed is carried by the houses instead, which is
+  // exact and proportional.
+  SITES.forEach(s => { if (!s.load) return; const off = offline(s); if (off <= 0) return;
+    const [X, Y] = iso(s.x, s.y, s.z); ctx.beginPath(); ctx.ellipse(X, Y - 10 * ZP / 30, 130, 130 * K, 0, 0, 7);
+    const a = (dark ? .35 : .32) * off; ctx.fillStyle = dark ? `rgba(0,0,0,${a})` : `rgba(18,32,48,${a})`; ctx.fill(); });
   const sz = 1 / cam.z;
   ctx.lineCap = 'round';
   // The dash offset is what makes power look like it is moving, so every branch
@@ -518,15 +690,36 @@ function draw() {
     if (picked) { ctx.strokeStyle = 'rgba(255,90,31,.4)'; ctx.lineWidth = 12 * sz; strokePts(pts); }
     if (isOut(i)) {
       const pv = view && i === view.k;
-      ctx.strokeStyle = pv ? '#7b5cff' : dark ? 'rgba(160,175,175,.55)' : 'rgba(70,85,88,.5)'; ctx.lineWidth = (pv ? 3 : 1.6) * sz; ctx.setLineDash([5 * sz, 5 * sz]); strokePts(pts); ctx.setLineDash([]);
+      ctx.strokeStyle = pv ? '#7b5cff' : dark ? 'rgba(170,184,184,.6)' : 'rgba(70,85,88,.55)'; ctx.lineWidth = (pv ? 3 : 1.6) * sz;
+      const g = openGap(pts, 20 * sz);
+      ctx.setLineDash([5 * sz, 5 * sz]); strokePts(g ? g.a : pts); if (g) strokePts(g.b); ctx.setLineDash([]);
+      if (g) {
+        const dx = g.p2[0] - g.p1[0], dy = g.p2[1] - g.p1[1], m = Math.hypot(dx, dy) || 1;
+        const nx = -dy / m * 6.5 * sz, ny = dx / m * 6.5 * sz;
+        ctx.lineWidth = 2.9 * sz;
+        [g.p1, g.p2].forEach(q => { ctx.beginPath(); ctx.moveTo(q[0] - nx, q[1] - ny); ctx.lineTo(q[0] + nx, q[1] + ny); ctx.stroke(); });
+      }
       return;
     }
-    // Still connected, just de-energized: solid, not dashed, which here means out.
-    if (S.bus[l.a].dead) { ctx.strokeStyle = P.cond; ctx.globalAlpha = .35; ctx.lineWidth = 1 * sz; strokePts(pts); ctx.globalAlpha = 1; return; }
+    // Connected and intact, but carrying nothing: grey and solid, never the
+    // moving dashes, because the dashes are the one thing on this map that
+    // says power is moving. A branch into a town whose load has been shed
+    // away carries about zero, and it was still drawn flowing: after South
+    // Carolina's cascade 140 live branches carry under 1% of their rating,
+    // and all of them claimed to be delivering. Solid is what de-energized
+    // means here, and this is the same state arrived at from the other side.
+    // A healthy grid has few: 41 of South Carolina's 597 and 2 of Oahu's 89.
+    if (S.bus[l.a].dead || L < IDLE) { ctx.strokeStyle = P.cond; ctx.globalAlpha = .35; ctx.lineWidth = 1 * sz; strokePts(pts); ctx.globalAlpha = 1; return; }
     if (L > 1 && !view) { ctx.strokeStyle = `rgba(255,70,30,${.25 + .2 * Math.sin(T * 6)})`; ctx.lineWidth = 14 * sz; strokePts(pts); }
     ctx.strokeStyle = P.cond; ctx.globalAlpha = .45; ctx.lineWidth = 1 * sz; strokePts(pts); ctx.globalAlpha = 1;
     ctx.strokeStyle = loadColor(L); ctx.lineWidth = (l.kv === 138 ? 2.4 : 1.7) * (1 + .8 * Math.min(L, 1.4)) * sz;
-    ctx.setLineDash(l.xf ? [] : [8 * sz, 7 * sz]); ctx.lineDashOffset = -lp[i] * sz; strokePts(pts);
+    // A transformer gets moving dashes like anything else, on a shorter
+    // pitch because it is a shorter span. Drawn solid, it could not be told
+    // from a de-energized branch, which is what solid means two lines up.
+    // That was tolerable while a transformer was 12 of Oahu's 89 branches
+    // and nobody zoomed in on one; on South Carolina 302 of 597 branches are
+    // transformers, so half the map was drawn as carrying nothing.
+    ctx.setLineDash(l.xf ? [4.5 * sz, 4 * sz] : [8 * sz, 7 * sz]); ctx.lineDashOffset = -lp[i] * sz; strokePts(pts);
   });
   ctx.setLineDash([]);
   bursts.forEach(b => {
@@ -834,76 +1027,10 @@ $('det').addEventListener('click', e => {
 // The page's own version, reported by the About box. Bump it with anything a reader
 // would notice, and name that version in CHANGELOG.md. The page itself carries no
 // change log: it was taken back out, so there is nothing else to keep in step.
-const VERSION = '1.8.1';
+const VERSION = '2.2.1';
 
-// ===== Lesson =====
-const STEPS = [
-  { t: 'Meet the grid', set: { load: 1 },
-    body: () => `<p>This is Oahu, with a synthetic model of its high-voltage grid built at Texas A&amp;M. It is not the real grid, but it is built to behave like one: 31 substations, 89 branches (power lines plus transformers) and about 1,140 MW of customer demand.</p>
-      <p>The big power plants sit mostly in the west, at Kahe, Kalaeloa and Waipahu. Most customers live in the east, around Honolulu. So power has to cross the island. The moving dashes show it doing that, and each line's color shows how close it is to its limit.</p>
-      <p class="note">The map is not labelled, so the lines stay readable.<span class="g-fine"> Point at any substation to see what it is.</span><span class="g-coarse"> Tap any substation to see what it is.</span></p>`,
-    task: 'Click any power line on the map.', done: () => sel && sel.line != null,
-    ok: () => 'The panel below the lesson now shows that line: how much it carries, its limit, and where its flow would go if it tripped. Substations are clickable too.' },
-  { t: 'Power splits like current', set: { load: 1 },
-    body: () => `<p>If you know circuits, you already know most of this. Each substation is a node and KCL holds: power in equals power out. The real power a line carries is set by the voltage angle θ at its two ends:</p>
-      <p class="eq">P = V₁V₂ sin(θ₁ − θ₂) ÷ X</p>
-      <p>Every voltage here sits within about 3% of 1.0 and the angles are small, so sin θ ≈ θ and that is close to a current divider, with angle in place of voltage and reactance in place of resistance:</p>
-      <p class="eq">flow ≈ (θ₁ − θ₂) ÷ X &nbsp; much like &nbsp; I = (V₁ − V₂) ÷ R</p>
-      <p>So power doesn't pick a route. It splits over every parallel path, and paths with less reactance X carry more, like a current divider:</p>
-      <svg id="div" role="img" aria-label="Two parallel paths sharing 100 MW"></svg>
-      <div class="row"><label for="xr">Lower path reactance compared with the upper one</label><output id="xrV"></output><input id="xr" type="range" min="-2" max="2" cur=".25" value="1"></div>`,
-    task: 'On the map, click one of the four Pearl City–Waipahu circuits running side by side.', help: ['Show me where', () => { focusLine(PCW[0], 1.6); }],
-    done: () => sel && PCW.includes(sel.line),
-    ok: () => `The four circuits are identical, so each carries the same share: ${fmt(Math.abs(S.line[PCW[0]].flow))} MW. Click another of the four to check.` },
-  { t: 'Every line has a limit', set: { load: 1 },
-    body: () => `<p>Current heats a conductor. A hot line expands and sags, and if it sags into a tree it shorts out and its breakers open. What heats it is current, and current carries both the real power the customers use and the reactive power the grid needs to hold its voltage up. So a branch limit is in MVA, covering both, and the colors show how much of it is in use.</p>
-      <p>Going past 100% doesn't trip a line at once. It heats up over time, faster when the overload is bigger. That delay is the operators' window to fix things.</p>`,
-    task: 'Find the busiest branch on the island right now: look for the warmest color.', help: ['Show me the busiest', () => { sel = { line: busiest()[0] }; focusLine(sel.line, 1.2); }],
-    done: () => sel && sel.line === busiest()[0],
-    ok: () => { const [k, v] = busiest(); return `${LINES[k].n} is at ${pct(v)}. It is the only line out of Kahuku, carrying the wind farm's output. Busy, but inside its limit.`; } },
-  { t: 'Trip a line: the flow has to go somewhere', set: { load: 1 },
-    body: () => `<p>When a line opens, its power doesn't disappear. KCL still has to hold at every substation, so the flow instantly spreads over the paths that are left. Paths running parallel to the lost line pick up the most.</p>`,
-    task: 'Select a Pearl City–Waipahu circuit, press Trip this line, and watch the other three.', help: ['Select one for me', () => { sel = { line: PCW[0] }; focusLine(PCW[0], 1.6); }],
-    done: () => S.events.some(e => e.cat === 'you'),
-    ok: () => { const k = PCW.find(i => !S.line[i].on); if (k == null) return 'Each of the others picked up part of the lost flow.'; const o = PCW.filter(i => i !== k)[0]; const b = S.line[k].before; return `Each of the other three went from ${fmt(Math.abs(b[o]))} MW to ${fmt(Math.abs(S.line[o].flow))} MW: ${pct(S.line[o].mva / LINES[o].rate)} of its 100 MVA limit. Close, but still inside it, so nothing else happens. Press Undo to put the line back.`; } },
-  { t: 'N-1: check every outage before it happens', set: { load: 1 },
-    body: () => `<p>Operators don't wait for an outage to learn what it would do. Many times an hour they run a contingency analysis: take out each branch one at a time on paper, solve the flows, and check every other branch against its limit.</p>
-      <p>A grid that stays within limits after losing any one element is called <b>N-1 secure</b>.</p>
-      <div class="btns"><button class="go" id="n1Btn" type="button">Run the N-1 check</button></div><div id="n1Out"></div>`,
-    task: 'Run the N-1 check on today\'s grid.', done: () => n1 && n1.load === 1,
-    ok: () => n1Sum(n1, true) },
-  { t: 'A hot evening', set: { load: 1.02 },
-    body: () => `<p>Now an evening heat wave pushes demand just 2% above this case's peak, to ${fmt(TOTAL * 1.02)} MW. The plants cover it and nothing is overloaded: the busiest branch is at ${pct(busiest()[1])}. Everything looks fine.</p><p>Run the N-1 check again.</p>
-      <div class="btns"><button class="go" id="n1Btn" type="button">Run the N-1 check</button></div><div id="n1Out"></div>`,
-    task: 'Run the N-1 check at 102% demand.', done: () => n1 && n1.load === 1.02,
-    ok: () => n1Sum(n1, true) + ' Click a row to preview that outage on the map.' },
-  { t: 'Watch the cascade', set: { load: 1.02, view: [-157.93, 21.36] },
-    body: () => `<p>Here is what one of those violations looks like when it happens for real. Trip Pearl City–Waipahu #1: the other three jump to 101%, just over their limit, and start to heat.</p>
-      <p>Then watch it go, and follow along in the event log below. Nothing happens at all for the first half minute: 1% over a limit takes that long to overheat a conductor. Once it starts it goes quickly, pauses again part way through, and is over about a minute and a half in.</p>
-      <div class="btns"><button class="go" id="tripPC" type="button">Trip Pearl City–Waipahu #1</button></div>`,
-    // The cascade is over when it has gone quiet AND nothing is still over its
-    // limit. It waits 34 s before the first trip and pauses again mid-way, so a
-    // lull on its own is not the end.
-    task: 'Trip the line and follow the cascade to the end.', done: () => S.events.filter(e => e.cat === 'trip').length >= 6 && S.t - S.lastEv > 6 && !S.line.some((s, i) => s.on && s.mva / LINES[i].rate > 1),
-    ok: () => { const lost = TOTAL * st.load - served(S), n = S.line.filter(s => !s.on).length; return `One outage became ${n}. Each failure forced the same power onto fewer paths, so the next one came sooner. When the last links into Honolulu went, ${fmt(lost)} MW (${pct(lost / TOTAL / st.load)} of demand) lost power: the east side had no plant left that could follow its demand.`; } },
-  { t: 'Stop it in time', set: { load: 1.02, view: [-157.93, 21.36], sched: [{ t: 2, line: 55, why: 'faulted and tripped' }] },
-    body: () => `<p>After the first trip the other circuits take about 34 seconds to overheat (several minutes in real life). That is the operator's window, and the only thing you can change inside it is the plants.</p>
-      <p>Every plant runs at a set point somebody chooses, from zero up to its limit, and the set points have to add up to what customers are drawing that second, because a grid stores nothing. So you cannot just turn Waipahu down. One plant comes down only if another goes up by the same amount, which is what the slider does, two at once. Operators call it redispatch.</p>
-      <p>It helps because moving the source moves the flow: every angle across the island shifts with it, so step 2's divider comes out differently. Waipahu sits west of the Pearl City corridor and pushes its output straight through it, while Kalaeloa reaches Honolulu over the 138 kV lines instead.</p>
-      <div class="row"><label for="shift">Move output from Waipahu to Kalaeloa</label><output id="shiftV">0 MW</output><input id="shift" type="range" min="0" max="65" cur="5" value="0"></div>
-      <p class="note" id="shiftNow"></p>
-      <div class="btns"><button id="replay" type="button">Replay the outage</button><button id="opRun" type="button">Let the operator do it</button></div>
-      <div id="gen"></div>`,
-    task: 'Once the circuit trips, drag the slider until the other three drop below 100%, before they overheat.', done: () => S.shift > 0 && !S.cfg.op && S.t > 40 && S.line.filter(s => !s.on).length <= 2 && served(S) > TOTAL * st.load * .995 && !S.line.some((s, i) => s.on && s.mva / LINES[i].rate > 1),
-    ok: () => `You held it: ${S.line.filter(s => !s.on).length === 1 ? 'one line out' : 'only a little damage'} and every customer keeps power. Anywhere from about 15 MW up works. The dial stops at 65 MW because that is every megawatt of spare capacity Kalaeloa has: you cannot move more power to a plant than it is able to make.</p><p>Real control rooms do not do this in the 18 seconds after a trip. They work out the redispatch in advance and run that way all day, so that losing any one line would hurt nothing. That is called security-constrained dispatch, and it is not free: the cheapest set of plants to run is hardly ever the set that is safe to run, and the difference is on everybody's bill.` },
-  { t: 'Explore on your own', set: { load: 1 },
-    body: () => `<p>Everything is unlocked. Change demand, trip any line, and switch the operator on or off.</p>
-      <div class="row"><label for="dem">Demand</label><output id="demV"></output><input id="dem" type="range" min="80" max="106" cur="1"></div>
-      <label class="sw"><input id="opT" type="checkbox"> Operator steps in to relieve overloads</label>
-      <div class="btns"><button class="go" id="n1Btn" type="button">Run the N-1 check</button></div><div id="n1Out"></div>
-      <div id="gen"></div>
-      <p class="note">Things to try: find a single outage that splits the grid in two. Trip the Turtle transformer and see who it affects. Push demand to 106% and run the N-1 check: nine single outages leave something over its limit, against two at the demand today.</p>` },
-];
+// The lesson itself is a part of its own, in lesson.js, so that a second
+// location can bring its own without touching the renderer.
 let cur = 0; const done = STEPS.map(() => 0);
 function n1Sum(r, long) {
   const sp = r.res.filter(x => x.split).length, ok = r.res.length - sp;
@@ -924,10 +1051,13 @@ function goStep(i) {
   n1 = null; sel = null;
   reset(); renderLesson();
   if (c.view) { autoFit = false; flyToW(LL(c.view), clamp(W / 1150, .5, 1.05)); } else if (!autoFit && cur < 2) { autoFit = true; fit(false); }
-  try { localStorage.setItem('gridtown-oahu-step', cur); } catch (e) {}
+  try { localStorage.setItem(KEY('step'), cur); } catch (e) {}
   snap();
 }
-const free1 = { load: 1, op: 0 };
+// What the free-play step remembers between visits. It starts at whatever
+// demand that step's own config asks for, which is not the same on every
+// location: South Carolina's published case is already over a rating at 100%.
+const free1 = { load: STEPS[STEPS.length - 1].set.load ?? 1, op: 0 };
 function renderLesson() {
   const L = STEPS[cur], d = done[cur] || (L.done && L.done());
   if (d) done[cur] = 1;
@@ -944,10 +1074,15 @@ function wire() {
   if ($('help')) $('help').onclick = () => { L.help[1](); ui(true); };
   if ($('xr')) { const f = () => divider(+$('xr').value); $('xr').oninput = f; f(); }
   if ($('n1Btn')) { $('n1Btn').onclick = () => { view = null; sweep = { t: 0, res: nMinus1(S), load: st.load }; act(`Ran the N-1 check at ${Math.round(st.load * 100)}% demand`, 'n1'); }; if (n1 && n1.load === st.load) n1View(); }
-  if ($('tripPC')) $('tripPC').onclick = () => { sel = { line: PCW[0] }; mark('Tripped ' + LINES[PCW[0]].n); tripLine(S, PCW[0], 'was opened by you', 'start'); ui(true); };
-  if ($('shift')) $('shift').oninput = () => { const v = +$('shift').value, d = v - S.shift; S.gset[KAL] += d; S.gset[WAI] -= d; S.shift = v; $('shiftV').textContent = v + ' MW'; network(S); };
+  if ($('tripPC')) $('tripPC').onclick = () => { const k = LESSON.trip(); sel = { line: k }; mark('Tripped ' + LINES[k].n); tripLine(S, k, 'was opened by you', 'start'); ui(true); };
+  // Restore the dial from the model, the way #dem is restored from st.load.
+  // renderLesson() runs again the moment the task is done and rebuilds the
+  // body from its HTML, so without this the slider springs back to zero while
+  // the shift that is holding the grid up stays in place.
+  if ($('shift')) { $('shift').value = S.shift || 0; $('shiftV').textContent = (S.shift || 0) + ' MW'; }
+  if ($('shift')) $('shift').oninput = () => { const v = +$('shift').value; setShift(v); $('shiftV').textContent = v + ' MW'; network(S); };
   if ($('shift')) $('shift').onchange = () => { const v = +$('shift').value;
-    act(v ? `Shifted ${v} MW from ${BUSES[WAI].n} to ${BUSES[KAL].n}` : 'Put the shift back to zero', 'shift'); ui(true); };
+    act(v ? `Shifted ${v} MW from ${LESSON.from} to ${LESSON.to}` : 'Put the shift back to zero', 'shift'); ui(true); };
   if ($('replay')) $('replay').onclick = () => { st.op = 0; reset(); act('Replayed the outage'); $('shift').value = 0; $('shiftV').textContent = '0 MW'; };
   if ($('opRun')) $('opRun').onclick = () => { st.op = 1; reset(); act('Handed it to the operator'); $('shift').value = 0; $('shiftV').textContent = '0 MW'; };
   if ($('dem')) { $('dem').value = Math.round(st.load * 100); $('demV').textContent = $('dem').value + '%'; $('dem').oninput = () => { st.load = free1.load = +$('dem').value / 100; $('demV').textContent = $('dem').value + '%'; n1 = null; $('n1Out').innerHTML = ''; reset(); snap(); };
@@ -972,8 +1107,8 @@ function genRows() {
 // new to dispatch does not expect. Print both, so it is not a hidden second half.
 function shiftView() {
   const el = $('shiftNow'); if (!el) return;
-  const w = S.gset[WAI], k = S.gset[KAL];
-  setHTML(el, `Waipahu ${fmt(w)} MW, Kalaeloa ${fmt(k)} MW, ${fmt(w + k)} MW between them. The slider takes from the first and gives it to the second.`);
+  const w = siteGen(SH_FROM), k = siteGen(SH_TO);
+  setHTML(el, `${LESSON.from} ${fmt(w)} MW, ${LESSON.to} ${fmt(k)} MW, ${fmt(w + k)} MW between them. The slider takes from the first and gives it to the second.`);
 }
 function genView() {
   const out = $('gen'); if (!out) return;
@@ -1062,7 +1197,7 @@ $('dragBtn').onclick = () => {
 };
 $('north').onclick = () => { const n = Math.round((VW.ty - Math.PI / 4) / (2 * Math.PI)); aimView(Math.PI / 4 + n * 2 * Math.PI, P0); };
 $('aboutBtn').onclick = () => $('about').showModal();
-const HKEY = 'gridtown-oahu-hello';
+const HKEY = KEY('hello');
 const helloShut = () => { try { localStorage.setItem(HKEY, '1'); } catch (e) {} $('hello').close(); };
 $('helloGo').onclick = helloShut;
 $('helloTour').onclick = () => { helloShut(); tourOpen(); };
@@ -1209,7 +1344,7 @@ function start(saved) {
     Object.assign(free1, saved.free1 || {}); (saved.done || []).forEach((v, k) => done[k] = v);
   }
   let s0 = saved && saved.step != null ? saved.step : 0;
-  try { if (saved?.step == null) s0 = +(localStorage.getItem('gridtown-oahu-step') || 0); } catch (e) {}
+  try { if (saved?.step == null) s0 = +(localStorage.getItem(KEY('step')) || 0); } catch (e) {}
   new ResizeObserver(resize).observe(cv);
   S = newSim({ load: 1 }); compass(); resize();
   $('ver').textContent = VERSION;

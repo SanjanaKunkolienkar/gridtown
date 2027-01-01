@@ -1,0 +1,41 @@
+<dialog id="hello">
+  <h2>One tripped line, half a state</h2>
+  <p>A guided lesson on why power grids fail the way they do, run on a working model of South Carolina's grid: a real power flow, not an animation. Nine steps, about fifteen minutes.</p>
+  <p>You will see how power divides itself between parallel paths, trip a line and watch the failure spread across the state, and then try to stop it before the lights go out.</p>
+  <p class="note">It assumes you know KCL and Ohm's law, and nothing about power systems.</p>
+  <div class="helloBtns">
+    <button id="helloGo" type="button" class="go">Start the lesson</button>
+    <button id="helloTour" type="button">Show me the controls first</button>
+  </div>
+</dialog>
+
+<dialog id="about">
+  <button class="close" id="aboutClose" type="button">Close</button>
+  <h2>About the model</h2>
+  <p>A full AC power flow on a synthetic model of South Carolina's grid, solved in your browser, on a real map of the state.</p>
+  <p class="ver">Version <span id="ver">&#8212;</span></p>
+  <details><summary>The case, and what runs in your browser</summary>
+  <p>The grid is <a href="https://electricgrids.engr.tamu.edu/electric-grid-test-cases/activsg500/">ACTIVSg500</a>, 500 buses, from the Texas A&amp;M University Electric Grid Test Case Repository, published under CC BY 4.0. It is synthetic: it covers South Carolina's footprint at the right scale, with 208 substations, 597 branches and 7,751 MW of demand, and it is nobody's real grid. Its line data, limits, loads, generator dispatch and solved voltages come straight from the case.</p>
+  <ul>
+    <li>A full AC power flow, solved by Newton-Raphson over the whole network each time anything changes. Every substation gets a voltage and every branch a real and a reactive flow, so you can see the 92 MW the state loses as heat in its own wires, and the way voltage sags at the far end of a loaded corridor. Each generator holds its voltage steady until it runs out of reactive capability, and then it stops holding it.</li>
+    <li>The same solver run against the case's own published solution lands on it to within 0.0002 per unit on voltage and 0.3 MW on every branch, so what you see here is the case, not an approximation of it. One solve takes about 30 milliseconds, because the Jacobian is as sparse as the network and is factored as such.</li>
+    <li>Line heating: a branch heats toward the square of its loading with a time lag and trips when it gets too hot. Loading is apparent power against the branch's MVA rating, so reactive flow heats a line just as real flow does. Bigger overloads trip sooner, and some spans heat a little faster than others, as trees and sag differ along a route.</li>
+    <li>Islands: if the grid splits, each piece has to balance its own supply and demand. Plants inside it pick up the slack; if they can't, customers are cut off. A piece with no plant that can follow demand goes dark (wind and solar alone can't hold it up).</li>
+    <li>The operator, when on, works out how the busiest branch responds to each plant, ranks every way of shifting output between two plants or cutting some customers, re-solves the flows for the most promising ones, and makes the move that leaves the busiest branch lowest.</li>
+    <li>Voltage collapse. Past a certain point the flow equations stop having a solution at all, which is not a failure of the arithmetic but the physical limit of what the network can deliver. The model then sheds load in steps and tries again, the way an under-voltage relay does: first at the substations whose voltages are running away, then across the island. What it cannot hold it separates, and the rest of the grid stays up.</li>
+  </ul>
+  </details>
+  <details><summary>What it leaves out</summary>
+  <ul>
+    <li>Frequency. Real grids rebalance through frequency control over seconds, with inertia and governors; here they rebalance at once.</li>
+    <li>The rest of the Eastern Interconnection. South Carolina is wired to Georgia and North Carolina, and in reality a disturbance here spreads into them and is damped by them. This model stops at the state line, so it is an island, and it is harder to hold up than the real thing.</li>
+    <li>Real protection is more varied: distance relays, breaker failure and reclosing all play a part in real cascades.</li>
+    <li>Time is compressed. Real lines take minutes to overheat; here it takes seconds.</li>
+    <li>Substation locations are the case's own, which places them on real South Carolina coordinates. The names are the case's too, and they are names of real places carrying made-up equipment.</li>
+  </ul>
+  </details>
+  <details><summary>The ground under the grid</summary>
+  <p>The ground under the grid is real. Its relief is sampled at about 1.6 km from <a href="https://registry.opendata.aws/terrain-tiles/">open elevation tiles</a>, so the Blue Ridge in the northwest, the Piedmont through the middle and the flat coastal plain in the southeast are where they actually are. Relief is exaggerated six times, as a physical terrain model is: the state falls about 1,000 m over 300 km, and drawn true it is a sheet of paper.</p>
+  </details>
+  <p class="note">The look follows <a href="https://laurentiugabriel.github.io/token-town/">TokenTown</a>, which lays out a language model as a city.</p>
+</dialog>

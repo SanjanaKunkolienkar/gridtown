@@ -43,6 +43,7 @@ Build. `build.sh` is POSIX `sh`, so run it with the Bash tool, not PowerShell.
 sh oahu/build.sh              # parts -> oahu/index.html
 DEBUG=1 sh oahu/build.sh      # same, plus a window.__gt hook for browser tests
 sh town/build.sh              # parts -> town/index.html
+sh oahu/build-sc.sh           # parts + the South Carolina case -> oahu/index-sc.html
 ```
 
 Model checks. Plain Node scripts, nothing to install, no test runner and no pass/fail: they print numbers to read against the calibration below.
@@ -56,6 +57,8 @@ node town/tests/t_kcl.js              # KCL and island-balance residuals (expect
 node town/tests/t_dyn.js              # every single-line outage, at two load levels
 node town/tests/t_sc.js heat heatop   # named scenarios from the table at the top of that file
 node oahu/tests/terrain.js            # heightfield sanity: land share, peak, no substation in water
+node oahu/tests/portable.js           # the same engine on the 500-bus South Carolina case, against its own solved state
+node oahu/tests/portable.js ../data.js  # the same comparison on Hawaii, as a control
 node carolina/tests/toy.js            # the 2, 3 and 6-bus answers against arithmetic done by hand
 node carolina/tests/opfref.js         # does the DC OPF reproduce MATPOWER's own answer? prints PASS or FAIL
 node carolina/tests/sweep.js          # audit every demand, weather, outage and rating case for self-consistency
@@ -89,10 +92,12 @@ cell, one byte each (metres/8), base64 in the page. It reads `geo` out of `data.
 heightfield and the network cannot drift apart. Do not hand-edit either file.
 
 ## Layout
-- Each explainer is built from parts into one self-contained `index.html`: `head.html` + `body.html` + `<script>{ data.js? terrain.js? engine.js ui.js }</script>`. Edit the parts, never `index.html` directly; rebuild with `build.sh`.
+- Each explainer is built from parts into one self-contained `index.html`: `head.html` + `body.html` + `about.html?` + `<script>{ data.js? terrain.js? engine.js lesson.js? ui.js }</script>`. Edit the parts, never `index.html` directly; rebuild with `build.sh`.
 - `index.html` is generated but committed. Rebuild it and commit it along with any change to the parts.
 - `engine.js` is pure model code (no DOM) and is loaded by the Node tests in `tests/`. Keep it that way.
-- `ui.js` holds the canvas renderer, camera, panels and lesson.
+- `ui.js` holds the canvas renderer, camera, panels and the machinery the lesson drives. The lesson's
+  own text is `lesson.js`, a part of its own, so that one renderer can carry more than one of them.
+  `about.html` holds the welcome card and the About dialog, which are about a place as well.
 - `oahu/`, `town/` and `carolina/` share no code. `town/` is the earlier, richer model; `oahu/` runs on real case data and carries the lesson; `carolina/` is a separate subject (markets, not reliability) with its own engine. Their engines have parallel APIs (`newSim(cfg)`, `step(S, dt)`, `islandOf`, `network`, `served`, `TOTAL`, `ptdf`, `operator`), so a fix in one often belongs in the other, by hand.
 - On Windows `core.autocrlf=true` checks `index.html` out with CRLF, while `build.sh` writes its six wrapper lines with LF. A rebuild therefore always shows those lines as modified. It is harmless: commit it or `git checkout --` it.
 
@@ -113,18 +118,79 @@ heightfield and the network cannot drift apart. Do not hand-edit either file.
   - **102% demand is what steps 6, 7 and 8 run at**, not 110%. Six units of the fleet are out of
     service in the case, so dispatchable headroom is 188 MW, and by 107% there is not enough of it
     left for redispatch to fix anything. 8 N-1 violations; max base loading 0.802.
-  - Tripping Pearl City–Waipahu #1 (line index 55) at 102% cascades to 16 branches out and 947 MW
-    lost of 1,159 (18.3% served). The surviving three sit at 101% and take 34 s to overheat: 1% over
-    a limit is slow, and step 7's text says so because the reader watches it in real time.
-  - A shift of about 15 MW or more from Waipahu to Kalaeloa stops it, with no upper edge: the slider
-    stops at 65 MW because that is Kalaeloa's whole spare capacity. The automatic operator picks 40 MW.
-  - **The free-play step's demand slider stops at 106%**, not 125%. That is the last demand at
-    which a shift inside the dial's 65 MW travel still saves the grid. Measured at every whole
-    per cent from 100 to 112: the window is 0 to 65 MW at 100%, 15 to 65 at 102%, 50 to 65 at
-    105%, 60 to 65 at 106%, and empty from 107% up. Do not widen it without re-running that sweep.
-  - That cascade's first trip is at t = 35.3 s and its last event at t = 84.1 s, with a 17 s pause
-    from t = 65.9 s. The step 7 `done()` waits for the lull **and** for nothing to be over its limit,
-    and fires at t = 90.2 s, so the lesson's closing text matches the header.
+  - Tripping Pearl City–Waipahu #1 (line index 55) at 102% cascades to 12 branches out and 503 MW
+    lost of 1,159 (56.6% served), leaving 10 towns dark and 16 fully lit. The surviving three sit
+    at 101% and take 34 s to overheat: 1% over a limit is slow, and step 7's text says so because
+    the reader watches it in real time.
+  - A shift of about 15 MW or more from Waipahu to Kalaeloa stops it. The slider stops at 65 MW
+    because that is Kalaeloa's whole spare capacity. The automatic operator picks 40 MW.
+  - **The free-play step's demand slider stops at 105%.** That is the last demand at which a shift
+    inside the dial's 65 MW travel still saves the grid. Measured at every whole per cent from 100
+    to 110: 0 to 65 MW at 100%, 5 to 65 at 101%, 15 to 65 at 102%, 25 to 65 at 103%, 35 to 65 at
+    104%, 50 to 65 at 105%, and empty from 106% up. Do not widen the dial without re-running that
+    sweep. The window has no upper edge any more: under the old flat shedding too large a shift
+    overloaded the other side, and it stopped doing so when the shedding went to whole feeders.
+  - That cascade's first trip is at t = 35.2 s and its last event at t = 48.2 s, with no long pause
+    inside it: the one long wait is the 34 s of heating before the first trip. The step 7 `done()`
+    waits for a lull **and** for nothing to be over its limit, so a lull on its own is not the end.
+- **`oahu/` is two locations, not one.** `index.html` is Oahu and `index-sc.html` is the 500-bus
+  ACTIVSg500 South Carolina case, and they share `engine.js`, `ui.js`, `head.html` and `body.html`
+  byte for byte. Only three parts differ: the case (`data.js` / `data-sc.js`, from `tools/mkdata.py`
+  and `tools/prep_sc_ac.py`), the height map (`terrain.js` / `terrain-sc.js`) and the lesson
+  (`lesson.js` / `lesson-sc.js`, with `about.html` / `about-sc.html` for the welcome and About
+  dialogs). `tests/portable.js` checks the solve against the second case's own solved state.
+  `EXAG` reads `TERRAIN.exag` and defaults to 2.4; South Carolina asks for 6.
+- **Everything location-specific in `ui.js` goes through the lesson's `LESSON` object**, and nothing
+  else may. It carries `key` (the `localStorage` namespace, so the two pages do not overwrite each
+  other's progress), `from` and `to` (the substations the redispatch slider moves output between)
+  and `trip()` (the line the step 7 button opens). A lesson also defines `PARA`, the group of
+  parallel circuits its steps 2 and 4 are about.
+  - A plant is named by its **substation**, and `genAt()` collects every generator bus there, so
+    `setShift(v)` spreads the shift over a site's machines in proportion to what they have to give
+    or to take. South Carolina's York 2 is two 603 MW units; Oahu's Waipahu is one, so the Oahu
+    arithmetic is unchanged.
+  - `setShift` sets the shift **outright** against `S.g0`, the dispatch the sim was built with, so
+    dragging cannot drift. `reset()` captures `S.g0`.
+  - `wire()` restores `#shift` from `S.shift`. `renderLesson()` runs again the moment a task is
+    done and rebuilds the body from its own HTML, so without that the slider sprang back to zero
+    while the shift holding the grid up stayed in place.
+  - A step's `view` is a **substation name, or a list of them** (their mean), not a lon/lat pair.
+    `LL` had Oahu's own origin and kilometres-per-degree baked into it.
+  - `free1` starts at the last step's own `set.load`. South Carolina's published case already
+    leaves a Rock Hill circuit at 101.1% at 100% demand, so free play there starts at 95%.
+- **The South Carolina lesson's calibration**, re-check after any engine change. Steps 1 to 5 run at
+  95% demand and steps 6 to 8 at 98%.
+  - 95%: 7,363 MW served, 83.7 MW of losses, busiest branch York 2 transformer #1 at 91.0%,
+    1,408 MW of dispatchable headroom. Mauldin to Simpsonville 2 is two identical 320.3 MVA
+    circuits at 158.0 MW each; tripping one takes the other to 278.7 MW (87.0%) and nothing
+    cascades, because about 37 MW goes the long way round instead. Hodges to Ware Shoals is the
+    unequal pair, 126.9 MW against 66.6 MW. N-1: 16 of 597 outages leave a branch over its rating
+    and 254 cut something off, nearly all of them transformers feeding one town.
+  - 98%: busiest 95.9%, 23 N-1 violations.
+  - **Step 7 trips Rock Hill 3 to York 2 at 98%.** Rock Hill 1 to Fort Mill 1 goes from 58% to
+    121.5% and overheats at t = 10.0 s, York 2 to Catawba at 17.4 s, York 2 to Clover at 21.5 s
+    and the grid splits in two. Four branches out, 4,399 MW lost of 7,596 (42.1% served), and
+    **89 of the 187 towns go dark while 97 keep full power**. A 21% overload is the point of the
+    step: Oahu's 1% one takes 34 s and this one takes 10.
+  - What gives way is **voltage at Rock Hill, not generation anywhere**. With two branches out the
+    island still holds 8,754 MW of plant against 7,596 MW of demand, and it sheds 9% because
+    Rock Hill 1 sits at 0.678 pu, Rock Hill 3 at 0.696 and Rock Hill 2 at 0.713, with 17 of the
+    55 machines already at their var limits. The last two trips cut York 2 off entirely, which
+    takes 1,205 MW of nuclear and its var support out of the corridor, and the shedding deepens.
+  - **Step 8's cure is 205 MW or more from York 2 to Gaston 1**, and it holds all the way to
+    Gaston 1's full 539 MW of headroom, which is where the slider stops. The sweep is monotonic:
+    0 to 100 MW does nothing, 150 to 200 MW leaves one line out and about 89% served, and 205 MW
+    up holds everything. The automatic operator moves 160 MW twice.
+  - Free play stops at 99% because the case's own published state is at 101.1% at 100%.
+- **Props are sized in pixels, not in kilometres**, the way `carolina/ui.js` does it. Everything that
+  stands on the ground is drawn in world units and scaled by `cam.z`, so below `PROPMIN` (0.4) the
+  draw loop magnifies each object by `max(1, PROPMIN / cam.z)` as a canvas transform about its own
+  feet: one factor covers the world coordinates, the ellipse radii and the pixel literals alike.
+  `ground()` applies the same factor to the shadows and the substation pads. Oahu fits between 0.40
+  and 0.69 depending on the window, so the factor is exactly 1 there and the island is unchanged;
+  South Carolina fits at 0.12 and gets 3.4. **Line towers are excluded** (`add()`'s `ns` flag),
+  because the conductor is strung to the height `tw` records and is drawn outside `OBJ`, so a
+  magnified tower would stand clear of its own wire.
 - Terrain is real, in `oahu/terrain.js`: a 221 x 145 height grid of Oahu, 327 m a cell, one byte
   each (0 is sea, else metres/5 + 1), base64 in the page. It costs about 43 KB of the 189 KB build.
   - Built by `tools/mkterrain.py` from AWS Terrain Tiles ("terrarium" PNGs, no key needed). Do not hand-edit.
@@ -160,6 +226,53 @@ heightfield and the network cannot drift apart. Do not hand-edit either file.
     a tower height. The wire flies, the legs stretch down to meet the ground.
   - Terrain is repainted every frame (about 19,000 fills) and still holds the display's refresh rate. No
     caching, and nothing to invalidate on a camera move.
+- **A substation is one place, and every bus of it is drawn there.** Both data tools ring a
+  substation's buses around its centre (`SPREAD`, 0.45 km on Oahu and 2.0 km on South Carolina)
+  so that two voltage levels do not draw as one dot. That ring is a drawing device, and `ui.js`
+  takes it back out: `s.x/s.y` is the mean of the ring, which is the substation's own
+  coordinate, and every `BP[i]` of the site is set to it. Left in, the ring strings a 2 km
+  corridor across open country between two voltage levels of the same yard. Where a line lands
+  inside a yard is not something this map has to say, and 31 Oahu branches and 72 South Carolina
+  ones do land on a bus that is not the highest-voltage one.
+  - `s.hub` is still the highest-kV bus, and the hover card and the panel read it.
+  - This also ended the bare pads. A pad used to be drawn under every bus, because a transformer
+    ran out to a generator bus and that end needed ground under it; with one yard per substation
+    there is one pad again, sized by `s.pad`.
+- **A transformer is equipment, not a span.** Every transformer in both cases joins two buses of
+  the **same** substation, so none of them crosses any ground at all, and with the ring taken out
+  a span between its ends would have no length. `XFSLOT` gives each one a slot across its own
+  yard, `buildLP` builds a short bar there for the hit test and the selection, and the yard draws
+  one box per transformer in the colour of its own loading. A substation with no transformer keeps
+  the two plain steel boxes it always had.
+  - Drawn as lines they were indistinguishable from transmission, and on South Carolina **302 of
+    597 branches are transformers**: the four at York 2 read as a four-circuit corridor 2 km long,
+    and the busiest branch in the state, which step 3 sends the reader to find, was one of them.
+  - They are laid out **across** the yard, not back along it. In this projection a box standing
+    behind another hides it, so a row in depth reads as one box.
+  - `s.pad` grows with the number of machines, so a yard is as wide as what stands in it, and
+    `ground()` uses `max(pp, s.pad)`.
+  - `box()` shades its faces by parsing a hex, so `loadHex()` exists beside `loadColor()`. Handed
+    an `rgb()` string it parses `NaN` and the transformer comes out black.
+- **Load shedding has to be visible, and on a 500-bus grid it is not a blackout.** Oahu's cascade
+  kills islands, so 14 buses go `dead` and 14 towns go grey. South Carolina's sheds a *fraction* of
+  every load and leaves **no bus dead at all**, so the two things that used to say "the lights are
+  off" never fired: an unlit house differed from a lit one by one three-pixel window, and the dark
+  patch under a site was gated on `s.buses.every(dead)`. Half the state went off and the map looked
+  normal.
+  - **A house with no power is grey, roof included.** Seen from above the roof is most of a
+    house, and it was drawn in the same warm colour whether the lights were on or off, so
+    greying the walls and one three-pixel window changed almost nothing: a town at 56% served
+    looked exactly like one at 100%. The roof now follows `li` too, and half-grey clusters are
+    what carries the figure.
+  - **The dark patch means a town is offline**, and is drawn for one however it got there,
+    whether its buses are dead or the shedding took everything. It reads `offline(s)`, which is
+    zero until `lit(s)` falls under `DARKAT` (0.15) and reaches 1 at nothing, never `1 - lit(s)`.
+    Those two are the same thing on Oahu, whose cascade kills islands, and completely different
+    on South Carolina, where all 187 towns shed the same fraction: every one of them used to
+    wear a patch saying the lights were out, which is what made the map contradict itself, live
+    conductors running into towns marked as disconnected. A partial shed is carried by the
+    houses, which is exact and proportional. Oahu's 20 offline towns are unchanged, and South
+    Carolina shows none, because under the present shedding its lowest town sits at 56%.
 - **The legend has to track `loadColor` by hand.** Its stops are not evenly spaced, so on
   a 0 to 125% bar they sit at 0, 48, 68, 80 and 100 per cent of the width, and both the
   CSS gradient's stops and the tick labels are placed at those figures. The bar and the
@@ -171,6 +284,24 @@ heightfield and the network cannot drift apart. Do not hand-edit either file.
   nothing but that offset. Every branch that carries no power has to clear both, or it inherits them
   from whichever live branch was drawn before it and a tripped line appears to be flowing. A tripped
   branch is a static dash, a de-energized but intact one is solid.
+  - **A branch carrying nothing is grey and solid**, never the moving dashes, because the dashes
+    are the one thing on the map that says power is moving. `IDLE` is 1% of rating. A branch into
+    a town whose load has been shed away carries about zero and was still drawn flowing: after
+    South Carolina's cascade 140 live branches are under 1% and every one of them claimed to be
+    delivering, so a blacked-out town sat at the end of a bright teal feeder. A healthy grid has
+    few of them, 41 of South Carolina's 597 and 2 of Oahu's 89, and those genuinely carry nothing.
+  - **An open branch is drawn open**, by `openGap()`: the conductor stops short of the middle,
+    a gap, then a bar across each cut end, the way a one-line diagram draws a switch that is
+    not closed. Colour and motion were not enough to carry it. Every live branch dashes and a
+    transformer dashes too, so in a still picture, and at a glance in a moving one, a tripped
+    line read as an ordinary grey circuit: the four South Carolina's cascade opens sit across
+    the middle of the map. The gap is 20 screen pixels and the bars 13, both in pixels and so
+    the same at any zoom, and a branch too short to take the gap keeps the plain dash.
+  - `hit()` still reads the whole `LP[i].pts`, not the drawn halves, so an open branch stays
+    as easy to point at and right-click back into service as it was.
+  - A transformer's bar dashes too, on a shorter pitch (4.5/4 against 8/7) because it is short.
+    Drawn solid it was indistinguishable from a de-energized branch, since solid is what
+    de-energized means.
 - **Undo** keeps whole snapshots of `S`, not a list of things to put back, because a trip starts a
   cascade and there is no undoing one branch in isolation: one undo after the step 7 cascade has to
   return all 16 branches, the 23 events and the load that was shed. `S` holds nothing but plain objects
@@ -226,7 +357,62 @@ heightfield and the network cannot drift apart. Do not hand-edit either file.
   as separate meters for the same reason. `genView()` fills any `#gen` in the lesson body on the `ui()`
   tick, the way `n1Out` works, so it follows the shift slider and the demand slider live.
 - Line heating: heat → L² with per-span time constant (TAU = 11 s × 0.8 to 1.2), trip at heat ≥ 1, one trip per step.
-- When Newton-Raphson finds no solution, that is voltage collapse, not a bug. `network()` sheds 8% of the island and retries up to 6 times (an under-voltage relay), logging a `uvls` event; if it still will not solve, the island goes dark with a `collapse` event.
+- **The Newton step is damped** (`DAMP_A` 0.6 rad, `DAMP_V` 0.2) and the whole step is scaled, never
+  clipped per unknown: clipping changes the direction and it stops converging. Undamped, a step on a
+  stressed case sends |V| through zero (the South Carolina cascade reached -4.54 pu), and since the
+  pocket is read off the failing iterate, a runaway iterate diagnoses nonsense. Near the answer the
+  scale is 1 and nothing about a healthy solve changes: Oahu still converges in 8 iterations to the
+  same numbers, and the 500-bus N-1 sweep is 4.0 s. The inner cap is 40 iterations.
+- **How much to shed and where to shed it are two questions.** The continuation answers only
+  the first: it scales every load in the island alike, because a flat shape is what makes the
+  walk easy to follow. Reporting that shape as the answer to the second says something no grid
+  does, that every town dropped the same fraction of its customers and not one went dark. It
+  made South Carolina's cascade unreadable: 187 towns at 56%, every live branch under 60% of
+  its rating, and a map of a healthy network feeding half-dark towns everywhere.
+  - A feeder trips as a unit, so the same shortfall is taken as **whole buses**, weakest first
+    by the voltage the failing iterate left them at, down the list until it is met. `BLOCKY`
+    walks the load from the flat shape to the blocky one in eight steps, each warm-starting the
+    next, because moving thousands of megawatts between buses in one jump is further than
+    Newton will go.
+  - **The bisection closes on the feasible edge, and from an edge nothing can move.** After
+    South Carolina's big shed the walk could not take even its first step. `BLKSLACK` sheds a
+    little more than the edge demands, trying 0, 4, 10 and 18% in turn and keeping the smallest
+    that lets the shape get all the way, so a shed with room to move pays nothing. That
+    overshoot is real: a feeder is not divisible and a scheme that drops whole ones overshoots.
+  - What it costs and buys: South Carolina's step 7 goes from 56.3% served to 42.1%, and from
+    no town off at all to **89 of 187 dark and 97 fully lit**. Oahu's goes from 16 branches and
+    18.8% served to 12 and 56.6%, because shedding at the weak buses unloads the corridor that
+    was overheating, which flat shedding could not do. Both cure thresholds, both N-1 counts,
+    the free-play window and `acref` are unchanged.
+- **A failed solve is walked to, not shed to.** `network()` answers a failed solve with a
+  continuation first (`CONT` = .4, .6, .75, .87, .95, 1): the island is solved at a fraction of its
+  load, where the answer is easy to reach, and that answer warm-starts the next fraction up. If the
+  walk reaches 1 there was a solution all along and nothing is shed. If it stalls, five bisections
+  close on the edge, and that edge is how much load the island can actually carry.
+  - It replaced ratchet shedding, which cut a tenth of the island at a time until something
+    converged. That cannot tell "no solution exists" from "Newton did not land on one", and on
+    South Carolina it answered the wrong one: it shed 3,500 MW from an island holding 7,471 MW of
+    plant against 7,449 MW of demand. It also costs less, about six solves against up to sixteen.
+  - **The continuation restored Oahu's original calibration.** Ratchet shedding had been quietly
+    saving branches by over-shedding, so the step 7 cascade read 13 branches and 46.4% served. It
+    is 16 and 18.8% again, which is what the dense solver gave before any of this work and what
+    the write-ups in `paper/` quote.
+- When Newton-Raphson finds no solution, that is voltage collapse, not a bug, and `network()`
+  answers it in three stages, logging a `uvls` or `collapse` event.
+  - **The pocket is read off the first failing iterate**, because Newton-Raphson runs away toward
+    zero at the weak buses first. The buses it has driven under `UVSET` (0.90) are the pocket; later
+    iterates, taken after load has come off, diagnose nothing.
+  - Four stages shed 25% at each bus in the pocket, the way a local under-voltage relay does. If
+    that does not bring a solution back, twelve more shed 10% of the whole island.
+  - **Every shed stage rebalances generation** (`balance(1)`). Shedding without it leaves the island
+    generating for the load it used to have, and at 500 buses a few thousand MW of that lands on the
+    slack machine and nothing converges again. This was the bug that blacked out all of South Carolina.
+  - Only if that fails does anything go dark, and then it is the pocket, not the island: `network()`
+    kills the pocket and **calls itself** to rebalance and solve what is left, up to a depth of 8.
+- `operator()` costs a power flow per candidate, so both of its searches are capped: the 12 machines
+  with the most room to move, and for the shed fallback the 10 largest loads against the 4 largest
+  producers. Uncapped, the shed search is 500 x 12 x 3 power flows and takes 40 s on South Carolina.
+  Hawaii has six machines and is below every cap, so it is unaffected.
 - Islands rebalance instantly (no frequency model): dispatchable plants absorb the mismatch by headroom; shortfall sheds load; an island with no dispatchable plant goes dark.
 
 ## Town model (town/)
@@ -592,7 +778,7 @@ heightfield and the network cannot drift apart. Do not hand-edit either file.
   setView, YAW, TILT, PU, PLAN, gz, gpx, gScr, brEnds, TG). The
   network globals are getters, because `useNet` reassigns them and a snapshot goes stale the
   moment the lesson changes network.
-- Build with `DEBUG=1` to expose `window.__gt` (S, LP, LINES, SITES, toScr, iso, `gzw` which is `gz`, cam, sel, cur, goStep, PCW, tourOpen, tourGo, tcur, labN, shown, terrain, ground, draw, TG, TERRAIN, OBJ, UNDO, undo), then load `file:///.../oahu/index.html`.
+- Build with `DEBUG=1` to expose `window.__gt` (S, LP, LINES, SITES, toScr, iso, `gzw` which is `gz`, cam, sel, cur, goStep, PARA, tourOpen, tourGo, tcur, labN, shown, terrain, ground, draw, TG, TERRAIN, OBJ, UNDO, undo), then load `file:///.../oahu/index.html`. `DEBUG=1 sh oahu/build-sc.sh` exposes the same hook on `index-sc.html`.
 - **The welcome dialog opens by itself on a fresh profile** and is modal, so every browser test has to
   shut it first: `const h = document.getElementById('hello'); if (h && h.open) h.close();`. A test that
   wants the tour clicks `#helloTour` instead; the tour no longer opens on its own.

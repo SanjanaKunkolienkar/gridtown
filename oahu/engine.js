@@ -50,10 +50,110 @@ function solveLin(A, m) {
   return x;
 }
 
+// ---- sparse elimination -------------------------------------------------
+// The Jacobian is as sparse as the network: a bus's mismatch depends on its
+// own voltage and angle and on those of the buses it is wired to, and nothing
+// else. Dense elimination throws that away and costs m^3/3, which is 14 ms at
+// 37 buses and two seconds at 500. Eliminating the buses in order of least
+// degree, and touching only the entries that exist, costs a few hundred
+// thousand operations instead of two and a half billion, for the same answer
+// to rounding.
+
+// Tinney scheme 2. Repeatedly eliminate the bus with the fewest remaining
+// neighbours, joining those neighbours to each other the way eliminating it
+// would. The order and the joined-up graph are together the symbolic
+// factorization: the graph is exactly the pattern the factors fill into.
+function mdOrder(nn, adj) {
+  const live = new Uint8Array(nn).fill(1);
+  const work = adj.map(t => new Set(t)), fill = adj.map(t => new Set(t));
+  const order = new Int32Array(nn);
+  for (let k = 0; k < nn; k++) {
+    let best = -1, bd = Infinity;
+    for (let i = 0; i < nn; i++) if (live[i] && work[i].size < bd) { bd = work[i].size; best = i; }
+    order[k] = best; live[best] = 0;
+    const ns = [];
+    for (const j of work[best]) if (live[j]) { work[j].delete(best); ns.push(j); }
+    for (let x = 0; x < ns.length; x++) for (let y = x + 1; y < ns.length; y++) {
+      const a = ns[x], b = ns[y];
+      if (!work[a].has(b)) { work[a].add(b); work[b].add(a); fill[a].add(b); fill[b].add(a); }
+    }
+  }
+  return { order, fill };
+}
+
+// LU with the pivots taken straight down the diagonal, over a pattern fixed
+// in advance. cols[r] is row r's sorted column list, shared between the two
+// rows of one bus because both depend on the same neighbours. There is no row
+// interchange: the ordering is what keeps the pivots sound. A pivot that
+// collapses anyway returns 0, and the caller falls back to the dense solver,
+// which pivots.
+function luFactor(m, cols, vals, pos) {
+  for (let k = 0; k < m; k++) {
+    const ck = cols[k], vk = vals[k], nk = ck.length;
+    for (let t = 0; t < nk; t++) pos[ck[t]] = t;
+    const dp = pos[k];
+    let okp = dp >= 0 && Math.abs(vk[dp]) > 1e-13;
+    if (okp) {
+      const d = vk[dp];
+      for (let t = 0; t < nk; t++) {
+        const i = ck[t];
+        if (i <= k) continue;
+        const ci = cols[i], vi = vals[i], ni = ci.length;
+        let pk = -1;
+        for (let lo = 0, hi = ni - 1; lo <= hi;) {
+          const mid = (lo + hi) >> 1, c = ci[mid];
+          if (c === k) { pk = mid; break; }
+          if (c < k) lo = mid + 1; else hi = mid - 1;
+        }
+        if (pk < 0) continue;
+        const f = vi[pk] / d;
+        if (!f) continue;
+        vi[pk] = f;
+        for (let z = 0; z < ni; z++) {
+          const j = ci[z];
+          if (j <= k) continue;
+          const q = pos[j];
+          if (q >= 0) vi[z] -= f * vk[q];
+        }
+      }
+    }
+    for (let t = 0; t < nk; t++) pos[ck[t]] = -1;
+    if (!okp) return 0;
+  }
+  return 1;
+}
+
+// Forward then back substitution over the same pattern. L has a unit
+// diagonal and its multipliers sit in the entries left of the diagonal.
+function luSolve(m, cols, vals, b) {
+  const x = new Float64Array(m);
+  for (let i = 0; i < m; i++) {
+    let t = b[i];
+    const ci = cols[i], vi = vals[i];
+    for (let z = 0; z < ci.length; z++) { const j = ci[z]; if (j >= i) break; t -= vi[z] * x[j]; }
+    x[i] = t;
+  }
+  for (let i = m - 1; i >= 0; i--) {
+    let t = x[i], d = 0;
+    const ci = cols[i], vi = vals[i];
+    for (let z = ci.length - 1; z >= 0; z--) {
+      const j = ci[z];
+      if (j > i) t -= vi[z] * x[j]; else { d = vi[z]; break; }
+    }
+    if (!d) return null;
+    x[i] = t / d;
+  }
+  return x;
+}
+
 // ---- AC power flow on one island ----
 // Psch, Qsch: scheduled injection in MW / MVAr by global bus index.
 // warm: optional {vm, th} to start from. skip: a branch index to pretend is out.
 // Returns {ok, vm, th, qg, slack, it}. vm and th are indexed by global bus.
+// How far one Newton step may move the worst unknown: 0.6 rad of angle and
+// 20% of a voltage. Larger lets a stressed case run away, smaller costs
+// iterations on every solve for nothing.
+const DAMP_A = .6, DAMP_V = .2;
 function acSolve(S, buses, Psch, Qsch, warm, skip) {
   const n = buses.length;
   const vm = new Float64Array(NB), th = new Float64Array(NB), qg = new Float64Array(NB);
@@ -72,6 +172,9 @@ function acSolve(S, buses, Psch, Qsch, warm, skip) {
 
   const loc = new Map(buses.map((b, i) => [b, i]));
   const G = new Float64Array(n * n), B = new Float64Array(n * n);
+  // Who each bus is wired to. This is the Jacobian's sparsity pattern, and it
+  // is also what spares calc() and the assembly a scan over every other bus.
+  const nbs = Array.from({ length: n }, (_, i) => new Set([i]));
   for (let i = 0; i < n; i++) B[i * n + i] += BUSES[buses[i]].sh / BASE;  // shunt capacitor
   for (let k = 0; k < LINES.length; k++) {
     const l = LINES[k];
@@ -81,7 +184,9 @@ function acSolve(S, buses, Psch, Qsch, warm, skip) {
     G[j * n + j] += l.gs; B[j * n + j] += l.bs + l.bc / 2;
     G[i * n + j] -= l.gs; B[i * n + j] -= l.bs;
     G[j * n + i] -= l.gs; B[j * n + i] -= l.bs;
+    nbs[i].add(j); nbs[j].add(i);
   }
+  const nbr = nbs.map(t => Int32Array.from(t));
   // local working arrays
   const v = new Float64Array(n), a = new Float64Array(n);
   const ps = new Float64Array(n), qs = new Float64Array(n);
@@ -98,9 +203,9 @@ function acSolve(S, buses, Psch, Qsch, warm, skip) {
   const calc = () => {
     for (let i = 0; i < n; i++) {
       let p = 0, q = 0;
-      for (let k = 0; k < n; k++) {
-        const g = G[i * n + k], b = B[i * n + k];
-        if (!g && !b) continue;
+      const nb = nbr[i];
+      for (let t = 0; t < nb.length; t++) {
+        const k = nb[t], g = G[i * n + k], b = B[i * n + k];
         const d = a[i] - a[k], c = Math.cos(d), s = Math.sin(d);
         p += v[k] * (g * c + b * s);
         q += v[k] * (g * s - b * c);
@@ -108,16 +213,40 @@ function acSolve(S, buses, Psch, Qsch, warm, skip) {
       P[i] = v[i] * p; Q[i] = v[i] * q;
     }
   };
+  // The elimination order, from the network alone, so it survives every
+  // Newton iteration and every PV bus that gives up its voltage on the way.
+  // The slack carries no unknowns and is not a node.
+  const nd = [], ndOf = new Int32Array(n).fill(-1);
+  for (let i = 0; i < n; i++) if (i !== sli) { ndOf[i] = nd.length; nd.push(i); }
+  const nn = nd.length;
+  const ADJ = nd.map(i => { const t = new Set(); for (const j of nbr[i]) if (ndOf[j] >= 0) t.add(ndOf[j]); return t; });
+  const { order: ORD, fill: FIL } = mdOrder(nn, ADJ);
+  const pos = new Int32Array(2 * n + 2).fill(-1);
   let ok = 0, it = 0;
   for (let outer = 0; outer < 8 && !ok; outer++) {
-    for (let iter = 0; iter < 25; iter++) {
+    // Unknown numbering, in the elimination order: each bus's angle, then its
+    // voltage magnitude if it is PQ. A PV bus holds its own voltage and so
+    // carries one unknown, the slack none. The numbering follows the order
+    // because the order is what keeps the factors sparse. It changes only
+    // when a machine runs out of vars and its bus turns PQ, which is why it
+    // is rebuilt here and not on every iteration.
+    const ia = new Int32Array(n).fill(-1), iv = new Int32Array(n).fill(-1);
+    let m = 0;
+    for (let o = 0; o < nn; o++) { const i = nd[ORD[o]]; ia[i] = m++; if (!isPV[i]) iv[i] = m++; }
+    // Both rows of a bus reach the unknowns of that bus and of every bus the
+    // filled graph joins it to, so the two share one column list.
+    const cols = new Array(m), vals = new Array(m);
+    for (let o = 0; o < nn; o++) {
+      const i = nd[ORD[o]], list = [];
+      for (const q of FIL[ORD[o]]) { const j = nd[q]; if (ia[j] >= 0) list.push(ia[j]); if (iv[j] >= 0) list.push(iv[j]); }
+      list.sort((x, y) => x - y);
+      const arr = Int32Array.from(list);
+      cols[ia[i]] = arr; vals[ia[i]] = new Float64Array(arr.length);
+      if (iv[i] >= 0) { cols[iv[i]] = arr; vals[iv[i]] = new Float64Array(arr.length); }
+    }
+    for (let iter = 0; iter < 40; iter++) {
       it++;
       calc();
-      // unknown ordering: angles of every non-slack bus, then |V| of every PQ bus
-      const ia = new Int32Array(n).fill(-1), iv = new Int32Array(n).fill(-1);
-      let m = 0;
-      for (let i = 0; i < n; i++) if (i !== sli) ia[i] = m++;
-      for (let i = 0; i < n; i++) if (i !== sli && !isPV[i]) iv[i] = m++;
       let worst = 0;
       const rhs = new Float64Array(m);
       for (let i = 0; i < n; i++) {
@@ -125,39 +254,77 @@ function acSolve(S, buses, Psch, Qsch, warm, skip) {
         if (iv[i] >= 0) { const d = qs[i] - Q[i]; rhs[iv[i]] = d; worst = Math.max(worst, Math.abs(d)); }
       }
       if (worst < 1e-10) { ok = 1; break; }
-      const A = Array.from({ length: m }, () => new Float64Array(m + 1));
-      for (let i = 0; i < n; i++) {
-        const rp = ia[i], rq = iv[i];
-        if (rp < 0 && rq < 0) continue;
-        for (let j = 0; j < n; j++) {
-          const g = G[i * n + j], b = B[i * n + j];
-          if (i !== j && !g && !b) continue;
-          let H, Nn, M, L;
-          if (i === j) {
-            H = -Q[i] - B[i * n + i] * v[i] * v[i];
-            Nn = P[i] + G[i * n + i] * v[i] * v[i];
-            M = P[i] - G[i * n + i] * v[i] * v[i];
-            L = Q[i] - B[i * n + i] * v[i] * v[i];
-          } else {
-            const d = a[i] - a[j], c = Math.cos(d), s = Math.sin(d), vv = v[i] * v[j];
-            H = vv * (g * s - b * c);
-            Nn = vv * (g * c + b * s);
-            M = -Nn;
-            L = H;
+      // One assembly, written into whichever store is in use.
+      const build = put => {
+        for (let i = 0; i < n; i++) {
+          const rp = ia[i], rq = iv[i];
+          if (rp < 0 && rq < 0) continue;
+          const nb = nbr[i];
+          for (let t = 0; t < nb.length; t++) {
+            const j = nb[t], g = G[i * n + j], b = B[i * n + j];
+            if (i !== j && !g && !b) continue;
+            let H, Nn, M, L;
+            if (i === j) {
+              H = -Q[i] - B[i * n + i] * v[i] * v[i];
+              Nn = P[i] + G[i * n + i] * v[i] * v[i];
+              M = P[i] - G[i * n + i] * v[i] * v[i];
+              L = Q[i] - B[i * n + i] * v[i] * v[i];
+            } else {
+              const d = a[i] - a[j], c = Math.cos(d), s = Math.sin(d), vv = v[i] * v[j];
+              H = vv * (g * s - b * c);
+              Nn = vv * (g * c + b * s);
+              M = -Nn;
+              L = H;
+            }
+            if (rp >= 0 && ia[j] >= 0) put(rp, ia[j], H);
+            if (rp >= 0 && iv[j] >= 0) put(rp, iv[j], Nn);
+            if (rq >= 0 && ia[j] >= 0) put(rq, ia[j], M);
+            if (rq >= 0 && iv[j] >= 0) put(rq, iv[j], L);
           }
-          if (rp >= 0 && ia[j] >= 0) A[rp][ia[j]] += H;
-          if (rp >= 0 && iv[j] >= 0) A[rp][iv[j]] += Nn;
-          if (rq >= 0 && ia[j] >= 0) A[rq][ia[j]] += M;
-          if (rq >= 0 && iv[j] >= 0) A[rq][iv[j]] += L;
         }
+      };
+      let dx = null, missed = 0;
+      for (let r = 0; r < m; r++) vals[r].fill(0);
+      build((r, c, x) => {
+        const ci = cols[r];
+        for (let lo = 0, hi = ci.length - 1; lo <= hi;) {
+          const mid = (lo + hi) >> 1, cc = ci[mid];
+          if (cc === c) { vals[r][mid] += x; return; }
+          if (cc < c) lo = mid + 1; else hi = mid - 1;
+        }
+        missed = 1;
+      });
+      if (!missed && luFactor(m, cols, vals, pos)) dx = luSolve(m, cols, vals, rhs);
+      if (!dx) {
+        // A diagonal pivot collapsed, which the ordering is meant to prevent.
+        // Dense elimination pivots, so it gets the answer where this does not.
+        const A = Array.from({ length: m }, () => new Float64Array(m + 1));
+        build((r, c, x) => { A[r][c] += x; });
+        for (let r = 0; r < m; r++) A[r][m] = rhs[r];
+        dx = solveLin(A, m);
       }
-      for (let r = 0; r < m; r++) A[r][m] = rhs[r];
-      const dx = solveLin(A, m);
       if (!dx) break;
+      // Newton's direction is sound well before its stride is. Taken whole, a
+      // step on a stressed case can send |V| through zero and negative, which
+      // is meaningless in polar form, and the iterate after it is further out
+      // still. network() then reads that runaway as a voltage collapse and
+      // sheds load to cure it, which cures nothing: losing four branches in
+      // South Carolina shed half the state here, on an island holding
+      // 7,471 MW of plant against 7,449 MW of demand.
+      //
+      // So the whole step is scaled, never clipped per unknown: clipping
+      // turns Newton's direction into a different one and it stops
+      // converging. Near the answer the steps are small, the scale is 1 and
+      // nothing about a healthy solve changes.
+      let sc = 1;
+      for (let i = 0; i < n; i++) {
+        if (ia[i] >= 0) { const d = Math.abs(dx[ia[i]]); if (d > DAMP_A) sc = Math.min(sc, DAMP_A / d); }
+        if (iv[i] >= 0) { const d = Math.abs(dx[iv[i]]); if (d > DAMP_V) sc = Math.min(sc, DAMP_V / d); }
+      }
       let bad = 0;
       for (let i = 0; i < n; i++) {
-        if (ia[i] >= 0) a[i] += dx[ia[i]];
-        if (iv[i] >= 0) { v[i] *= 1 + dx[iv[i]]; if (!(v[i] > .25 && v[i] < 2.5)) bad = 1; }
+        if (ia[i] >= 0) a[i] += dx[ia[i]] * sc;
+        if (iv[i] >= 0) { v[i] *= 1 + dx[iv[i]] * sc; if (!(v[i] > .25 && v[i] < 2.5)) bad = 1; }
       }
       if (bad) break;
     }
@@ -221,15 +388,38 @@ function islandOf(S) {
 }
 
 // Scheduled injections for one island, given how much of each load is served.
+// A PV bus schedules no reactive generation, because the machine sets it, but
+// the bus's own reactive load is still subtracted: what the solver reports as
+// the machine's output is then its output net of the load beside it. The
+// Hawaii case carries no reactive load, so qld is absent there and reads 0.
 function schedule(S, live, P, Q) {
   for (const b of live) {
+    const ql = (BUSES[b].qld || 0) * S.cfg.load * S.bus[b].served;
     P[b] = S.G[b] - demand(S, b) * S.bus[b].served;
-    Q[b] = BUSES[b].bt >= 1 && BUSES[b].pmax > 0 ? 0 : BUSES[b].qg;
+    Q[b] = (BUSES[b].bt >= 1 && BUSES[b].pmax > 0 ? 0 : BUSES[b].qg) - ql;
   }
 }
 
+// The under-voltage relay set point. A bus the failing iterate has driven
+// below this is inside the collapsing pocket, and its relay sheds.
+const UVSET = .90;
+
+// How far the shed load is moved from the flat shape the continuation leaves
+// behind toward whole feeders off. Small steps, because each is a warm start
+// for the next and a long jump does not converge.
+const BLOCKY = [.12, .25, .38, .5, .62, .75, .88, 1];
+
+// How far back inside the feasible edge to step before redistributing, tried
+// in turn until the shape reaches whole feeders. Most sheds need none of it.
+const BLKSLACK = [0, .04, .1, .18];
+
+// The fractions of its load an island is solved at on the way back up to all
+// of it. Coarse on purpose: each one is a warm start for the next, so the
+// walk costs about six solves, against the sixteen the old ratchet could take.
+const CONT = [.4, .6, .75, .87, .95, 1];
+
 // Balance each island, then solve its power flow.
-function network(S, quiet) {
+function network(S, quiet, depth = 0) {
   const P = new Array(NB).fill(0), Q = new Array(NB).fill(0), G = new Array(NB).fill(0);
   const vm = new Float64Array(NB), th = new Float64Array(NB), qg = new Float64Array(NB);
   S.isl = islandOf(S);
@@ -247,43 +437,170 @@ function network(S, quiet) {
       continue;
     }
     // Generation has to cover losses as well as load, so aim a little high and
-    // let the island's slack machine take up the remainder.
-    const target = load * (1 + S.lossFrac);
-    const g = live.map(b => S.gset[b]), r = live.map(b => S.ren[b]);
-    let need = target - ren - gen;
-    if (need > 0) {
-      const head = live.map(b => Math.max(0, BUSES[b].pmax - S.gset[b])), Hh = head.reduce((s, v) => s + v, 0);
-      if (Hh >= need) live.forEach((b, k) => g[k] += head[k] / Hh * need);
-      else {
-        live.forEach((b, k) => g[k] += head[k]);
-        const short = need - Hh, frac = short / load;
-        for (const b of live) S.bus[b].served *= (1 - frac);
-        if (!quiet && short > .5) logEv(S, 'shed', `Not enough generation inside the ${names(live, S)} island. ${fmtMW(short)} of customers are cut off.`, { bus: live[0] });
+    // let the island's slack machine take up the remainder. This runs again
+    // after every stage of load shedding: shedding without rebalancing leaves
+    // the island generating for the load it used to have, and at 500 buses a
+    // few thousand megawatts of that lands on the slack machine and nothing
+    // converges again.
+    const balance = silent => {
+      load = 0;
+      for (const b of live) load += demand(S, b) * S.bus[b].served;
+      I.load = load;
+      const target = load * (1 + S.lossFrac);
+      const g = live.map(b => S.gset[b]), r = live.map(b => S.ren[b]);
+      let need = target - ren - gen;
+      if (need > 0) {
+        const head = live.map(b => Math.max(0, BUSES[b].pmax - S.gset[b])), Hh = head.reduce((s, v) => s + v, 0);
+        if (Hh >= need) live.forEach((b, k) => g[k] += head[k] / Hh * need);
+        else {
+          live.forEach((b, k) => g[k] += head[k]);
+          const short = need - Hh, frac = short / load;
+          for (const b of live) S.bus[b].served *= (1 - frac);
+          if (!quiet && !silent && short > .5) logEv(S, 'shed', `Not enough generation inside the ${names(live, S)} island. ${fmtMW(short)} of customers are cut off.`, { bus: live[0] });
+        }
+      } else if (need < 0) {
+        const tot = g.reduce((s, v) => s + v, 0), cut = Math.min(-need, tot);
+        if (tot > 0) live.forEach((b, k) => g[k] -= g[k] / tot * cut);
+        const left = -need - cut;
+        if (left > 0) { const rt = r.reduce((s, v) => s + v, 0); if (rt > 0) live.forEach((b, k) => r[k] -= r[k] / rt * left); }
       }
-    } else if (need < 0) {
-      const tot = g.reduce((s, v) => s + v, 0), cut = Math.min(-need, tot);
-      if (tot > 0) live.forEach((b, k) => g[k] -= g[k] / tot * cut);
-      const left = -need - cut;
-      if (left > 0) { const rt = r.reduce((s, v) => s + v, 0); if (rt > 0) live.forEach((b, k) => r[k] -= r[k] / rt * left); }
-    }
-    live.forEach((b, k) => { G[b] = g[k] + r[k]; });
-    schedule(S, live, P, Q);
-
-    // Solve. If there is no solution the island is past the point where voltage
-    // can hold: shed in steps and try again, the way under-voltage relays do.
-    let res = acSolve(S, live, P, Q, S.vm ? { vm: S.vm, th: S.th } : null);
-    let dropped = 0;
-    for (let tryI = 0; tryI < 6 && !res.ok && !res.dark; tryI++) {
-      const f = .08;
-      for (const b of live) S.bus[b].served *= 1 - f;
-      dropped += load * f * Math.pow(1 - f, tryI);
+      live.forEach((b, k) => { G[b] = g[k] + r[k]; });
       schedule(S, live, P, Q);
-      res = acSolve(S, live, P, Q, null);
+    };
+    balance(0);
+
+    // Solve. If there is no solution the island is past the point where
+    // voltage can hold, and under-voltage relays shed load to pull it back.
+    // Those relays are local: each one sits at a substation and watches its
+    // own voltage. Shedding the same fraction of every bus in the island,
+    // which is what this did while the only island was 37 buses wide, cannot
+    // save a pocket at the far end of a 500-bus network, because most of what
+    // it sheds is nowhere near the trouble. The failing iterate says where the
+    // trouble is: Newton-Raphson runs away toward zero at the weak buses
+    // first, so the buses it has driven under UVSET are the pocket.
+    let res = acSolve(S, live, P, Q, S.vm ? { vm: S.vm, th: S.th } : null);
+    // The first failing iterate is the one that says where the trouble is.
+    // Newton-Raphson runs away toward zero at the weak buses first, so the
+    // buses it has driven under the relay set point are the pocket. Later
+    // iterates, taken after load has already come off, wander in whatever
+    // direction they like and diagnose nothing.
+    const pocket = res.ok || res.dark ? [] : live.filter(b => res.vm[b] < UVSET);
+    // A solve that failed has not shown there is no answer. Newton finds only
+    // an answer it can walk to from where it started, and after a cascade it
+    // starts from the state before the cascade, which can be far away. So
+    // walk to it: solve the island at a fraction of its load, where the
+    // answer is easy to reach, and use that answer as the start for the next
+    // fraction up. This is a continuation, and it is the difference between
+    // asking whether a solution exists and asking whether Newton happened to
+    // land on one.
+    //
+    // It replaced ratchet shedding, which cut a tenth of the island at a time
+    // until something converged. That could not tell the two questions apart,
+    // and on South Carolina it answered the wrong one: losing four branches
+    // left an island holding 7,471 MW of plant against 7,449 MW of demand,
+    // and it shed 3,500 MW of that for want of a starting point.
+    let dropped = 0;
+    if (!res.ok && !res.dark) {
+      const s0 = live.map(b => S.bus[b].served), vfail = res.vm;
+      const d0 = live.reduce((t, b, k) => t + demand(S, b) * s0[k], 0);
+      // Put the island on a given fraction of the load it walked in with,
+      // rebalance its machines for that, and solve from the step below.
+      const serve = f => { live.forEach((b, k) => { S.bus[b].served = s0[k] * f; }); balance(1); };
+      let warm = null, lam = 0, got = null, over = CONT[0], bestBlk = null;
+      for (const f of CONT) {
+        serve(f);
+        const r = acSolve(S, live, P, Q, warm);
+        if (!r.ok) { over = f; break; }
+        lam = f; got = r; warm = { vm: r.vm, th: r.th };
+      }
+      // The walk stopped between two fractions. Close on the edge, because
+      // that edge is the answer to how much load this island can carry, and
+      // shedding past it is shedding customers for nothing.
+      if (lam < 1 && got) for (let k = 0; k < 5; k++) {
+        const mid = (lam + over) / 2;
+        serve(mid);
+        const r = acSolve(S, live, P, Q, warm);
+        if (r.ok) { lam = mid; got = r; warm = { vm: r.vm, th: r.th }; } else over = mid;
+      }
+      if (got) {
+        // How much to shed and where to shed it are two questions, and the
+        // walk above answers only the first. It scales every load in the
+        // island alike, because a flat shape is what makes a continuation
+        // easy to follow, and reporting that shape as the answer to the
+        // second says something no grid does: that every town dropped the
+        // same fraction of its customers and not one of them went dark.
+        //
+        // A feeder trips as a unit. The same shortfall is taken as whole
+        // buses instead, weakest first by the voltage the failing iterate
+        // left them at, down the list until it is met. Moving thousands of
+        // megawatts between buses in one step is further than Newton will
+        // go, so the load is walked from the flat shape to the blocky one in
+        // small steps, each warm starting the next.
+        //
+        // The bisection above closes on the very edge of what the island can
+        // carry, and from a boundary point every redistribution lies
+        // outside it: after South Carolina's big shed the walk could not
+        // take even its first step. So a little more than the edge demands
+        // is shed, which is what really happens too, since a feeder is not
+        // divisible and a scheme that drops whole ones overshoots. The
+        // smallest slack that lets the shape get all the way is the one
+        // kept, so a shed with room to move pays nothing for it.
+        const order = live.map((b, k) => k).filter(k => demand(S, live[k]) * s0[k] > 0)
+          .sort((x, y) => vfail[live[x]] - vfail[live[y]]);
+        let bestU = 0, bestLam = lam, bestRes = got;
+        for (const sl of BLKSLACK) {
+          const lm = Math.max(0, lam - sl);
+          serve(lm);
+          const rb = acSolve(S, live, P, Q, { vm: got.vm, th: got.th });
+          if (!rb.ok) continue;
+          const cut = d0 * (1 - lm);
+          if (!(cut > .5)) break;
+          const blk = live.map(() => 1);
+          let leftToShed = cut;
+          for (const k of order) {
+            if (leftToShed <= .5) break;
+            const have = demand(S, live[k]) * s0[k];
+            if (have <= leftToShed) { blk[k] = 0; leftToShed -= have; }
+            else { blk[k] = 1 - leftToShed / have; leftToShed = 0; }
+          }
+          let warm2 = { vm: rb.vm, th: rb.th }, u0 = 0, got2 = rb;
+          for (const u of BLOCKY) {
+            live.forEach((b, k) => { S.bus[b].served = s0[k] * (lm + (blk[k] - lm) * u); });
+            balance(1);
+            const r = acSolve(S, live, P, Q, warm2);
+            if (!r.ok) break;
+            got2 = r; u0 = u; warm2 = { vm: r.vm, th: r.th };
+          }
+          if (u0 > bestU) { bestU = u0; bestLam = lm; bestRes = got2; bestBlk = blk; }
+          if (u0 >= 1) break;
+        }
+        if (bestU > 0 && bestBlk) {
+          live.forEach((b, k) => { S.bus[b].served = s0[k] * (bestLam + (bestBlk[k] - bestLam) * bestU); });
+          balance(1); res = bestRes;
+        } else { serve(lam); res = got; }
+        dropped = d0 - live.reduce((t, b) => t + demand(S, b) * S.bus[b].served, 0);
+      } else {
+        live.forEach((b, k) => { S.bus[b].served = s0[k]; });
+        balance(1);
+      }
     }
     if (!quiet && dropped > .5 && res.ok) {
-      logEv(S, 'uvls', `Voltage in the ${names(live, S)} island was falling past the point where the flow equations still have a solution. ${fmtMW(dropped)} of customers were shed to pull it back.`, { bus: live[0] });
+      const where = pocket.length ? `around ${names(pocket, S)}` : `across the ${names(live, S)} island`;
+      logEv(S, 'uvls', `Voltage ${where} was falling past the point where the flow equations still have a solution. ${fmtMW(dropped)} of customers were shed to pull it back.`, { bus: pocket.length ? pocket[0] : live[0] });
     }
     if (!res.ok) {
+      // The relays could not hold it. What gives way is the pocket whose
+      // voltage was falling, not the whole island: it separates and goes
+      // dark, and everything else is balanced and solved again without it.
+      // Killing the island instead, which is what this did while the only
+      // island was 37 buses wide, blacks out all 500 buses of a state
+      // because one corner of it could not hold its voltage.
+      if (pocket.length && pocket.length < live.length && depth < 8) {
+        const lost = pocket.reduce((t, b) => t + demand(S, b) * S.bus[b].served, 0);
+        for (const b of pocket) S.bus[b].dead = 1;
+        if (!quiet && lost > .5) logEv(S, 'collapse', `Voltage collapsed around ${names(pocket, S)}. ${fmtMW(lost)} goes dark, and the rest of the grid holds.`, { bus: pocket[0] });
+        return network(S, quiet, depth + 1);
+      }
       for (const b of live) S.bus[b].dead = 1;
       if (!quiet && load > .5) logEv(S, 'collapse', `Voltage collapsed in the ${names(live, S)} island. ${fmtMW(load)} goes dark.`, { bus: live[0] });
       continue;
@@ -397,7 +714,12 @@ function operator(S, dt) {
   if (w < 0) return;
   S.opT = 0;
   const I = islandOf(S).find(I => I.set.has(LINES[w].a)), live = I.buses.filter(b => !S.bus[b].dead);
-  const plants = live.filter(b => BUSES[b].pmax > 0);
+  // One sensitivity costs a whole power flow, so asking every machine costs
+  // 55 of them on the South Carolina case and the page stops for a second and
+  // a half. A control room moves the big units anyway, so take the dozen with
+  // the most room to move. Hawaii has six machines and is unaffected.
+  const room = b => Math.max(BUSES[b].pmax - S.gset[b], S.gset[b]);
+  const plants = live.filter(b => BUSES[b].pmax > 0).sort((x, y) => room(y) - room(x)).slice(0, 12);
   if (plants.length < 2) return;
   const G0 = S.G.slice(), sv0 = S.bus.map(b => b.served);
   const restore = () => { S.G = G0.slice(); S.bus.forEach((b, i) => b.served = sv0[i]); };
@@ -426,7 +748,14 @@ function operator(S, dt) {
     if (!best || v < best.v - 1e-6) best = { v, u: c.u, d: c.d, mw: c.mw, kind: 'shift' };
   }
   if (!best || best.v > .98) {
-    for (const b of live) for (const d of plants) for (const f of [.1, .2, .35]) {
+    // Shedding is the fallback when no shift is enough. Trying every bus
+    // against every machine is 500 x 12 x 3 power flows on the South Carolina
+    // case, which is forty seconds. A control room sheds a big block and
+    // backs off a big machine, so only the largest of each are worth asking.
+    const big = live.filter(b => demand(S, b) * S.bus[b].served > 1)
+      .sort((x, y) => demand(S, y) * S.bus[y].served - demand(S, x) * S.bus[x].served).slice(0, 10);
+    const givers = plants.slice().sort((x, y) => S.gset[y] - S.gset[x]).slice(0, 4);
+    for (const b of big) for (const d of givers) for (const f of [.1, .2, .35]) {
       const mw = demand(S, b) * S.bus[b].served * f;
       if (mw < 2 || S.gset[d] < mw) continue;
       S.bus[b].served *= 1 - f; S.G[d] -= mw;

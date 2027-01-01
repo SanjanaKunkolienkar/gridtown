@@ -1,4 +1,8 @@
-const fs=require('fs');eval((fs.readFileSync(__dirname+'/../data.js','utf8')+fs.readFileSync(__dirname+'/../engine.js','utf8')).replace(/^const /gm,'var '));
+const fs=require('fs');
+// CASE names a data file beside this one, so the same scan runs on the South
+// Carolina case: CASE=data-sc.js node oahu/tests/cascade.js 1.0
+const CASE=process.env.CASE?__dirname+'/'+process.env.CASE:__dirname+'/../data.js';
+eval((fs.readFileSync(CASE,'utf8')+fs.readFileSync(__dirname+'/../engine.js','utf8')).replace(/^const /gm,'var '));
 const nm=k=>LINES[k].n;
 // Where an island stood when its power flow first failed to solve. network()
 // calls acSolve warm-started, then retries from a flat start after shedding,

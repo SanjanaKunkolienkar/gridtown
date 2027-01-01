@@ -15,3 +15,14 @@ venv/
 *.tar.gz
 oahu/tools/.tiles/
 carolina/tools/.tiles/
+
+# The paper. Figures are generated but committed, like index.html: the PDF has
+# to build on a machine with no Chrome and no copy of the app.
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
+paper/*.synctex.gz
+paper/pg-*.png
+!paper/fig/*.png
