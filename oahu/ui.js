@@ -303,6 +303,83 @@ function turbine(x, y, k, s) {
     ctx.beginPath(); ctx.arc(hx, hy, 1.8, 0, 7); ctx.fillStyle = shade(P.white, .7); ctx.fill();
   });
 }
+// A power station drawn from its fuel and its capacity, for a case whose
+// substations this file cannot know by name. Oahu's six are drawn by hand
+// below and never reach here: every site on that island with dispatchable
+// capacity is one of the six, so the fallback is dead there and the figures
+// in paper/ do not move. South Carolina has 22 generating sites over five
+// fuels, and before this it drew exactly one of them, the single solar farm,
+// through the generic renewable branch. 3,555 MW of hydro, 2,696 MW of
+// nuclear, 1,286 MW of coal and 1,216 MW of gas stood on the map as bare
+// yards.
+//
+// The whole station is one OBJ entry and not one per part. Below PROPMIN the
+// draw loop magnifies each object about its own feet, so a station assembled
+// from four separate add() calls would have each part grow in place while the
+// gaps between them stayed where they were, and at the 3.4x South Carolina
+// needs the parts would pile into one another. Inside one closure every
+// offset is under the same transform, so the station holds its proportions at
+// any zoom. The pivot is the substation itself, which is what keeps the
+// station beside its own yard instead of on top of it: the yard's pad grows
+// with the same factor.
+//
+// No shadow. add() derives the caster from the footprint, and a footprint
+// wide enough to hold the station at full magnification would lay a square of
+// shade across the county.
+function plantGeneric(s) {
+  const out = () => genOut(s) / (s.pmax || 1);
+  // Capacity sets the size, by square root, because area is what a reader
+  // compares. Clamped so that Seneca 3 at 1,491 MW stays on its own pad and
+  // Greenville 4 at 1 MW is still findable.
+  // The closure is already under the draw loop's magnification, so these are
+  // Oahu's own world dimensions and not bigger ones: a hall about 1.2 units
+  // across, the size Kahe is drawn at. Sized for the 3.4x South Carolina gets
+  // they came out five times too large, dams reading as runways across the
+  // upstate.
+  const u = Math.min(1.15, Math.max(.6, Math.sqrt(s.pmax / 1500)));
+  const x = s.x + .9 * u, y = s.y - 1.5 * u;
+  // ky is the vertical squash: K leaves a flat pile, a larger value lifts a
+  // hemisphere off the ground.
+  const dome = (X, Y, r, ky, c) => { ctx.beginPath(); ctx.ellipse(X, Y, r * SX, r * SX * ky, 0, Math.PI, 0); ctx.fillStyle = c; ctx.fill(); };
+  add(s.x - 4 * u, s.y - 4 * u, 8 * u, 8 * u, 0, () => {
+    if (s.fuel === 'nuclear') {
+      // A containment dome and a cooling tower. Those two shapes are what the
+      // fuel looks like from the air, and no other station has either.
+      // cyl() and box() parse a hex to shade their faces, so both colours here
+      // have to be palette hexes. Handed the rgb() string shade() returns, the
+      // parse gives NaN and the cooling tower is drawn pure black, which is
+      // what it did on the first build.
+      box(x + .62 * u, y + .1 * u, .8 * u, .6 * u, .42 * u, P.wall2);
+      const [X, Y] = cyl(x, y + .3 * u, .34 * u, .42 * u, P.white);
+      dome(X, Y, .34 * u, .7, shade(P.white, 1.03));
+      const [CX, CY] = cyl(x - .85 * u, y + .4 * u, .3 * u, .8 * u, P.conc);
+      puffs(CX, CY - 3, out(), 3.4 * u, 5, 24 * u, 8);
+    } else if (s.fuel === 'hydro') {
+      // A dam holds water back, so the water is drawn too. A wall alone on
+      // open ground reads as a wall.
+      // The reservoir is drawn at the crest and not on the ground. Held at
+      // z = 0 it read as a blue field lying beside a white wall, which is the
+      // one thing a dam is not.
+      fillP(quad(x - 1.0 * u, y - .8 * u, 2.0 * u, .82 * u, .4 * u), P.water);
+      box(x - 1.0 * u, y, 2.0 * u, .24 * u, .5 * u, P.conc);
+      box(x - .18 * u, y + .24 * u, .55 * u, .4 * u, .26 * u, P.wall2);
+    } else {
+      // Coal and gas are both a hall and stacks. The coal pile beside it is
+      // the only thing on the ground that tells the two apart, so coal also
+      // gets the taller stacks and the wider hall.
+      const cl = s.fuel === 'coal', w = (cl ? 1.3 : 1.0) * u, d = .8 * u, h = .75 * u;
+      box(x, y, w, d, h, P.wall2); windows(x, y, w, d, h, 2, out() > .02 ? .7 : 0, 53);
+      for (let k = 0; k < (cl ? 2 : 3); k++) {
+        const [X, Y] = cyl(x + (.3 + k * .38) * u, y + d + .18 * u, .07 * u, (cl ? 1.7 : 1.25) * u, '#b8b2a6');
+        puffs(X, Y - 3, out(), 3 * u, 4, 22 * u, 10);
+      }
+      // The pile is drawn lighter than the palette's coal. At Kalaeloa that
+      // colour sits on a grey pad beside a dark plant; here it is a mound on
+      // pale gravel, and unlifted it reads as a hole in the ground.
+      if (cl) dome(...iso(x - .62 * u, y + .44 * u, 0), .32 * u, K * .95, shade(P.coal, 1.45));
+    }
+  });
+}
 function plant(s) {
   const out = () => genOut(s) / (s.pmax || 1), x = s.x + .6, y = s.y - 1.4;
   if (s.n === 'Kahe') {
@@ -324,7 +401,7 @@ function plant(s) {
       add(a, y, .28, .5, .3, () => box(a, y, .28, .5, .3, P.metal));
       add(a + .08, y + .6, .12, .12, .8, () => { const [X, Y] = cyl(a + .14, y + .66, .05, .8, P.steel); puffs(X, Y - 2, out(), 2.5, 4, 24, 10); });
     }
-  }
+  } else if (s.pmax > 0) plantGeneric(s);
   if (s.rk === 'wind') for (let k = 0; k < (s.n === 'Kahuku' ? 5 : 3); k++) { const a = k * 1.3; turbine(s.x - 1.4 + Math.cos(a) * 1.5, s.y - 1.2 + Math.sin(a) * .9, k, s); }
   if (s.rk === 'solar' && s.n !== 'Waipahu') solarBlock(s.x + .9, s.y + .5, 3, 1.4, s);
   if (s.n === 'Haleiwa') solarBlock(s.x + .6, s.y + .9, 3, 1.4, s);
@@ -1027,7 +1104,7 @@ $('det').addEventListener('click', e => {
 // The page's own version, reported by the About box. Bump it with anything a reader
 // would notice, and name that version in CHANGELOG.md. The page itself carries no
 // change log: it was taken back out, so there is nothing else to keep in step.
-const VERSION = '2.3.2';
+const VERSION = '2.4.0';
 
 // The lesson itself is a part of its own, in lesson.js, so that a second
 // location can bring its own without touching the renderer.

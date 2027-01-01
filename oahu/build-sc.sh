@@ -24,7 +24,7 @@ cd "$(dirname "$0")"
   cat about-sc.html
   printf '<script>\n{\n'
   cat data-sc.js terrain-sc.js engine.js lesson-sc.js ui.js
-  [ -n "$DEBUG" ] && echo 'window.__gt={get S(){return S},get LP(){return LP},LINES,BUSES,SITES,lit,toScr,iso,cam,get sel(){return sel},get cur(){return cur},goStep,PARA,tourOpen,tourGo,get tcur(){return tcur},get labN(){return shown.length},get shown(){return shown},terrain,ground,draw,get TG(){return TG},get TERRAIN(){return TERRAIN},get OBJ(){return OBJ},gzw:gz,get UNDO(){return UNDO},undo,get ACTS(){return ACTS}};'
+  [ -n "$DEBUG" ] && echo 'window.__gt={get S(){return S},get LP(){return LP},LINES,BUSES,SITES,lit,toScr,iso,cam,get sel(){return sel},set sel(v){sel=v},get cur(){return cur},goStep,PARA,tourOpen,tourGo,get tcur(){return tcur},get labN(){return shown.length},get shown(){return shown},terrain,ground,draw,get TG(){return TG},get TERRAIN(){return TERRAIN},get OBJ(){return OBJ},gzw:gz,get UNDO(){return UNDO},undo,get ACTS(){return ACTS}};'
   printf '}\n</script>\n</body>\n</html>\n'
 } > index-sc.html
 wc -c index-sc.html

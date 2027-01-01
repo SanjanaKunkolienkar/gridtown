@@ -3,6 +3,48 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Oahu 2.4.0
+
+South Carolina draws its power stations. `plant()` was a chain of tests on
+Oahu substation names, so on a map of 208 South Carolina substations exactly
+one generating site rendered, the single solar farm, through the generic
+renewable branch. 3,555 MW of hydro at eleven sites, 2,696 MW of nuclear at
+two, 1,286 MW of coal at six and 1,216 MW of gas at two stood on the map as
+bare yards, and step 1 told the reader to look at a long row of hydro plants
+through the upstate that was not drawn.
+
+`plantGeneric()` builds a station from its fuel and its capacity: a
+containment dome and a steaming cooling tower for nuclear, a dam wall with
+its reservoir held at the crest for hydro, a hall with two tall stacks and a
+coal pile for coal, a hall with three shorter stacks for gas. Size goes as
+the square root of plant capacity, so 1,491 MW at Seneca 3 reads as larger
+than 110 MW at Chappells 1.
+
+Oahu is untouched, by construction and not by care. The fallback is reached
+only when no name matched and the site has dispatchable capacity, and all six
+Oahu sites with `pmax` above zero are named. Its four renewable sites carry
+`renCap` with `pmax` at zero, so they cannot reach it either.
+
+A station is one entry in `OBJ`, not one per part. Below `PROPMIN` the draw
+loop magnifies each object about its own feet, so a station assembled from
+four `add()` calls would have each part grow while the gaps between them
+stayed put, and at the 3.4x South Carolina needs the parts would pile into
+one another. Inside one closure every offset is under the same transform.
+
+For the same reason the props carry Oahu's own world dimensions rather than
+larger ones. Sized as though the closure were not already magnified, the dams
+read as runways across the upstate.
+
+Known gap: `solarBlock()` still uses one `add()` per row, so South Carolina's
+one solar farm shows three overlapping slabs. Merging the rows into a single
+object fixes it and moves Oahu's depth sort, so it is left alone.
+
+Also in this version: `docs/10-extension-log.md`, a record of extension
+directions tried and the measurements behind each verdict, starting with a
+sensitivity map that was built, measured and dropped. A `sel` setter on the
+`DEBUG` hook, because `sel` was getter-only and no browser test could pick
+one circuit out of a group of parallel ones that overlap on screen.
+
 ## Oahu 2.3.2
 
 `open.html` says why the ground is flat when it is. A copy of the page served
