@@ -15,16 +15,20 @@
 // refitted to the whole state, because what the figure carries is how far the
 // blackout reaches: 89 of the 187 towns lose power and 97 keep it in full.
 //
-// Only the canvas is captured, because this figure is about the renderer on a
-// second case and Fig. 1 already carries the whole interface. The window is
-// widened so that the canvas keeps its full width once the lesson panel has
-// taken its own.
+// The whole window is captured, not the canvas alone. The panels carry what
+// the map cannot: the header reading 4 of 597 branches out and 42% of
+// customers with power, the lesson step written for this footprint, the
+// record of the student's own trip, and an event log naming the split, the
+// overheated branches and the 3,715 MW shed to hold voltage. The figure is
+// set full width in the paper, where that text prints at about 4.2 pt, the
+// same size as the text in Fig. 1. At one column it would print at 2.2 pt.
+// The window is 1600 by 930 to match Fig. 1's.
 const { chromium } = require('playwright');
 const OUT = 'paper/fig/fig5-sc.png';
 const shut = pg => pg.evaluate(() => { const d = document.getElementById('hello'); if (d && d.open) d.close(); });
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome' });
-  const pg = await browser.newPage({ viewport: { width: 2000, height: 900 }, deviceScaleFactor: 2 });
+  const pg = await browser.newPage({ viewport: { width: 1600, height: 930 }, deviceScaleFactor: 2 });
   const errs = [];
   pg.on('pageerror', e => errs.push(e.message));
   await pg.goto('file:///' + process.cwd().replace(/\\/g, '/') + '/oahu/index-sc.html');
@@ -52,11 +56,7 @@ const shut = pg => pg.evaluate(() => { const d = document.getElementById('hello'
              served: +(100 * got / tot).toFixed(1), towns: v.length,
              dark: v.filter(x => x[1] / x[0] < .15).length, lit: v.filter(x => x[1] / x[0] > .99).length };
   });
-  const clip = await pg.evaluate(() => {
-    const r = document.getElementById('map').getBoundingClientRect();
-    return { x: r.x, y: r.y, width: r.width, height: r.height };
-  });
-  await pg.screenshot({ path: OUT, clip });
+  await pg.screenshot({ path: OUT });
   console.log(OUT, JSON.stringify(st), errs.length ? 'ERR ' + errs[0] : 'no page errors');
   await browser.close();
 })();

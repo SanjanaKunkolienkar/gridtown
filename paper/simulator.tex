@@ -446,17 +446,19 @@ here stays interactive, at a few hundred buses on present hardware, which
 covers the cases a first exposure should use. A sparse ordered factorization
 is the change that would lift the bound.
 
-\begin{figure}
+\begin{figure*}
   \centering
-  \includegraphics[width=\columnwidth]{fig5-sc.png}
-  \caption{The same renderer and the same engine on the 500-bus South Carolina
-  synthetic case: 208 substations and 597 branches at the case's own
-  coordinates on a real height map, with nothing in the picture drawn by hand.
-  The cascade of the lesson's seventh step has just finished. Four branches
-  are out and 42\% of customers still have power, and the dark patches are
-  the 89 of 187 towns that have none.}
+  \includegraphics[width=0.92\textwidth]{fig5-sc.png}
+  \caption{The renderer, the engine and the lesson machinery of
+  Fig.~\ref{fig:overview} carry to the 500-bus South Carolina synthetic case
+  unchanged: 208 substations and 597 branches at the case's own coordinates on
+  a real height map, with nothing in the picture drawn by hand. The cascade of
+  the seventh step of the lesson written for this footprint has just finished.
+  Four branches are out and 42\% of customers still have power, and the dark
+  patches are the 89 of 187 towns that have none. The event log carries the
+  split, the branches that overheated and the 3,715\,MW shed to hold voltage.}
   \label{fig:sc}
-\end{figure}
+\end{figure*}
 
 Fig.~\ref{fig:sc} shows the map the renderer draws from that case. The
 substations stand at the case's own coordinates, and the 597 branches are
@@ -526,9 +528,7 @@ by \texttt{prep\_sc\_ac.py} under \texttt{oahu/tools/} followed by
 
 \section*{Acknowledgment}
 The software described here was produced with substantial assistance from Claude (Anthropic), used as a coding assistant. The authors set the objectives
-and the design rules, and are responsible for all content. Every quantitative
-claim in Sections~\ref{sec:build} to~\ref{sec:second} was reproduced from the
-committed code by the tests named under Availability.
+and the design rules, and are responsible for all content. 
 
 \balance
 \bibliographystyle{IEEEtran}
