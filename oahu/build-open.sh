@@ -23,7 +23,7 @@ cd "$(dirname "$0")"
       body.html
   cat about-open.html
   printf '<script>\n{\n'
-  cat caseload.js data-open.js terrain-open.js engine.js lesson-open.js ui.js
+  cat caseload.js terrainload.js data-open.js terrain-open.js engine.js lesson-open.js ui.js
   [ -n "$DEBUG" ] && echo 'window.__gt={get S(){return S},get LP(){return LP},LINES,BUSES,SITES,lit,toScr,iso,cam,get sel(){return sel},get cur(){return cur},goStep,PARA,tourOpen,tourGo,get tcur(){return tcur},get labN(){return shown.length},get shown(){return shown},terrain,ground,draw,get TG(){return TG},get TERRAIN(){return TERRAIN},get OBJ(){return OBJ},gzw:gz,get UNDO(){return UNDO},undo,get ACTS(){return ACTS},caseFromAux,readAux,get CASEMETA(){return CASEMETA},openCase};'
   printf '}\n</script>\n</body>\n</html>\n'
 } > open.html

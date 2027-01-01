@@ -217,8 +217,31 @@ heightfield and the network cannot drift apart. Do not hand-edit either file.
     (given their own solved flow plus a quarter, so the figure is the page's and not the
     case's), off-nominal taps the engine does not model, and a guessed slack. Those are on the
     page and not in a comment, because each is a way the picture can mislead.
-  - **The ground is flat**, from `terrain-open.js`: one grid of 1 bytes, which `TG` decodes as
-    land at zero metres. A 0 would read as sea and the case would stand in water.
+  - **The ground is real, and it is the one thing this page fetches.** `terrainload.js` is
+    `tools/mkterrain.py` in the browser, where a PNG decoder comes free: `createImageBitmap`
+    and a canvas read the terrarium tiles back as pixels. It runs when the reader picks a
+    file, and the height map goes into `sessionStorage` beside the case, because `TG` in
+    `ui.js` decodes `TERRAIN` once at load and a later swap would never reach it.
+    - The tiles send no `Access-Control-Allow-Origin` that `headers.get` will show, but the
+      fetch returns `type: cors` and the canvas is not tainted, so `getImageData` works from
+      a `file://` page as well as from `https`. Measured, not assumed.
+    - `pickZoom` takes the **finest** zoom whose tile count is inside `TILEMAX` (48), so a
+      small case gets fine ground and a whole state still loads. Oahu lands on z11 and 25
+      tiles, ACTIVSg500 on z8 and 16. `CELLS` is 28,000 either way, which is what frame time
+      allows, so the grid is 201 x 139 at 328 m for Oahu against the committed file's 221 x
+      145 at 327 m.
+    - `exag` is `2.4 * sqrt(span / 50)`, capped at 8. That lands on 2.75 for Oahu against the
+      hand-chosen 2.4, and 6.01 for South Carolina against 6.
+    - A cell averages every tile pixel inside it and leans `RIDGE` toward its tallest, the way
+      `mkterrain.py` does, because a single sample planes a crest off. A cell more than half
+      below sea level is sea.
+    - **Falling back to flat is a supported path, not a failure.** Turning the checkbox off,
+      or having the tiles blocked, leaves one grid of 1 bytes, which `TG` decodes as land at
+      zero metres. A 0 would read as sea and the case would stand in water. The page says
+      which of the two it is.
+    - **Sheltered water comes out filled in.** The tiles flatten a harbour to a few metres
+      above sea level, which is why `mkterrain.py` carves Pearl Harbour by hand. Nothing here
+      can separate the two automatically, and the About box says so.
   - `lesson-open.js` derives what the shared controls need instead of stating it: `LESSON.from`
     and `to` are the two largest dispatchable plants at different substations, and
     `LESSON.trip()` runs `nMinus1` once, lazily, and opens the outage that leaves another branch

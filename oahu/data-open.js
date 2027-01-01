@@ -13,6 +13,7 @@
 // few milliseconds on a local file, and leaves the two calibrated pages
 // byte for byte as they were.
 const CASEKEY = 'gridtown-open-case';
+const TERRKEY = 'gridtown-open-terrain';
 
 // Somewhere to stand before the reader has opened anything: two buses, one
 // line, and enough load to draw. The page covers it with the picker, so this

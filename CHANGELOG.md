@@ -3,6 +3,38 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Oahu 2.3.1
+
+`open.html` stands on real ground. A case opened there was drawn on a flat
+slab, on the reasoning that fetching elevation would make the page need a
+network. That reasoning held for `index.html` and `index-sc.html`, whose
+height maps are built before the page is, and it was wrong here: this page
+already asks the reader for a file, and the ground is most of what makes the
+map a place.
+
+`terrainload.js` is `tools/mkterrain.py` in the browser. The same AWS Terrain
+Tiles, the same terrarium encoding, the same cell averaging and ridge lean,
+but `createImageBitmap` and a canvas decode the PNGs where the Python needs
+`zlib`. It runs once, when the reader picks a case, and leaves the height map
+in `sessionStorage` beside it, because `TG` in `ui.js` decodes `TERRAIN` at
+load and a later swap would not reach it.
+
+The zoom is chosen per case: the finest whose tile count is still inside 48,
+which is z11 and 25 tiles for Oahu and z8 and 16 for ACTIVSg500. Against the
+two committed height maps, built by hand from the same source, Oahu comes out
+201 x 139 at 328 m a cell where the file has 221 x 145 at 327 m, and the
+vertical exaggeration, derived from the span, lands on 6.01 for South
+Carolina where the file asks for 6.
+
+Turning it off at the picker, or having the tiles blocked, gives the flat slab
+as before. Both were tested and both say on the page which ground is under the
+network. `index.html` and `index-sc.html` still fetch nothing at all.
+
+Two things the tiles cannot give. Sheltered water reads as low land, so a
+harbour comes out filled in, which is why `mkterrain.py` carves Pearl Harbour
+by hand; the About box says so. And the ground is scenery either way: no line
+is any longer for the hills between its ends.
+
 ## Oahu 2.3.0
 
 A third page, `open.html`, which reads a PowerWorld case the reader supplies

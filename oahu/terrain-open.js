@@ -1,10 +1,15 @@
-// Flat ground under whatever case the reader opened.
+// The ground under whatever case the reader opened.
 //
 // terrain.js and terrain-sc.js are real height maps, fetched tile by tile
 // ahead of time by tools/mkterrain.py and written into the page. A case
-// opened at run time has no such file, and fetching 36 elevation tiles would
-// make the page need a network, which is the one property it is built not to
-// need. So the viewer stands the network on level ground and says so.
+// opened here has no such file, so terrainload.js fetched the tiles when the
+// reader picked it and left the result beside the case. This part reads it
+// back, synchronously, exactly as the two built-in pages read theirs: TG in
+// ui.js decodes TERRAIN once at load and a later swap would not reach it.
+//
+// Falling back to flat ground is not a failure mode to hide. A reader with no
+// network, or behind something that blocks the tiles, still gets the model and
+// the map; the page says the ground is flat and why.
 //
 // The grid has to cover the case in the renderer's own world space. That
 // mapping is ui.js's toT, repeated here because this part is concatenated
@@ -12,6 +17,13 @@
 // decodes as land at zero metres: a 0 would read as sea and the whole case
 // would stand in water.
 const TERRAIN = (() => {
+  try {
+    const s = sessionStorage.getItem(TERRKEY);
+    if (s) {
+      const t = JSON.parse(s);
+      if (t && t.nx && t.ny && t.d) return t;
+    }
+  } catch (e) { /* no storage, or a half-written entry: flat ground below */ }
   const tt = (e, n) => [(e - n) / 2, (-e - n) / 2];   // = ui.js toT
   const P = BUSES.map(b => tt(b.e, b.nn));
   // Ground past the outermost substation, as a share of the case rather than

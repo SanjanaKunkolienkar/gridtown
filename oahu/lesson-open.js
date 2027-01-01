@@ -22,10 +22,14 @@ function openUI() {
     <p>Choose a PowerWorld auxiliary file. It is read in this page: nothing is
     uploaded, and the page works with the network off.</p>
     <p><input type="file" id="caseFile" accept=".aux,.AUX,.txt"></p>
+    <p><label><input type="checkbox" id="caseTerr" checked> Fetch real ground for it</label></p>
     <p id="caseErr" class="note" hidden></p>
     <p class="note">The case has to carry latitude and longitude, which an
     export from PowerWorld does. The common IEEE test cases carry no
     coordinates and cannot be placed on a map.</p>
+    <p class="note">Ground comes from open elevation tiles and is the only
+    thing this page fetches. Turn it off and the network stands on flat
+    ground, with nothing leaving your machine.</p>
     <menu><button id="caseCancel" value="cancel">Cancel</button></menu>`;
   document.body.appendChild(d);
 
@@ -37,13 +41,29 @@ function openUI() {
     err('Reading ' + f.name + '...');
     const r = new FileReader();
     r.onerror = () => err('That file could not be read.');
-    r.onload = () => {
+    r.onload = async () => {
       let c;
       try { c = caseFromAux(r.result); }
       catch (e) { err(e.message); ev.target.value = ''; return; }
       c.name = f.name;
       try { sessionStorage.setItem(CASEKEY, JSON.stringify(c)); }
       catch (e) { err('That case is too large to hand to the page (' + f.name + ').'); return; }
+      // Ground is fetched now, not on the reload, because TG in ui.js decodes
+      // TERRAIN once at load: the height map has to be in hand before the
+      // page starts. A failure here is not fatal; the page falls back to flat
+      // ground, which is worth saying rather than silently shipping.
+      try { sessionStorage.removeItem(TERRKEY); } catch (e) {}
+      if (d.querySelector('#caseTerr').checked) {
+        try {
+          err('Read ' + c.meta.buses + ' buses. Fetching ground...');
+          const t = await fetchTerrain(c.BUSES, c.meta,
+            (k, n) => err('Read ' + c.meta.buses + ' buses. Fetching ground, tile ' + k + ' of ' + n + '...'));
+          sessionStorage.setItem(TERRKEY, JSON.stringify(t));
+        } catch (e) {
+          err('Could not fetch the ground (' + e.message + '). Opening on flat ground.');
+          await new Promise(go => setTimeout(go, 1800));
+        }
+      }
       // Everything downstream reads the case once, when the page loads, so
       // the new one arrives on a reload. See the note in data-open.js.
       try { localStorage.removeItem('gridtown-open-step'); } catch (e) {}
@@ -114,9 +134,12 @@ function caseNotes() {
     is carrying the losses instead.`);
   if (m.unitsOpen) out.push(`${m.unitsOpen} units are out of service in the case and are left out,
     so they count toward neither output nor headroom.`);
-  out.push(`The ground is flat. The two built-in locations stand on real elevation data, which is
-    fetched tile by tile before the page is built; a case opened here has none, and fetching it
-    would make this page need a network.`);
+  if (TERRAIN.flat) out.push(`The ground is flat. Real ground was not fetched, either because it
+    was turned off at the picker or because the tiles could not be reached.`);
+  else out.push(`The ground is real, from ${TERRAIN.src.tiles} open elevation tiles at zoom
+    ${TERRAIN.src.z}, about ${TERRAIN.src.cellM} m a cell, rising to ${TERRAIN.src.maxH} m.
+    Relief is exaggerated ${TERRAIN.exag} times, as a physical terrain model is. It is scenery:
+    no line is any longer for the hills between its ends.`);
   return out.map(t => `<li>${t}</li>`).join('');
 }
 
