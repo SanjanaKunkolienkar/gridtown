@@ -7,14 +7,22 @@
 // this with NODE_PATH pointing at that folder's node_modules, the way
 // mkfigs.js is run.
 //
-// The case's published state leaves one 138 kV circuit at 101.1%, so it trips
-// in the first frame and three neighbours take up its power. The shot is taken
-// in the window after that trip and before the second one at t = 20 s.
+// The shot is the map at step 1 of the lesson, which runs at 95% of peak
+// demand. Nothing is over its rating there: the busiest branch is a York 2
+// transformer at 91%.
+//
+// Only the canvas is captured, because this figure is about the renderer on a
+// second case and Fig. 1 already carries the whole interface. The window is
+// widened so that the canvas keeps its full width once the lesson panel has
+// taken its own. An earlier
+// version of this figure was taken before the South Carolina lesson existed,
+// when the page was a bare renderer with no side panel, so a full-page shot
+// no longer frames the map the way the surrounding text describes.
 const { chromium } = require('playwright');
 const OUT = 'paper/fig/fig5-sc.png';
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome' });
-  const pg = await browser.newPage({ viewport: { width: 1600, height: 930 }, deviceScaleFactor: 2 });
+  const pg = await browser.newPage({ viewport: { width: 2000, height: 900 }, deviceScaleFactor: 2 });
   const errs = [];
   pg.on('pageerror', e => errs.push(e.message));
   await pg.goto('file:///' + process.cwd().replace(/\\/g, '/') + '/oahu/index-sc.html');
@@ -26,7 +34,11 @@ const OUT = 'paper/fig/fig5-sc.png';
     const g = window.__gt;
     return { t: +g.S.t.toFixed(1), out: g.S.line.filter(l => !l.on).length, z: +g.cam.z.toFixed(4), objs: g.OBJ.length };
   });
-  await pg.screenshot({ path: OUT });
+  const clip = await pg.evaluate(() => {
+    const r = document.getElementById('map').getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  });
+  await pg.screenshot({ path: OUT, clip });
   console.log(OUT, JSON.stringify(st), errs.length ? 'ERR ' + errs[0] : 'no page errors');
   await browser.close();
 })();

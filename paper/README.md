@@ -30,7 +30,7 @@ has to be vendored. Intermediate files (`.aux`, `.bbl`, `.log`) are gitignored.
 | `refs.bib` | 25 references. Every entry was checked against the publisher page, Crossref or arXiv before it went in. **Do not add one from memory**: if it cannot be confirmed, drop the citation instead. |
 | `build.sh` | The build. |
 | `fig/*.png` | The figures. `main.tex` uses four of them; `simulator.tex` drops `fig4-divider.png` for space and adds `fig5-sc.png`, the renderer on the South Carolina case. Generated, but committed, for the same reason `index.html` is: the PDF has to build on a machine with no Chrome and no copy of the app. |
-| `tools/mkfig5.js` | Takes Fig. 5 from `oahu/index-sc.html`, after the first trip and before the second at t = 20 s. Needs Playwright on `NODE_PATH`, as `mkfigs.js` does. |
+| `tools/mkfig5.js` | Takes Fig. 5 from `oahu/index-sc.html` at the opening step of its lesson, which runs at 95% of peak demand. Captures the canvas alone, since Fig. 1 already carries the whole interface. Needs Playwright on `NODE_PATH`, as `mkfigs.js` does. |
 | `tools/mkfigs.js` | Regenerates all four figures by driving the real page. |
 
 ## Figures
