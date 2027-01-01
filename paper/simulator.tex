@@ -316,7 +316,7 @@ Max.\ branch real power error (MW) & $5.7\times10^{-2}$ & $2.6\times10^{-1}$ \\
 Max.\ branch reactive power error (MVAr) & $4.0\times10^{-2}$ & $1.8\times10^{-1}$ \\
 Losses, solved (MW) & 18.38 & 92.23 \\
 Losses, case's own (MW) & 18.39 & --- \\
-Time for one solve (ms) & 14 & 2,055 \\
+Time for one solve (ms) & 1.8 & 26.4 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -379,7 +379,32 @@ Two things had to change in how the data is read. The case reader gained a secon
 
 The second column of Table~\ref{tab:acref} reports the comparison against the South Carolina case's own solved state. The busiest branch in the base case is the 138\,kV circuit between Rock Hill 3 and Rock Hill 2, at 101.1\% of its rating, which is also the binding constraint found by an independent DC optimal power flow on the same case.
 
-One solve takes 2,055\,ms against 14\,ms for Hawaii, a factor of 147 for 13.5 times the buses. The linear algebra is dense and unordered, so its cost grows with the cube of the bus count. The full N-1 sweep shows the same factor at scale. It takes 606\,ms over 89 branches on Hawaii, and 8.2 minutes over 597 branches on South Carolina. The model is therefore accurate at 500 buses and runs there at about half a frame per second. That bounds where the approach described here stays interactive, at a few hundred buses on present hardware, which covers the cases a first exposure should use. A sparse ordered factorization is the change that would lift the bound.
+The cost of that accuracy is set by the linear algebra. The Jacobian is
+sparse, and it is factorized as such: an LU over a column ordering fixed
+before the first iteration, with the pivots taken down the diagonal and no row
+interchange. The ordering is what keeps the pivots sound. A pivot that
+collapses anyway returns control to a dense solver that does interchange rows,
+so the fallback costs accuracy nowhere and is reached on neither case reported
+here.
+
+One solve then takes 26.4\,ms against 1.8\,ms for Hawaii, a factor of 15 for
+13.5 times the buses. A dense unordered factorization would grow with the cube
+of the bus count and predict a factor near 2,500. Measured on these two cases,
+the growth is close to linear. The full N-1 sweep is 0.17\,s over 89 branches
+on Hawaii and 8.55\,s over 597 branches on South Carolina, a factor of 49 for
+6.7 times the outages, since each outage is itself a larger solve.
+
+In the browser the same operations are faster than under Node, because the
+just-in-time compiler sees one hot path. A re-solve is 0.7\,ms on Hawaii and
+13.2\,ms on South Carolina, and the full sweeps take 0.05\,s and 3.14\,s. With
+the 500-bus case on screen the page holds 28 frames per second against 67 for
+Oahu, so the renderer and not the solver sets the frame rate. The operation a
+student waits on is the contingency sweep at about three seconds, and the
+solve is below the frame interval at both sizes. All figures are measured on
+one desktop machine, an AMD Ryzen 9 6900HS, under Node 24 and Chrome.
+
+Two cases fix no scaling law, and the bound on this approach has not been
+found. What these measurements establish is that it is not at 500 buses.
 
 \begin{figure}
   \centering
@@ -401,7 +426,7 @@ This work presents a simple electric grid simulator with a game-like interface, 
 
 The lesson is scripted against that model. A contingency sweep returns a secure grid at 100\% demand and five outages above 101\% at 102\%. One of those cascades to 12 of 89 branches and sheds 503 of 1,159\,MW, and a shift of 15\,MW between two plants within 34 seconds prevents it. Eight design rules were fixed before the build.
 
-Students have not yet used the tool under measurement, so the claims here cover the design and its verification. The model also leaves things out on purpose, and the tool's About box names them for the student. Islands rebalance instantly by headroom, with no inertia, no governor response and no under-frequency shedding. Protection covers thermal overload and under-voltage shedding alone, with no distance relay behavior and no generator tripping. The conductor time constants are illustrative, chosen so the operator window stays watchable. The next steps are a sparse factorization, a second location with its own map and lesson, and a test of whether the tool improves what students learn.
+Students have not yet used the tool under measurement, so the claims here cover the design and its verification. The model also leaves things out on purpose, and the tool's About box names them for the student. Islands rebalance instantly by headroom, with no inertia, no governor response and no under-frequency shedding. Protection covers thermal overload and under-voltage shedding alone, with no distance relay behavior and no generator tripping. The conductor time constants are illustrative, chosen so the operator window stays watchable. The next steps are a wider set of cases, to find where the approach stops being interactive, and a test of whether the tool improves what students learn.
 
 \section*{Availability}
 Source, build scripts, data preparation and tests are at
