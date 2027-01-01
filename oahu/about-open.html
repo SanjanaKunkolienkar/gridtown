@@ -19,6 +19,7 @@
   <ul>
     <li>The case has to state latitude and longitude, on its substations or on its buses. The map is the point of this page, and a case with no coordinates has no map. Exports from PowerWorld carry them; the common IEEE test cases do not.</li>
     <li>Ground is fetched when you open a case, from <a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a>, which carry Mapzen's terrarium encoding and need no key. It is the only thing this page fetches, and turning it off at the picker leaves the network on flat ground with nothing leaving your machine. The two built-in locations fetch nothing at all: their height maps were built before the page was.</li>
+    <li>A hosted copy of this page cannot fetch that ground, so there it is always flat. A published page runs in a sandbox that refuses a request to any other site, and refuses it silently. The copy in the repository, opened from disk, fetches it.</li>
     <li>Sheltered water reads as low land in those tiles, so a harbour or a wide estuary comes out filled in. The built-in Oahu page carves Pearl Harbour by hand for that reason, and no threshold separates the two cases automatically.</li>
     <li>The ground is scenery. No line is any longer for the hills between its ends, and nothing about the terrain enters the model.</li>
     <li>Off-nominal transformer taps and phase shifts are not modelled, here or in the built-in cases. A transformer that has one is solved as though its ratio were one.</li>

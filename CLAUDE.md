@@ -239,6 +239,14 @@ heightfield and the network cannot drift apart. Do not hand-edit either file.
       or having the tiles blocked, leaves one grid of 1 bytes, which `TG` decodes as land at
       zero metres. A 0 would read as sea and the case would stand in water. The page says
       which of the two it is.
+    - **A hosted copy can never fetch, and that is not fixable here.** A published artifact
+      runs in a sandboxed frame whose policy blocks `fetch` to any other host, silently. No
+      artifact capability grants outbound HTTP; `assets` and `mcp` do not. So `groundBlame()`
+      names the two cases apart, because a browser refusing before the request leaves and a
+      browser with no network throw the identical `TypeError`, and `#caseHosted` says it in
+      the picker before the reader waits on it. The test for it is `location.protocol`:
+      `file:` can fetch, anything else may be sandboxed. Only the repo copy opened from disk
+      is the full page.
     - **Sheltered water comes out filled in.** The tiles flatten a harbour to a few metres
       above sea level, which is why `mkterrain.py` carves Pearl Harbour by hand. Nothing here
       can separate the two automatically, and the About box says so.

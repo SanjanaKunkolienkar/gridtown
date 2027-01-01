@@ -3,6 +3,25 @@
 What has changed in GridTown, newest first. Dates are the day the work landed.
 Each entry says what changed and, where it is not obvious, why.
 
+## Oahu 2.3.2
+
+`open.html` says why the ground is flat when it is. A copy of the page served
+from anywhere other than disk may sit in a sandboxed frame, and such a frame
+blocks a fetch to another host before the request leaves, silently. That
+throws the same `TypeError` as having no network, so 2.3.1 reported "failed
+to fetch" to a reader whose network was fine.
+
+`groundBlame()` separates the cases: offline, a tile server that answered, a
+case too large to cover, and a page that is hosted and therefore not allowed
+to ask. The picker also says it up front, before the reader waits on a fetch
+that cannot start, when the page was not opened from disk.
+
+This is a limit of where the page is served, not of the page. A published
+artifact of it will always draw flat ground, because no sandbox capability
+grants outbound HTTP. The copy in the repository, opened from disk, fetches
+ground as before: Oahu still comes back at z11 and 25 tiles with a 1,211 m
+peak.
+
 ## Oahu 2.3.1
 
 `open.html` stands on real ground. A case opened there was drawn on a flat

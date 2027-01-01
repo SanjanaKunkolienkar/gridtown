@@ -12,6 +12,25 @@
 // down. Here they are found in the case: the two largest dispatchable plants,
 // and the branch whose loss leaves another branch worst off.
 
+// Why the ground could not be fetched, in the reader's terms.
+//
+// A page served inside a sandboxed frame, which is what a published copy of
+// this page is, may not fetch from another host at all: the browser refuses
+// before a request goes out, and the refusal is indistinguishable from being
+// offline. Reporting "failed to fetch" to someone whose network is fine
+// helps nobody, so the cases are named apart. Only a copy opened from disk,
+// or served from somewhere without that sandbox, can fetch ground.
+function groundBlame(e) {
+  const m = String(e && e.message || '');
+  if (navigator.onLine === false) return 'this browser is offline';
+  if (/spans too much/.test(m)) return m;
+  if (/HTTP \d/.test(m)) return 'the tile server answered ' + m;
+  if (location.protocol !== 'file:')
+    return 'this copy of the page is hosted, and a hosted page is not allowed to fetch from '
+         + 'another site. Open oahu/open.html from disk to get real ground';
+  return 'the tiles could not be reached (' + (m || 'no detail') + ')';
+}
+
 // ---- the picker ---------------------------------------------------------
 // Built here rather than in body.html, because body.html is shared byte for
 // byte with the two lesson pages and neither of them has a file to open.
@@ -19,8 +38,8 @@ function openUI() {
   const d = document.createElement('dialog');
   d.id = 'openCase';
   d.innerHTML = `<h2>Open a power system case</h2>
-    <p>Choose a PowerWorld auxiliary file. It is read in this page: nothing is
-    uploaded, and the page works with the network off.</p>
+    <p>Choose a PowerWorld auxiliary file. It is read in this page and nothing
+    about it is uploaded.</p>
     <p><input type="file" id="caseFile" accept=".aux,.AUX,.txt"></p>
     <p><label><input type="checkbox" id="caseTerr" checked> Fetch real ground for it</label></p>
     <p id="caseErr" class="note" hidden></p>
@@ -30,10 +49,18 @@ function openUI() {
     <p class="note">Ground comes from open elevation tiles and is the only
     thing this page fetches. Turn it off and the network stands on flat
     ground, with nothing leaving your machine.</p>
+    <p class="note" id="caseHosted" hidden>This copy of the page is hosted, and a
+    hosted page is not allowed to fetch from another site, so the ground here will
+    be flat whatever the box says. Open <code>oahu/open.html</code> from disk to
+    get real ground.</p>
     <menu><button id="caseCancel" value="cancel">Cancel</button></menu>`;
   document.body.appendChild(d);
 
   const err = t => { const e = d.querySelector('#caseErr'); e.textContent = t; e.hidden = !t; };
+  // Say this before the reader waits on it, where it can be known in advance.
+  // A file:// page can fetch; a hosted one may be sandboxed, and a sandboxed
+  // frame refuses silently, so waiting would teach the reader nothing.
+  if (location.protocol !== 'file:') d.querySelector('#caseHosted').hidden = false;
   d.querySelector('#caseCancel').onclick = () => d.close();
   d.querySelector('#caseFile').onchange = ev => {
     const f = ev.target.files && ev.target.files[0];
@@ -60,8 +87,8 @@ function openUI() {
             (k, n) => err('Read ' + c.meta.buses + ' buses. Fetching ground, tile ' + k + ' of ' + n + '...'));
           sessionStorage.setItem(TERRKEY, JSON.stringify(t));
         } catch (e) {
-          err('Could not fetch the ground (' + e.message + '). Opening on flat ground.');
-          await new Promise(go => setTimeout(go, 1800));
+          err('Could not fetch the ground: ' + groundBlame(e) + '. Opening on flat ground.');
+          await new Promise(go => setTimeout(go, 3200));
         }
       }
       // Everything downstream reads the case once, when the page loads, so
