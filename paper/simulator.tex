@@ -452,9 +452,9 @@ is the change that would lift the bound.
   \caption{The same renderer and the same engine on the 500-bus South Carolina
   synthetic case: 208 substations and 597 branches at the case's own
   coordinates on a real height map, with nothing in the picture drawn by hand.
-  The view is the opening step of the lesson written for this footprint, which
-  runs at 95\% of peak demand. Nothing is over its rating there, and the
-  busiest branch is a York 2 transformer at 91\%.}
+  The cascade of the lesson's seventh step has just finished. Four branches
+  are out and 42\% of customers still have power, and the dark patches are
+  the 89 of 187 towns that have none.}
   \label{fig:sc}
 \end{figure}
 
@@ -479,6 +479,14 @@ share at every bus, which was set against a 37-bus island and was too blunt on
 500 of them. The continuation and the feeder shedding of
 Section~\ref{sec:build} replaced it, and the shortfall is now taken as whole
 buses on both footprints.
+
+The seventh step of that lesson runs at 98\% of peak and trips Rock Hill 3 to
+York 2. Rock Hill 1 to Fort Mill 1 goes from 58\% to 121\% and overheats at
+$t = 10$\,s, two more follow by $t = 21.5$\,s, and the state is left with four
+branches out and 42.1\% of its customers served (Fig.~\ref{fig:sc}). What
+gives way is voltage at Rock Hill: the island still holds 8,754\,MW of plant
+against 7,596\,MW of demand. A shift of 205\,MW from York 2 to Gaston 1 inside
+the first window prevents it.
 
 \section{Conclusion and Future Work}\label{sec:conc}
 
@@ -517,8 +525,7 @@ by \texttt{prep\_sc\_ac.py} under \texttt{oahu/tools/} followed by
 \texttt{portable.js}.
 
 \section*{Acknowledgment}
-The software described here was produced with substantial assistance from
-Claude (Anthropic), used as a coding assistant. The authors set the objectives
+The software described here was produced with substantial assistance from Claude (Anthropic), used as a coding assistant. The authors set the objectives
 and the design rules, and are responsible for all content. Every quantitative
 claim in Sections~\ref{sec:build} to~\ref{sec:second} was reproduced from the
 committed code by the tests named under Availability.
