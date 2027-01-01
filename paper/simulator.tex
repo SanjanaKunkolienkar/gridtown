@@ -58,7 +58,7 @@ spread, cutting 503 of 1,159\,MW. The student prevents the same cascade by movin
 \end{abstract}
 
 \begin{IEEEkeywords}
-cascading failure, contingency analysis, load flow, power engineering
+cascading failure, contingency analysis, power flow, power engineering
 education, power system simulation, synthetic grids
 \end{IEEEkeywords}
 
@@ -88,7 +88,7 @@ Fig.~\ref{fig:overview} shows the tool at the first step of its lesson, with the
 \item A case reader that takes a PowerWorld auxiliary file and emits the engine's data file, so a new location is a data task (Sections~\ref{sec:build} and~\ref{sec:second}).
 \end{itemize}
 
-% Section~\ref{sec:build} describes the construction of the tool. Section~\ref{sec:principles} states the design rules its interface was built to. Section~\ref{sec:oahu} works the Oahu case through as an example and reports its verification, and Section~\ref{sec:second} reports a second location.
+% Section~\ref{sec:build} describes the construction of the tool. Section~\ref{sec:oahu} works the Oahu case through as an example and reports its verification, and Section~\ref{sec:second} reports a second location.
 
 \section{Construction of the Tool}\label{sec:build}
 
@@ -103,7 +103,7 @@ The simulator does not create a network of its own. A case is read from a PowerW
 
 The engine is 41\,kB of dependency-free JavaScript. It runs under Node, outside any browser. The test scripts therefore execute the same file the browser runs, and every number reported below is measured on the code that ships.
 
-The full AC power flow is solved by Newton--Raphson in polar coordinates. PV buses hold their scheduled magnitude until the machine exhausts its reactive capability, then convert to PQ at the limit. Islands are found by graph search after every topology change. Each elects its own slack and absorbs its own mismatch across available headroom. An island with no headroom sheds load, and one with no dispatchable plant goes dark. Fig.~\ref{fig:loop} shows the cycle the input actions with the tool form. 
+The full AC power flow is solved by Newton--Raphson in polar coordinates. PV buses hold their scheduled magnitude until the machine exhausts its reactive capability, then convert to PQ at the limit. Islands are found by graph search after every topology change. Each elects its own slack and absorbs its own mismatch across available headroom. An island with no headroom sheds load, and one with no dispatchable plant goes dark. Fig.~\ref{fig:loop} shows the cycle the input actions with the tool form. The power flow is not re-solved continuously. Between events the frame loop advances the clock, integrates conductor heat from the flows already computed and redraws, and a solve is reached only when a branch trips or closes, when the student moves a dispatch or demand control, or when the automatic operator is running.
 
 \begin{figure}[t]
 \centering
@@ -182,49 +182,30 @@ Branch color tracks loading against the rating obtained from the aux. file. Real
 flow is shown by a dashed stroke whose dash offset advances every frame, at $12 + 36\min(1.5, |P| / S^{\mathrm{rate}})$ pixels per second and signed by the direction of flow. A branch carrying no power clears the offset, so a tripped branch is a static dash and an intact but de-energized branch is a solid line.
 
 The map stands on a real height map. For Oahu it is a $221 \times 145$ grid at 327\,m per cell at one byte a cell, base64 in the page at a cost of 43\,kB, decoded by a standard-library script from public elevation tiles~\cite{terraintiles}. 
+A one-line diagram carries the topology alone, and a student may finish a course picturing a power system as an abstract graph. Here the same network stands on land, in the tradition of geographic data views~\cite{overbye2007}: a transmission corridor crosses a real mountain range, and the island's shape is why the grid has the shape it has.
 
 \subsection{One file}
 
 A shell script concatenates eight source parts into a single
-\texttt{index.html} of 221\,kB. Three are markup: the document head with its
-styles, the body with every panel and control, and the About dialog. Five are
-JavaScript, emitted inside one inline \texttt{<script>} block: the case data,
-the height map, the engine, the lesson script and the renderer. No bundler,
-minifier or package manifest takes part, and the repository declares no
-dependency to install. The generated file is committed beside its parts, so
-the file a reader opens is the file the tests were run against. An edit is
-made to a part and the build is run again.
+\texttt{index.html} of 221\,kB. Three are markup that include the document head with its styles, the body with every panel and control, and the About dialog. Five are
+JavaScript, emitted inside one inline \texttt{<script>} block that include the case data, the height map, the engine, the lesson script and the renderer. The generated file is committed beside its parts, so the file a reader opens is the file the tests were run against. An edit is made to a part and the build is run again.
 
-The page is mostly drawing. The renderer accounts for 40\% of it, the height
-map for 19\% and the engine for 19\%. The body markup is 8\%, the lesson
-script 5\%, the case data 5\%, and the head and the About dialog 3\% between
-them. Depicting the grid therefore costs about twice what solving it does,
-and the single largest item in the file is the terrain.
+The page is mostly drawing. The renderer accounts for 40\% of it, the height map for 19\% and the engine for 19\%. The body markup is 8\%, the lesson script 5\%, the case data 5\%, and the head and the About dialog 3\% between them. Depicting the grid therefore costs about twice what solving it does, and the single largest item in the file is the terrain.
 
-The same eight-part build produces the South Carolina page of
-Section~\ref{sec:second}, which is 350\,kB. That page shares the head, the
-body, the engine and the renderer with the Oahu page byte for byte, and only
-the case, the height map and the lesson differ. A location is therefore a
-change of three parts out of eight.
+The same eight-part build produces the South Carolina page of Section~\ref{sec:second}, which is 350\,kB. That page shares the head, the body, the engine and the renderer with the Oahu page byte for byte, and only the case, the height map and the lesson differ.
 
 One file behaves the same from the file system, from a learning management
 system or from a phone, and opening it requires no account, license or
-installation. One qualification applies. The head requests two typefaces from
-a public font service, which is five requests and the only traffic the page
-generates. With that service unreachable the page loads and runs unchanged,
-and its text is set in the reader's system font.
+installation.
 
-\section{Design Rules}\label{sec:principles}
+\subsection{Design rules}\label{sec:principles}
 
-Table~\ref{tab:audit} lists the eight rules that were fixed before the tool
-was built. Unlike gamification, nothing in the tool rewards a student for
-progress: no points, no levels, no leaderboard, and the only thing kept
-between visits is which step the student reached. Classroom and controlled
-studies find that a reward layer of that kind can lower intrinsic motivation
-and examination performance~\cite{hanus2015,mekler2017,deci1999}. The
-feedback comes instead from the simulator's own state. Step 8 is finished
-when the student's redispatch holds every branch under rating with all load
-served, which is successful grid operation.
+Eight rules were fixed before the tool was built. They govern the interface:
+no score or reward layer, feedback taken from the simulator's own state,
+nothing drawn before it carries meaning, and every action reversible. The
+only state kept between visits is which step the student reached.
+Table~\ref{tab:audit} checks each rule against the released tool and reports
+one that is not met.
 
 \begin{table}[h]
 \caption{The eight design rules, and the check of each against the released
@@ -241,49 +222,22 @@ streak or leaderboard in the source; the sole persisted state is lesson
 position \\
 2 & The model is the feedback & 8 of the 9 steps complete on a condition
 tested against simulator state; step 9 is free play \\
-3 & Prediction before revelation & The identical sweep reports a secure grid at
-100\% demand and five outages above 101\% at 102\% \\
+3 & Prediction before revelation & Partly met. The identical sweep runs at 100\%
+and 102\% demand and returns a secure grid, then five outages above 101\%. The
+lesson does not ask the student to record a prediction first \\
 4 & Nothing on screen before it carries meaning & Every panel's visibility
 follows its own content; no map label is drawn until the pointer
 asks \\
-5 & Real time & No pause; the cascade runs 84\,s including a 17\,s pause \\
+5 & Real time & No pause control. In step 7, 34\,s of heating precede the first
+consequent trip and the last event follows the initial outage by 47\,s \\
 6 & Reversibility over caution & Undo restores a whole-state snapshot, so one
-undo after the step 7 cascade returns all 16 branches and 23
+undo after the step 7 cascade returns all 12 branches and 14
 events \\
 7 & Real data on real ground & 31 substations placed on the real height map \\
 8 & Zero installation & One 221\,kB file, nothing to install\\
 \bottomrule
 \end{tabular}
-\end{table}
-
-That state also sets what the student is shown, and when. The lesson asks the
-student to make an estimate before it gives an answer. The N-1 check runs at
-100\% demand and reports a secure grid. Demand is then raised 2\% for a hot
-evening, the identical check runs again, and the answer changes. A student who
-drew the wrong conclusion from the first result is better placed to learn from
-the second~\cite{kapur2008}.
-
-The interface withholds in the same way. A panel stays hidden until there is
-something to put in it. The map labels no substation until the pointer is on
-it, because 31 labels at once would obscure the 89 branches beneath them.
-Interview studies of the PhET simulations found that students pursue an
-interactive element that leads away from the learning goal. Making it less
-prominent was not enough, and it had to be
-removed~\cite{adams2008,wieman2008}. A panel the student does not need
-consumes working memory that the task needs~\cite{sweller1988}.
-
-The model runs in real time. The pause inside the cascade is therefore the
-interval in which an operator still has options. Against that pressure, any
-action that changes the model can be taken back. Undo restores a whole
-snapshot of model state, because a cascade cannot be unwound one branch at a
-time, so a student can try something without restarting the lesson.
-
-What the student works on under that pressure is a real place. A one-line
-diagram carries the topology, so a student may finish a course picturing a
-power system as an abstract graph. Here the same network is on land, in the
-tradition of geographic data views~\cite{overbye2007}: a transmission corridor
-crosses a real mountain range, and the island's shape is why the grid has the
-shape it has.
+\end{table} 
 
 \section{Worked Example: Oahu}\label{sec:oahu}
 
@@ -381,10 +335,7 @@ Time for one solve (ms) & 14 & 2,055 \\
   \centering
   \includegraphics[width=\columnwidth]{fig3-cascade.png}
   \caption{Step 8, 56 seconds after a single scheduled outage at 102\% demand
-  with no operator action. Twelve of 89 branches are out, 57\% of customers
-  have power, ten of the 27 towns are dark, and the event log carries the 14
-  model events in order. The student's task is to run this again and prevent
-  it with one redispatch.}
+  with no operator action. }  % Twelve of 89 branches are out, 57\% of customers have power, ten of the 27 towns are dark, and the event log carries the 14 model events in order. The student's task is to run this again and prevent it with one redispatch.}
   \label{fig:cascade}
 \end{figure}
 
@@ -420,7 +371,7 @@ overheat arrests the cascade with no load lost. The student's control stops at
 at 105\%, the last level at which a shift inside that travel still saves the
 grid.
 
-\section{The South Carolina Case}\label{sec:second}
+\section{Example 2: The South Carolina Case}\label{sec:second}
 
 The 500-bus synthetic grid on the footprint of South Carolina~\cite{activsg500} was read by the same case reader and solved by the same engine. That case has 500 buses at 208 substations, 597 branches, 7,750.7\,MW of demand and 2,067.0\,MVAr of reactive load, against 8,753.7\,MW of dispatchable capacity. It is 13.5 times the Hawaii case by bus count and 6.8 times by demand.
 
