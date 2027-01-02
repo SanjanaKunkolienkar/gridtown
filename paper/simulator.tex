@@ -178,7 +178,7 @@ Placement of houses and substations is obtained from the case. Each substation s
 
 What stands at a substation follows the aux file in part. Demand is drawn as housing, at one house per 6\,MW of the substation's load and at most 13 of them. They are placed around the yard by rejection sampling, so that none overlaps. That cap binds at 2 of Oahu's 31 substations and at 37 of South Carolina's 208. The share of the houses that are lit is the share of that substation's load being served. A partly shed town is therefore drawn partly dark. A generating site carries a chip on its name giving its output as a share of its own limit. Each thermal site on Oahu has its own arrangement of hall, stacks and engine boxes, keyed to the site name, and the wind and solar sites carry fixed counts of three or five turbines and three rows of panels. Those counts are not read from the capacity in the case.
 
-Branch color tracks loading against the rating obtained from the aux. file. Real power
+Branch color tracks loading against the rating obtained from the aux file. Real power
 flow is shown by a dashed stroke whose dash offset advances every frame, at $12 + 36\min(1.5, |P| / S^{\mathrm{rate}})$ pixels per second and signed by the direction of flow. A branch carrying no power clears the offset, so a tripped branch is a static dash and an intact but de-energized branch is a solid line.
 
 The map stands on a real height map. For Oahu it is a $221 \times 145$ grid at 327\,m per cell at one byte a cell, base64 in the page at a cost of 43\,kB, decoded by a standard-library script from public elevation tiles~\cite{terraintiles}. 
@@ -379,18 +379,16 @@ Two things had to change in how the data is read. The case reader gained a secon
 
 The second column of Table~\ref{tab:acref} reports the comparison against the South Carolina case's own solved state. The busiest branch in the base case is the 138\,kV circuit between Rock Hill 3 and Rock Hill 2, at 101.1\% of its rating, which is also the binding constraint found by an independent DC optimal power flow on the same case.
 
-The cost of that accuracy is set by the linear algebra. The Jacobian is
-sparse, and it is factorized as such: an LU over a column ordering fixed
-before the first iteration, with the pivots taken down the diagonal and no row
-interchange. The ordering is what keeps the pivots sound. A pivot that
-collapses anyway returns control to a dense solver that does interchange rows,
-so the fallback costs accuracy nowhere and is reached on neither case reported
-here.
+% The cost of that accuracy is set by the linear algebra. The Jacobian is
+% sparse, and it is factorized as such: an LU over a column ordering fixed
+% before the first iteration, with the pivots taken down the diagonal and no row
+% interchange. The ordering is what keeps the pivots sound. A pivot that
+% collapses anyway returns control to a dense solver that does interchange rows,
+% so the fallback costs accuracy nowhere and is reached on neither case reported
+% here.
 
-One solve then takes 26.4\,ms against 1.8\,ms for Hawaii, a factor of 15 for
-13.5 times the buses. A dense unordered factorization would grow with the cube
-of the bus count and predict a factor near 2,500. Measured on these two cases,
-the growth is close to linear. The full N-1 sweep is 0.17\,s over 89 branches
+Using sparse matrix methods, one solve then takes 26.4\,ms against 1.8\,ms for Hawaii, a factor of 15 for
+13.5 times the buses. The full N-1 sweep is 0.17\,s over 89 branches
 on Hawaii and 8.55\,s over 597 branches on South Carolina, a factor of 49 for
 6.7 times the outages, since each outage is itself a larger solve.
 
@@ -400,25 +398,24 @@ just-in-time compiler sees one hot path. A re-solve is 0.7\,ms on Hawaii and
 the 500-bus case on screen the page holds 28 frames per second against 67 for
 Oahu, so the renderer and not the solver sets the frame rate. The operation a
 student waits on is the contingency sweep at about three seconds, and the
-solve is below the frame interval at both sizes. All figures are measured on
-one desktop machine, an AMD Ryzen 9 6900HS, under Node 24 and Chrome.
+solve is below the frame interval at both sizes. 
+% All figures are measured on one desktop machine, an AMD Ryzen 9 6900HS, under Node 24 and Chrome.
 
-Two cases fix no scaling law, and the bound on this approach has not been
-found. What these measurements establish is that it is not at 500 buses.
+% Two cases fix no scaling law, and the bound on this approach has not been found. What these measurements establish is that it is not at 500 buses.
 
 \begin{figure}
   \centering
   \includegraphics[width=\columnwidth]{fig5-sc.png}
-  \caption{The 500-bus South Carolina synthetic case.}
+  \caption{The 500-bus South Carolina synthetic case showing the same lesson.}
   \label{fig:sc}
 \end{figure}
 
 Fig.~\ref{fig:sc} shows the map the renderer draws from that case. The substations stand at the case's own coordinates, and the 597 branches are strung between towers the way the Oahu branches are. Two drawing parameters
 were added. The height map carries its own vertical exaggeration, 6 here against 2.4 on Oahu, because the Piedmont rises about 1,000\,m over 300\,km. Substations, plants and buildings are sized in kilometres. On a 249\,km footprint they fall to a fifth of the size they reach on a 51\,km island, so below a fixed zoom they are now magnified about their own footprint. A nine-step lesson was then written for this footprint as well. The two pages share the engine, the renderer and the page shell unchanged, and differ only in the case, the height map, the lesson text and the About box.
 
-The thermal model also reports something about this case. Every branch starts at its thermal equilibrium, and the published state leaves one 138\,kV Rock Hill circuit at 101.1\% of its rating. At full demand that circuit therefore trips in the first frame, which is why the lesson here opens at 95\% of peak. Load shedding had to be rebuilt as well. The earlier scheme removed a fixed share at every bus, which was set against a 37-bus island and was too blunt on 500 of them. The continuation and the feeder shedding of Section~\ref{sec:build} replaced it, and the shortfall is now taken as whole buses on both footprints.
+Every branch starts at its thermal equilibrium, and the published state leaves one 138\,kV Rock Hill circuit at 101.1\% of its rating. At full demand that circuit therefore trips in the first frame, which is why the lesson here opens at 95\% of peak. Load shedding had to be rebuilt as well. The earlier scheme removed a fixed share at every bus, which was set against a 37-bus island and was too blunt on 500 of them. The continuation and the feeder shedding of Section~\ref{sec:build} replaced it, and the shortfall is now taken as whole buses on both footprints.
 
-The seventh step of that lesson runs at 98\% of peak and trips Rock Hill 3 to York 2. Rock Hill 1 to Fort Mill 1 goes from 58\% to 121\% and overheats at $t = 10$\,s, two more follow by $t = 21.5$\,s, and the state is left with four branches out and 42.1\% of its customers served (Fig.~\ref{fig:sc}). What gives way is voltage at Rock Hill: the island still holds 8,754\,MW of plant against 7,596\,MW of demand. A shift of 205\,MW from York 2 to Gaston 1 inside the first window prevents it.
+The seventh step of that lesson runs at 98\% of peak and trips Rock Hill 3 to York 2. Rock Hill 1 to Fort Mill 1 goes from 58\% to 121\% and overheats at $t = 10$\,s, two more follow by $t = 21.5$\,s, and the state is left with four branches out and 42.1\% of its customers served (Fig.~\ref{fig:sc}). The island still holds 8,754\,MW of plant against 7,596\,MW of demand. Finally, a shift of 205\,MW from York 2 to Gaston 1 inside the first window prevents it.
 
 \section{Conclusion and Future Work}\label{sec:conc}
 
